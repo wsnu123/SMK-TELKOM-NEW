@@ -1,0 +1,6 @@
+{
+  "name": "SMK Telkom Purwokerto",
+  "description": "Sekolah Menengah Kejuruan berbasis Teknologi Informasi dan Komunikasi di bawah Yayasan Pendidikan Telkom (Telkom Schools) di Purwokerto.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
