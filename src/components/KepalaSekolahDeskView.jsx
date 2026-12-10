@@ -27,14 +27,7 @@ import {
   UNIT_OPTIONS,
 } from '../firebase';
 import { getSifatBadgeClass } from './DisposisiView';
-
-const KEPSEK_QUICK_INSTRUCTIONS = [
-  'Tindak lanjuti segera sesuai ketentuan',
-  'Koordinasikan dengan unit terkait & laporkan hasilnya',
-  'Hadiri / wakili Kepala Sekolah pada kegiatan tersebut',
-  'Siapkan surat balasan resmi untuk ditandatangani',
-  'Telaah terlebih dahulu dan jadwalkan rapat koordinasi',
-];
+import InstruksiMemoryInput, { saveInstruksiToHistory } from './InstruksiMemoryInput';
 
 function formatTanggalIndo(isoDate) {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '-';
@@ -184,6 +177,7 @@ export default function KepalaSekolahDeskView({
         tenggat_waktu: tenggatWaktu,
         dari_pimpinan: 'Kepala Sekolah',
       });
+      saveInstruksiToHistory(instruksi.trim());
       setSelectedSurat(null);
     } catch {
       setFormError('Gagal mengirim disposisi. Silakan coba lagi.');
@@ -650,37 +644,15 @@ export default function KepalaSekolahDeskView({
                 </div>
               </div>
 
-              {/* Instruksi Cepat + Teks Arahan */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="kepsek-instruksi"
-                  className="block text-xs font-bold text-zinc-900"
-                >
-                  Isi Arahan / Instruksi Pimpinan *
-                </label>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {KEPSEK_QUICK_INSTRUCTIONS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setInstruksi(chip)}
-                      className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-red-50 hover:text-[#CD0B20] text-zinc-700 transition-colors"
-                    >
-                      + {chip}
-                    </button>
-                  ))}
-                </div>
-
-                <textarea
-                  id="kepsek-instruksi"
-                  rows={3}
-                  value={instruksi}
-                  onChange={(e) => setInstruksi(e.target.value)}
-                  placeholder="Tuliskan instruksi atau catatan tindak lanjut untuk unit terkait..."
-                  className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none resize-y"
-                />
-              </div>
+              {/* Instruksi Pimpinan dengan Riwayat / Autocomplete Memory */}
+              <InstruksiMemoryInput
+                id="kepsek-instruksi"
+                label="Isi Arahan / Instruksi Pimpinan"
+                value={instruksi}
+                onChange={setInstruksi}
+                disposisiList={disposisiList}
+                rows={3}
+              />
 
               {/* Sifat & Tenggat Waktu */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  Eye,
   Loader2,
   Plus,
   Search,
@@ -45,6 +46,29 @@ export function timesOverlap(startA, endA, startB, endB) {
   return startA < endB && startB < endA;
 }
 
+export function normalizeBookingRecord(item) {
+  if (!item) return null;
+  const tglPemakaian = item.tgl_pemakaian || item.tgl_booking || '';
+  const tglPengajuan =
+    item.tgl_pengajuan || (item.created_at ? String(item.created_at).slice(0, 10) : '');
+  const pemohon = item.pemohon || item.peminjam || item.penanggung_jawab || '-';
+  const unitPj = item.unit_pj || item.unit_peminjam || item.unit_pengaju || 'Sarpras/SAR';
+  const statusBooking = item.status_booking || item.status || 'Menunggu Verifikasi';
+  const nomorSurat = item.nomor_surat || item.tiket_kode || '-';
+
+  return {
+    ...item,
+    tgl_pemakaian: tglPemakaian,
+    tgl_pengajuan: tglPengajuan,
+    pemohon,
+    unit_pj: unitPj,
+    status_booking: statusBooking,
+    nomor_surat: nomorSurat,
+    tiket_kode: item.tiket_kode || '',
+    catatan_admin: item.catatan_admin || '',
+  };
+}
+
 function getNextNoUrut(items) {
   let maxNum = 0;
   items.forEach((item) => {
@@ -78,6 +102,8 @@ export default function BookingFasilitasView({
   onNavigateDashboard,
   showToast,
   canCrud = true,
+  canSubmitBooking = false,
+  isKepsek = false,
 }) {
   const [search, setSearch] = useState('');
   const [facilityFilter, setFacilityFilter] = useState('ALL');
@@ -89,7 +115,7 @@ export default function BookingFasilitasView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [form, setForm] = useState({
     fasilitas: FASILITAS_OPTIONS[0],
-    tgl_pemakaian: '2027-01-08',
+    tgl_pemakaian: getTodayStr(),
     jam_mulai: '08:00',
     jam_selesai: '11:00',
     pemohon: '',
@@ -98,12 +124,23 @@ export default function BookingFasilitasView({
   });
   const [formError, setFormError] = useState('');
 
-  const nextNoUrut = useMemo(() => getNextNoUrut(bookingList), [bookingList]);
+  // Modal Keputusan Super Admin (ACC / Tolak / Batalkan)
+  const [decisionTarget, setDecisionTarget] = useState(null);
+  const [decisionStatus, setDecisionStatus] = useState('Disetujui');
+  const [decisionNote, setDecisionNote] = useState('');
+  const [isSavingDecision, setIsSavingDecision] = useState(false);
+
+  const normalizedList = useMemo(
+    () => (Array.isArray(bookingList) ? bookingList.map(normalizeBookingRecord).filter(Boolean) : []),
+    [bookingList]
+  );
+
+  const nextNoUrut = useMemo(() => getNextNoUrut(normalizedList), [normalizedList]);
 
   // Hitung urutan antrian (Daftar Tunggu) per (fasilitas + tgl_pemakaian) berdasarkan waktu pengajuan tercepat
   const queueRankMap = useMemo(() => {
     const groups = {};
-    bookingList
+    normalizedList
       .filter((b) => b.status_booking === 'Daftar Tunggu')
       .forEach((b) => {
         const key = `${b.fasilitas}__${b.tgl_pemakaian}`;
@@ -120,16 +157,16 @@ export default function BookingFasilitasView({
         });
     });
     return map;
-  }, [bookingList]);
+  }, [normalizedList]);
 
-  // Cek bentrok secara live pada form modal
+  // Cek bentrok secara live pada form modal pengajuan baru
   const liveConflict = useMemo(() => {
     if (!form.fasilitas || !form.tgl_pemakaian || !form.jam_mulai || !form.jam_selesai) {
       return null;
     }
     if (form.jam_mulai >= form.jam_selesai) return null;
 
-    const overlappingApproved = bookingList.find(
+    const overlappingApproved = normalizedList.find(
       (b) =>
         b.status_booking === 'Disetujui' &&
         b.fasilitas === form.fasilitas &&
@@ -139,7 +176,7 @@ export default function BookingFasilitasView({
 
     if (!overlappingApproved) return null;
 
-    const waitingCount = bookingList.filter(
+    const waitingCount = normalizedList.filter(
       (b) =>
         b.status_booking === 'Daftar Tunggu' &&
         b.fasilitas === form.fasilitas &&
@@ -151,24 +188,49 @@ export default function BookingFasilitasView({
       existing: overlappingApproved,
       nextQueuePosition: waitingCount + 1,
     };
-  }, [bookingList, form.fasilitas, form.tgl_pemakaian, form.jam_mulai, form.jam_selesai]);
+  }, [normalizedList, form.fasilitas, form.tgl_pemakaian, form.jam_mulai, form.jam_selesai]);
+
+  // Cek bentrok ketika Super Admin ingin ACC suatu pengajuan
+  const decisionConflict = useMemo(() => {
+    if (!decisionTarget || decisionStatus !== 'Disetujui') return null;
+    return (
+      normalizedList.find(
+        (b) =>
+          b.id !== decisionTarget.id &&
+          b.status_booking === 'Disetujui' &&
+          b.fasilitas === decisionTarget.fasilitas &&
+          b.tgl_pemakaian === decisionTarget.tgl_pemakaian &&
+          timesOverlap(
+            decisionTarget.jam_mulai,
+            decisionTarget.jam_selesai,
+            b.jam_mulai,
+            b.jam_selesai
+          )
+      ) || null
+    );
+  }, [decisionTarget, decisionStatus, normalizedList]);
 
   const stats = useMemo(() => {
-    const disetujui = bookingList.filter((b) => b.status_booking === 'Disetujui').length;
-    const tunggu = bookingList.filter((b) => b.status_booking === 'Daftar Tunggu').length;
-    const selesai = bookingList.filter((b) => b.status_booking === 'Selesai').length;
-    return { total: bookingList.length, disetujui, tunggu, selesai };
-  }, [bookingList]);
+    const menunggu = normalizedList.filter(
+      (b) => b.status_booking === 'Menunggu Verifikasi' || b.status_booking === 'Daftar Tunggu'
+    ).length;
+    const disetujui = normalizedList.filter((b) => b.status_booking === 'Disetujui').length;
+    const ditolak = normalizedList.filter(
+      (b) => b.status_booking === 'Ditolak' || b.status_booking === 'Dibatalkan'
+    ).length;
+    return { total: normalizedList.length, menunggu, disetujui, ditolak };
+  }, [normalizedList]);
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...bookingList]
+    return [...normalizedList]
       .filter((item) => {
         if (facilityFilter !== 'ALL' && item.fasilitas !== facilityFilter) return false;
         if (statusFilter !== 'ALL' && item.status_booking !== statusFilter) return false;
         if (!q) return true;
         return (
           String(item.nomor_surat || '').toLowerCase().includes(q) ||
+          String(item.tiket_kode || '').toLowerCase().includes(q) ||
           String(item.pemohon || '').toLowerCase().includes(q) ||
           String(item.fasilitas || '').toLowerCase().includes(q) ||
           String(item.keperluan || '').toLowerCase().includes(q) ||
@@ -176,16 +238,23 @@ export default function BookingFasilitasView({
         );
       })
       .sort((a, b) => {
-        const dateCmp = String(a.tgl_pemakaian || '').localeCompare(String(b.tgl_pemakaian || ''));
+        // Prioritaskan pengajuan Menunggu Verifikasi di paling atas agar Super Admin cepat menindaklanjuti
+        const aPending = a.status_booking === 'Menunggu Verifikasi' ? 0 : 1;
+        const bPending = b.status_booking === 'Menunggu Verifikasi' ? 0 : 1;
+        if (aPending !== bPending) return aPending - bPending;
+        const dateCmp = String(b.tgl_pemakaian || '').localeCompare(String(a.tgl_pemakaian || ''));
         if (dateCmp !== 0) return dateCmp;
         return String(a.jam_mulai || '').localeCompare(String(b.jam_mulai || ''));
       });
-  }, [bookingList, search, facilityFilter, statusFilter]);
+  }, [normalizedList, search, facilityFilter, statusFilter]);
+
+  const allowCreate = !isKepsek && (canCrud || canSubmitBooking);
 
   const handleOpenModal = () => {
+    if (!allowCreate) return;
     setForm({
       fasilitas: facilityFilter !== 'ALL' ? facilityFilter : FASILITAS_OPTIONS[0],
-      tgl_pemakaian: '2027-01-08',
+      tgl_pemakaian: getTodayStr(),
       jam_mulai: '08:00',
       jam_selesai: '11:00',
       pemohon: '',
@@ -198,6 +267,7 @@ export default function BookingFasilitasView({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!allowCreate) return;
     setFormError('');
 
     if (!form.tgl_pemakaian || !/^\d{4}-\d{2}-\d{2}$/.test(form.tgl_pemakaian)) {
@@ -217,7 +287,11 @@ export default function BookingFasilitasView({
       return;
     }
 
-    const statusBooking = liveConflict ? 'Daftar Tunggu' : 'Disetujui';
+    const statusBooking = !canCrud
+      ? 'Menunggu Verifikasi'
+      : liveConflict
+      ? 'Daftar Tunggu'
+      : 'Disetujui';
     const nomorSurat = generateAutoNomorBooking(nextNoUrut, form.tgl_pemakaian);
 
     setIsSubmitting(true);
@@ -241,13 +315,39 @@ export default function BookingFasilitasView({
     }
   };
 
+  const openDecisionModal = (item, presetStatus) => {
+    if (!canCrud || isKepsek) return;
+    setDecisionTarget(item);
+    setDecisionStatus(presetStatus);
+    setDecisionNote(item.catatan_admin || '');
+  };
+
+  const handleConfirmDecision = async (e) => {
+    e.preventDefault();
+    if (!canCrud || isKepsek || !decisionTarget) return;
+    setIsSavingDecision(true);
+    try {
+      await onUpdateBookingStatus(
+        decisionTarget,
+        decisionStatus,
+        decisionNote.trim() || null
+      );
+      setDecisionTarget(null);
+      setDecisionNote('');
+    } finally {
+      setIsSavingDecision(false);
+    }
+  };
+
   const handleCopy = async (item) => {
+    const codeToCopy = item.nomor_surat && item.nomor_surat !== '-' ? item.nomor_surat : item.tiket_kode;
+    if (!codeToCopy) return;
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(item.nomor_surat);
+        await navigator.clipboard.writeText(codeToCopy);
       }
       setCopiedId(item.id);
-      showToast('success', `Nomor izin ${item.nomor_surat} disalin.`);
+      showToast('success', `Nomor ${codeToCopy} disalin.`);
       window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1600);
     } catch {
       showToast('error', 'Gagal menyalin nomor izin.');
@@ -256,11 +356,19 @@ export default function BookingFasilitasView({
 
   const renderStatusBadge = (item) => {
     const rank = queueRankMap[item.id];
+    if (item.status_booking === 'Menunggu Verifikasi') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold whitespace-nowrap">
+          <Clock className="w-3 h-3" aria-hidden="true" />
+          Menunggu ACC
+        </span>
+      );
+    }
     if (item.status_booking === 'Disetujui') {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">
           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-          Disetujui
+          Disetujui (ACC)
         </span>
       );
     }
@@ -272,6 +380,14 @@ export default function BookingFasilitasView({
         </span>
       );
     }
+    if (item.status_booking === 'Ditolak') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 text-[#CD0B20] border border-red-200 text-[11px] font-semibold whitespace-nowrap">
+          <XCircle className="w-3 h-3" aria-hidden="true" />
+          Ditolak
+        </span>
+      );
+    }
     if (item.status_booking === 'Selesai') {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200 text-[11px] font-semibold whitespace-nowrap">
@@ -280,7 +396,7 @@ export default function BookingFasilitasView({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 text-[#CD0B20] border border-red-200 text-[11px] font-semibold whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50/70 text-[#CD0B20] border border-red-200 text-[11px] font-semibold whitespace-nowrap">
         Dibatalkan
       </span>
     );
@@ -303,22 +419,33 @@ export default function BookingFasilitasView({
             <span className="text-zinc-800 font-medium">Booking Fasilitas</span>
           </div>
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 leading-tight">
-            Booking Fasilitas &amp; Antrian Jadwal
+            {isKepsek ? 'Pantau Booking Fasilitas' : 'Booking Fasilitas & Verifikasi Jadwal'}
           </h1>
           <p className="text-sm text-zinc-500">
-            Penjadwalan aula, lapangan, dan laboratorium secara anti-bentrok dengan sistem daftar tunggu otomatis.
+            {isKepsek
+              ? 'Pemantauan jadwal penggunaan aula, ruang rapat, lapangan, dan laboratorium SMK Telkom Purwokerto (mode hanya lihat).'
+              : canCrud
+              ? 'Super Admin dapat menyetujui (ACC) atau menolak pengajuan booking fasilitas. Perubahan status otomatis tersinkron ke Lacak Resi tamu.'
+              : 'Penjadwalan aula, lapangan, dan laboratorium secara anti-bentrok. Pengajuan baru akan diverifikasi oleh Super Admin.'}
           </p>
         </div>
 
-        {canCrud && (
-          <button
-            type="button"
-            onClick={handleOpenModal}
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Ajukan Booking</span>
-          </button>
+        {isKepsek ? (
+          <span className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs font-semibold text-zinc-700 whitespace-nowrap self-start sm:self-auto">
+            <Eye className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+            Mode Pantau Kepala Sekolah
+          </span>
+        ) : (
+          allowCreate && (
+            <button
+              type="button"
+              onClick={handleOpenModal}
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Ajukan Booking</span>
+            </button>
+          )
         )}
       </div>
 
@@ -332,28 +459,25 @@ export default function BookingFasilitasView({
           <p className="text-xs text-zinc-500 mt-2">Seluruh jadwal tercatat</p>
         </div>
         <div className="p-6">
-          <p className="text-sm font-medium text-zinc-500">Slot Terkunci</p>
+          <p className="text-sm font-medium text-zinc-500">Menunggu ACC / Antrian</p>
+          <p className="font-display text-3xl sm:text-[34px] font-bold text-amber-600 tabular-nums mt-2 leading-none">
+            {loading ? '—' : stats.menunggu}
+          </p>
+          <p className="text-xs text-zinc-500 mt-2">Menunggu keputusan Super Admin</p>
+        </div>
+        <div className="p-6">
+          <p className="text-sm font-medium text-zinc-500">Disetujui (ACC)</p>
           <p className="font-display text-3xl sm:text-[34px] font-bold text-emerald-700 tabular-nums mt-2 leading-none">
             {loading ? '—' : stats.disetujui}
           </p>
-          <p className="text-xs text-zinc-500 mt-2">Jadwal aktif disetujui</p>
+          <p className="text-xs text-zinc-500 mt-2">Slot aktif terkunci</p>
         </div>
         <div className="p-6">
-          <p className="text-sm font-medium text-zinc-500">Daftar Tunggu</p>
-          <p className="font-display text-3xl sm:text-[34px] font-bold text-amber-600 tabular-nums mt-2 leading-none">
-            {loading ? '—' : stats.tunggu}
+          <p className="text-sm font-medium text-zinc-500">Ditolak / Dibatalkan</p>
+          <p className="font-display text-3xl sm:text-[34px] font-bold text-[#CD0B20] tabular-nums mt-2 leading-none">
+            {loading ? '—' : stats.ditolak}
           </p>
-          <p className="text-xs text-zinc-500 mt-2">Naik otomatis jika jadwal batal</p>
-        </div>
-        <div className="p-6">
-          <p className="text-sm font-medium text-zinc-500">No. Izin Berikutnya</p>
-          <p className="font-display text-3xl sm:text-[34px] font-bold text-zinc-950 tabular-nums mt-2 leading-none">
-            <span className="text-zinc-300 font-normal">#</span>
-            {String(nextNoUrut).padStart(3, '0')}
-          </p>
-          <p className="text-xs font-mono text-zinc-500 truncate mt-2">
-            {generateAutoNomorBooking(nextNoUrut, '2027-01-08')}
-          </p>
+          <p className="text-xs text-zinc-500 mt-2">Slot terbuka kembali</p>
         </div>
       </section>
 
@@ -370,7 +494,7 @@ export default function BookingFasilitasView({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari pemohon, fasilitas, tanggal..."
+                placeholder="Cari pemohon, fasilitas, kode resi..."
                 className="w-full h-10 pl-10 pr-3.5 text-sm bg-white border border-zinc-200 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
               />
             </div>
@@ -400,8 +524,10 @@ export default function BookingFasilitasView({
                 className="appearance-none h-10 pl-3.5 pr-9 text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none cursor-pointer"
               >
                 <option value="ALL">Semua Status</option>
-                <option value="Disetujui">Disetujui</option>
+                <option value="Menunggu Verifikasi">Menunggu ACC</option>
+                <option value="Disetujui">Disetujui (ACC)</option>
                 <option value="Daftar Tunggu">Daftar Tunggu</option>
+                <option value="Ditolak">Ditolak</option>
                 <option value="Selesai">Selesai</option>
                 <option value="Dibatalkan">Dibatalkan</option>
               </select>
@@ -410,7 +536,9 @@ export default function BookingFasilitasView({
           </div>
 
           <span className="text-xs text-zinc-500">
-            Jika slot Disetujui dibatalkan, Antrian #1 otomatis naik menjadi Disetujui.
+            {isKepsek
+              ? 'Kepala Sekolah hanya dapat memantau daftar jadwal & status persetujuan.'
+              : 'Jika slot Disetujui dibatalkan, Antrian #1 otomatis naik menjadi Disetujui.'}
           </span>
         </div>
 
@@ -422,118 +550,159 @@ export default function BookingFasilitasView({
                 <th className="py-3.5 px-4 whitespace-nowrap">Fasilitas &amp; No. Izin</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Pemohon &amp; Unit PJ</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Keperluan</th>
-                <th className="py-3.5 px-4 whitespace-nowrap">Status / Antrian</th>
-                <th className="py-3.5 px-4 whitespace-nowrap text-right">Aksi</th>
+                <th className="py-3.5 px-4 whitespace-nowrap">Status</th>
+                {!isKepsek && <th className="py-3.5 px-4 whitespace-nowrap text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 text-sm text-zinc-800">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-zinc-400">
+                  <td colSpan={isKepsek ? 5 : 6} className="py-10 text-center text-zinc-400">
                     Memuat jadwal booking fasilitas...
                   </td>
                 </tr>
               ) : filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-zinc-500 space-y-2">
+                  <td colSpan={isKepsek ? 5 : 6} className="py-12 text-center text-zinc-500 space-y-2">
                     <p className="font-semibold text-zinc-800">Belum ada jadwal booking fasilitas</p>
                     <p className="text-sm text-zinc-500">
-                      Klik &ldquo;Ajukan Booking&rdquo; untuk menjadwalkan lapangan, aula, atau lab.
+                      {isKepsek
+                        ? 'Jadwal peminjaman fasilitas dari Super Admin, unit, maupun tamu akan tampil otomatis di sini.'
+                        : 'Klik "Ajukan Booking" untuk menjadwalkan lapangan, aula, atau lab.'}
                     </p>
                   </td>
                 </tr>
               ) : (
                 filteredList.map((item) => (
                   <tr key={item.id} className="hover:bg-zinc-50/80 transition-colors align-top">
-                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                    <td className="py-3 px-4 whitespace-nowrap">
                       <p className="font-semibold text-zinc-900 inline-flex items-center gap-1.5">
                         <CalendarDays className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
                         {formatTanggalIndo(item.tgl_pemakaian)}
                       </p>
                       <p className="font-mono text-[11px] text-zinc-500 mt-0.5">
-                        {item.jam_mulai} – {item.jam_selesai} WIB
+                        {item.jam_mulai || '--:--'} – {item.jam_selesai || '--:--'} WIB
                       </p>
-                      <p className="text-[10px] text-zinc-400 mt-0.5">
-                        Diajukan {formatTanggalIndo(item.tgl_pengajuan)}
-                      </p>
-                    </td>
-
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <p className="font-semibold text-zinc-900">{item.fasilitas}</p>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(item)}
-                        className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 hover:text-[#CD0B20] transition-colors"
-                      >
-                        <span>{item.nomor_surat}</span>
-                        {copiedId === item.id ? (
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3 h-3 text-zinc-300" />
-                        )}
-                      </button>
-                    </td>
-
-                    <td className="py-2.5 px-3 max-w-[190px]">
-                      <p className="font-medium text-zinc-900 leading-snug">{item.pemohon}</p>
-                      <p className="text-[11px] text-zinc-500 mt-0.5">{item.unit_pj}</p>
-                    </td>
-
-                    <td className="py-2.5 px-3 text-zinc-600 max-w-[230px] leading-snug">
-                      {item.keperluan}
-                    </td>
-
-                    <td className="py-2.5 px-3 whitespace-nowrap">{renderStatusBadge(item)}</td>
-
-                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
-                      {canCrud ? (
-                        <div className="inline-flex items-center justify-end gap-1">
-                          {item.status_booking === 'Disetujui' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onUpdateBookingStatus(item, 'Selesai')}
-                                title="Tandai Selesai"
-                                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
-                              >
-                                Selesai
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onUpdateBookingStatus(item, 'Dibatalkan')}
-                                title="Batalkan jadwal (otomatis naikkan Daftar Tunggu)"
-                                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors"
-                              >
-                                Batalkan
-                              </button>
-                            </>
-                          )}
-
-                          {item.status_booking === 'Daftar Tunggu' && (
-                            <button
-                              type="button"
-                              onClick={() => onUpdateBookingStatus(item, 'Dibatalkan')}
-                              title="Batalkan antrian"
-                              className="p-1.5 rounded-md text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 transition-colors"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => onDeleteBooking(item)}
-                            title="Hapus booking"
-                            aria-label={`Hapus booking ${item.nomor_surat}`}
-                            className="w-7 h-7 rounded-md text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-zinc-400">Hanya Lihat</span>
+                      {item.tgl_pengajuan && (
+                        <p className="text-[10px] text-zinc-400 mt-0.5">
+                          Diajukan {formatTanggalIndo(item.tgl_pengajuan)}
+                        </p>
                       )}
                     </td>
+
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <p className="font-semibold text-zinc-900">{item.fasilitas}</p>
+                      {item.nomor_surat && item.nomor_surat !== '-' && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(item)}
+                          className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 hover:text-[#CD0B20] transition-colors"
+                        >
+                          <span>{item.nomor_surat}</span>
+                          {copiedId === item.id ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3 text-zinc-300" />
+                          )}
+                        </button>
+                      )}
+                      {item.tiket_kode && (
+                        <p className="mt-1 font-mono text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200/80 rounded px-1.5 py-0.5 w-fit">
+                          Resi: {item.tiket_kode}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 max-w-[210px]">
+                      <p className="font-medium text-zinc-900 leading-snug">{item.pemohon}</p>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">{item.unit_pj}</p>
+                      {item.sumber === 'Portal Tamu' && (
+                        <p className="text-[10px] font-medium text-indigo-600 mt-0.5">
+                          Via Portal Layanan Tamu
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 text-zinc-600 max-w-[250px] leading-snug">
+                      <p>{item.keperluan}</p>
+                      {item.catatan_admin && (
+                        <p className="mt-1.5 text-[11px] text-zinc-500 bg-zinc-50 border border-zinc-200/70 rounded-lg px-2 py-1">
+                          <span className="font-semibold text-zinc-700">Catatan:</span>{' '}
+                          {item.catatan_admin}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 whitespace-nowrap">{renderStatusBadge(item)}</td>
+
+                    {!isKepsek && (
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {canCrud ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {(item.status_booking === 'Menunggu Verifikasi' ||
+                              item.status_booking === 'Daftar Tunggu' ||
+                              item.status_booking === 'Ditolak' ||
+                              item.status_booking === 'Dibatalkan') && (
+                              <button
+                                type="button"
+                                onClick={() => openDecisionModal(item, 'Disetujui')}
+                                title="Setujui (ACC) booking fasilitas ini"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                ACC
+                              </button>
+                            )}
+
+                            {(item.status_booking === 'Menunggu Verifikasi' ||
+                              item.status_booking === 'Daftar Tunggu') && (
+                              <button
+                                type="button"
+                                onClick={() => openDecisionModal(item, 'Ditolak')}
+                                title="Tolak pengajuan booking ini"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-[#CD0B20] border border-red-200 hover:bg-red-100 transition-colors"
+                              >
+                                <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                Tolak
+                              </button>
+                            )}
+
+                            {item.status_booking === 'Disetujui' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateBookingStatus(item, 'Selesai')}
+                                  title="Tandai kegiatan selesai"
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                >
+                                  Selesai
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openDecisionModal(item, 'Ditolak')}
+                                  title="Tolak / batalkan jadwal ini"
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-[#CD0B20] border border-red-200 hover:bg-red-100 transition-colors"
+                                >
+                                  Tolak
+                                </button>
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => onDeleteBooking(item)}
+                              title="Hapus booking"
+                              aria-label={`Hapus booking ${item.nomor_surat}`}
+                              className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-zinc-400">Hanya Lihat</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -542,8 +711,167 @@ export default function BookingFasilitasView({
         </div>
       </section>
 
+      {/* Modal Keputusan Super Admin (ACC / Tolak) */}
+      {canCrud && !isKepsek && decisionTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keputusan Verifikasi Booking Fasilitas"
+          onClick={() => !isSavingDecision && setDecisionTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-zinc-100 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-zinc-950">
+                  Verifikasi Booking Fasilitas
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  {decisionTarget.fasilitas} · {formatTanggalIndo(decisionTarget.tgl_pemakaian)} (
+                  {decisionTarget.jam_mulai}–{decisionTarget.jam_selesai} WIB)
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingDecision}
+                onClick={() => setDecisionTarget(null)}
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmDecision} className="p-5 space-y-4">
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs space-y-1">
+                <p className="font-semibold text-zinc-900">{decisionTarget.pemohon}</p>
+                <p className="text-zinc-600">{decisionTarget.keperluan}</p>
+                {decisionTarget.tiket_kode && (
+                  <p className="font-mono text-[11px] text-indigo-700 pt-1">
+                    Terhubung ke Kode Resi: {decisionTarget.tiket_kode}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-2">
+                  Keputusan Super Admin
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    {
+                      value: 'Disetujui',
+                      label: 'Disetujui (ACC)',
+                      activeClass: 'bg-emerald-600 text-white border-emerald-600',
+                    },
+                    {
+                      value: 'Ditolak',
+                      label: 'Ditolak',
+                      activeClass: 'bg-[#CD0B20] text-white border-[#CD0B20]',
+                    },
+                    {
+                      value: 'Daftar Tunggu',
+                      label: 'Daftar Tunggu',
+                      activeClass: 'bg-amber-600 text-white border-amber-600',
+                    },
+                    {
+                      value: 'Dibatalkan',
+                      label: 'Dibatalkan',
+                      activeClass: 'bg-zinc-800 text-white border-zinc-800',
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setDecisionStatus(opt.value)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                        decisionStatus === opt.value
+                          ? opt.activeClass
+                          : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {decisionConflict && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2 text-xs text-amber-900">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    Perhatian: Slot ini bersinggungan dengan jadwal{' '}
+                    <strong>{decisionConflict.pemohon}</strong> ({decisionConflict.jam_mulai}–
+                    {decisionConflict.jam_selesai} WIB). Anda tetap bisa ACC atau memindahkannya ke
+                    Daftar Tunggu.
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Catatan Admin {decisionStatus === 'Ditolak' ? '(Alasan Penolakan)' : '(Opsional)'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={decisionNote}
+                  onChange={(e) => setDecisionNote(e.target.value)}
+                  placeholder={
+                    decisionStatus === 'Ditolak'
+                      ? 'Contoh: Fasilitas digunakan untuk kegiatan akreditasi sekolah pada jam tersebut.'
+                      : 'Contoh: Kunci ruangan dapat diambil di loket Sarpras 30 menit sebelum acara.'
+                  }
+                  className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none resize-none"
+                />
+              </div>
+
+              {decisionTarget.tiket_kode && (
+                <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg px-3 py-2">
+                  Status &amp; catatan akan langsung tersinkron ke kode resi{' '}
+                  <span className="font-mono font-semibold">{decisionTarget.tiket_kode}</span> di
+                  Lacak Resi Portal Layanan Tamu.
+                </p>
+              )}
+
+              <div className="pt-2 border-t border-zinc-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isSavingDecision}
+                  onClick={() => setDecisionTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 rounded-lg"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingDecision}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white rounded-lg disabled:opacity-60 ${
+                    decisionStatus === 'Ditolak'
+                      ? 'bg-[#CD0B20] hover:bg-[#A8091A]'
+                      : decisionStatus === 'Disetujui'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-zinc-900 hover:bg-zinc-800'
+                  }`}
+                >
+                  {isSavingDecision ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>Simpan Keputusan</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Modal Ajukan Booking Fasilitas */}
-      {modalOpen && (
+      {allowCreate && modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
           role="dialog"
@@ -635,7 +963,15 @@ export default function BookingFasilitasView({
               </div>
 
               {/* Indikator Live Cek Bentrok & Antrian */}
-              {liveConflict ? (
+              {!canCrud ? (
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-2 text-xs text-blue-800">
+                  <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>
+                    Pengajuan akan dikirim ke Super Admin dengan status{' '}
+                    <strong>Menunggu ACC</strong>.
+                  </span>
+                </div>
+              ) : liveConflict ? (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div>
@@ -725,7 +1061,11 @@ export default function BookingFasilitasView({
                     </>
                   ) : (
                     <span>
-                      {liveConflict ? 'Masuk Daftar Tunggu' : 'Kunci Jadwal & Simpan'}
+                      {!canCrud
+                        ? 'Kirim Pengajuan'
+                        : liveConflict
+                        ? 'Masuk Daftar Tunggu'
+                        : 'Kunci Jadwal & Simpan'}
                     </span>
                   )}
                 </button>

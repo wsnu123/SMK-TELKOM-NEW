@@ -26,12 +26,11 @@ import {
   PERIODE_TRIWULAN_OPTIONS,
   STATUS_VERIFIKASI_SERTIFIKAT,
   TAHUN_PELATIHAN_OPTIONS,
-} from '../data/sertifikatGuruSeed';
+} from '../seeds/sertifikatGuruSeed';
 import { UNIT_OPTIONS } from '../firebase';
+import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
-const MAX_INLINE_IMAGE_DATAURL_LENGTH = 750000;
-const MAX_INLINE_PDF_DATAURL_LENGTH = 900000;
+const MAX_UPLOAD_BYTES = MAX_SERVER_UPLOAD_BYTES; // 10 MB
 
 function isImageAttachment(name, type, url) {
   const t = String(type || '').toLowerCase();
@@ -79,71 +78,6 @@ function formatBytes(bytes) {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Gagal membaca file sertifikat.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function compressImageAdaptively(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawUrl = String(reader.result || '');
-      if (rawUrl.length <= MAX_INLINE_IMAGE_DATAURL_LENGTH) {
-        resolve({ dataUrl: rawUrl, mimeType: file.type || 'image/jpeg', compressed: false });
-        return;
-      }
-
-      const img = new Image();
-      img.onload = () => {
-        const steps = [
-          [1600, 0.82],
-          [1280, 0.74],
-          [1024, 0.66],
-          [840, 0.56],
-          [680, 0.48],
-        ];
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser tidak mendukung pemrosesan gambar.'));
-          return;
-        }
-
-        let bestUrl = rawUrl;
-        for (const [maxDim, quality] of steps) {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            const ratio = Math.min(maxDim / width, maxDim / height);
-            width = Math.max(1, Math.round(width * ratio));
-            height = Math.max(1, Math.round(height * ratio));
-          }
-          canvas.width = width;
-          canvas.height = height;
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          const candidate = canvas.toDataURL('image/jpeg', quality);
-          bestUrl = candidate;
-          if (candidate.length <= MAX_INLINE_IMAGE_DATAURL_LENGTH) {
-            resolve({ dataUrl: candidate, mimeType: 'image/jpeg', compressed: true });
-            return;
-          }
-        }
-        resolve({ dataUrl: bestUrl, mimeType: 'image/jpeg', compressed: true });
-      };
-      img.onerror = () => reject(new Error('Gagal memproses gambar sertifikat.'));
-      img.src = rawUrl;
-    };
-    reader.onerror = () => reject(new Error('Gagal membaca gambar sertifikat.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 function escapeCsvCell(value) {
@@ -389,38 +323,21 @@ export default function SertifikatGuruTpaView({
 
     setIsProcessingFile(true);
     try {
-      let dataUrl = null;
-      let resolvedType = file.type || (isPdf ? 'application/pdf' : 'image/jpeg');
-
-      if (isImg) {
-        const result = await compressImageAdaptively(file);
-        dataUrl = result.dataUrl;
-        resolvedType = result.mimeType;
-        if (result.compressed) {
-          setFileNotice(
-            `Gambar sertifikat (${formatBytes(file.size)}) berhasil dioptimalkan otomatis agar pratinjau cepat & hemat ruang.`
-          );
-        }
-      } else if (isPdf) {
-        const raw = await readFileAsDataUrl(file);
-        if (raw.length <= MAX_INLINE_PDF_DATAURL_LENGTH) {
-          dataUrl = raw;
-        } else {
-          setFileNotice(
-            `PDF berukuran ${formatBytes(file.size)} disimpan sebagai nama arsip. Agar bisa dipratinjau langsung di portal & cloud, kompres PDF di bawah 650 KB atau unggah sebagai gambar PNG/JPG.`
-          );
-        }
-      }
-
+      const uploaded = await uploadAttachmentFile(file);
+      setFileNotice(
+        `Berkas "${uploaded.name}" (${formatBytes(uploaded.size)}) tersimpan aman di server dan siap dipratinjau lintas perangkat.`
+      );
       setFormState((prev) => ({
         ...prev,
-        berkas_nama: file.name.slice(0, 180),
-        berkas_tipe: resolvedType.slice(0, 80),
-        berkas_url: dataUrl,
+        berkas_nama: (uploaded.name || file.name).slice(0, 180),
+        berkas_tipe: (uploaded.type || file.type || 'application/octet-stream').slice(0, 80),
+        berkas_url: uploaded.url,
       }));
     } catch (err) {
-      console.error('Gagal membaca berkas sertifikat:', err);
-      setFileError('Gagal membaca file sertifikat. Coba unggah ulang file PDF, PNG, atau JPG.');
+      console.error('Gagal mengunggah berkas sertifikat:', err);
+      setFileError(
+        err?.message || 'Gagal mengunggah file sertifikat. Coba unggah ulang file PDF, PNG, atau JPG.'
+      );
     } finally {
       setIsProcessingFile(false);
     }

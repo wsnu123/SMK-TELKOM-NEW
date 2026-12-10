@@ -1,0 +1,1846 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Copy,
+  FileCheck2,
+  Loader2,
+  MapPin,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Send,
+  Sparkles,
+  Trash2,
+  User,
+  Users,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { generateAutoNomorSurat, UNIT_OPTIONS } from '../firebase';
+import { resolveJudulSurat } from '../utils/exportAndPrint';
+import ReportExportBar from './ReportExportBar';
+import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
+import DaftarPetugasEditor, {
+  buildInitialPetugasFromRecord,
+  normalizeDaftarPetugas,
+} from './DaftarPetugasEditor';
+
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getCreatedMillis(item) {
+  if (!item?.created_at) return 0;
+  if (typeof item.created_at === 'string') return new Date(item.created_at).getTime() || 0;
+  if (typeof item.created_at?.toMillis === 'function') return item.created_at.toMillis();
+  if (typeof item.created_at?.seconds === 'number') return item.created_at.seconds * 1000;
+  return 0;
+}
+
+function isSampaiSelesaiValue(val) {
+  return /^s\.?d\.?\s*selesai$|^selesai$/i.test(String(val || '').trim());
+}
+
+function buildWaktuLabel(jamMulai, jamSelesai, sampaiSelesai) {
+  const start = String(jamMulai || '').trim();
+  if (!start) return '—';
+  if (sampaiSelesai || isSampaiSelesaiValue(jamSelesai)) {
+    return `${start} WIB s.d. Selesai`;
+  }
+  const end = String(jamSelesai || '').trim();
+  if (!end) return `${start} WIB`;
+  return `${start} - ${end} WIB`;
+}
+
+function parseWaktuFields(item) {
+  const rawWaktu = String(item?.waktu_kegiatan || '').trim();
+  const hasSelesaiText =
+    isSampaiSelesaiValue(item?.jam_selesai) || /s\.?d\.?\s*selesai/i.test(rawWaktu);
+  const timeMatches = rawWaktu.match(/\d{1,2}[:.]\d{2}/g) || [];
+  const normalizeClock = (t) => {
+    const clean = String(t || '').replace('.', ':').trim();
+    const parts = clean.split(':');
+    if (parts.length !== 2) return '';
+    return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`;
+  };
+
+  const parsedStart =
+    (item?.jam_mulai && /^\d{2}:\d{2}$/.test(item.jam_mulai) ? item.jam_mulai : '') ||
+    (timeMatches[0] ? normalizeClock(timeMatches[0]) : '') ||
+    '08:00';
+  const parsedEnd =
+    (!hasSelesaiText && item?.jam_selesai && /^\d{2}:\d{2}$/.test(item.jam_selesai)
+      ? item.jam_selesai
+      : '') ||
+    (!hasSelesaiText && timeMatches[1] ? normalizeClock(timeMatches[1]) : '') ||
+    '12:00';
+
+  return {
+    jamMulai: parsedStart,
+    jamSelesai: parsedEnd,
+    sampaiSelesai: hasSelesaiText,
+  };
+}
+
+function formatWaktuKegiatan(item) {
+  if (item?.jam_mulai && isSampaiSelesaiValue(item?.jam_selesai)) {
+    return `${item.jam_mulai} WIB s.d. Selesai`;
+  }
+  if (item?.jam_mulai && item?.jam_selesai) {
+    return `${item.jam_mulai} - ${item.jam_selesai} WIB`;
+  }
+  if (item?.waktu_kegiatan && String(item.waktu_kegiatan).trim()) {
+    return String(item.waktu_kegiatan)
+      .trim()
+      .replace(
+        /(\d{1,2}[:.]\d{2})\s*(?:WIB\s*)?(?:s\.?d\.?|-|–)\s*(\d{1,2}[:.]\d{2})\s*(?:WIB)?/i,
+        '$1 - $2 WIB'
+      );
+  }
+  return '—';
+}
+
+function normalizeStatusPengajuan(rawStatus) {
+  const s = String(rawStatus || '').trim();
+  if (!s || s === 'Draft' || s === 'Menunggu Diproses' || s === 'Menunggu TTD') {
+    return 'Menunggu Diproses';
+  }
+  if (s === 'Disetujui') return 'Disetujui';
+  if (s === 'Selesai' || s === 'Terkirim') return 'Selesai';
+  if (s === 'Ditolak') return 'Ditolak';
+  return s;
+}
+
+function getStatusBadgeMeta(rawStatus) {
+  const status = normalizeStatusPengajuan(rawStatus);
+  switch (status) {
+    case 'Disetujui':
+      return {
+        label: 'Disetujui',
+        className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        dotClass: 'bg-emerald-500',
+      };
+    case 'Selesai':
+      return {
+        label: 'Selesai',
+        className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        dotClass: 'bg-emerald-500',
+      };
+    case 'Ditolak':
+      return {
+        label: 'Ditolak',
+        className: 'bg-red-50 text-[#CD0B20] border-red-200',
+        dotClass: 'bg-[#CD0B20]',
+      };
+    default:
+      return {
+        label: 'Menunggu Diproses',
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
+        dotClass: 'bg-amber-500',
+      };
+  }
+}
+
+const ADMIN_STATUS_OPTIONS = ['Menunggu Diproses', 'Disetujui', 'Selesai', 'Ditolak'];
+
+export default function SuratKeluarPengajuanView({
+  user,
+  loading = false,
+  canManageCrud = false,
+  isWaka = false,
+  defaultHomeView = 'dashboard',
+  suratKeluarList = [],
+  pegawaiList = [],
+  suggestedNoUrutKeluar = '001',
+  copiedId = null,
+  formatTanggalIndo,
+  onNavigate,
+  onSubmitPengajuan,
+  onProcessPengajuan,
+  onOpenManualModal,
+  onDeleteRequest,
+  onCopyNomor,
+  onPrintSurat,
+  onOpenPrintPreview,
+  onShowToast,
+}) {
+  // Form Pengajuan (Role Karyawan / Non-Super Admin)
+  const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
+  const [perihal, setPerihal] = useState('');
+  const [tglKegiatan, setTglKegiatan] = useState(getTodayIso());
+  const [jamMulai, setJamMulai] = useState('08:00');
+  const [jamSelesai, setJamSelesai] = useState('12:00');
+  const [jamSampaiSelesai, setJamSampaiSelesai] = useState(false);
+  const [tempat, setTempat] = useState('');
+  const [daftarPetugas, setDaftarPetugas] = useState(() =>
+    user?.nama || user?.nip
+      ? [{ nama: user?.nama || '', nip: user?.nip || '', keterangan: '' }]
+      : []
+  );
+  const [formErrors, setFormErrors] = useState({});
+  const [isSubmittingForm, setIsSubmittingForm] = useState(false);
+
+  // Modal Edit Pengajuan Sendiri (Role Karyawan saat status masih Menunggu Diproses)
+  const [editOwnTarget, setEditOwnTarget] = useState(null);
+  const [editOwnPerihal, setEditOwnPerihal] = useState('');
+  const [editOwnTgl, setEditOwnTgl] = useState(getTodayIso());
+  const [editOwnJamMulai, setEditOwnJamMulai] = useState('08:00');
+  const [editOwnJamSelesai, setEditOwnJamSelesai] = useState('12:00');
+  const [editOwnSampaiSelesai, setEditOwnSampaiSelesai] = useState(false);
+  const [editOwnTempat, setEditOwnTempat] = useState('');
+  const [editOwnError, setEditOwnError] = useState('');
+  const [isSavingOwnEdit, setIsSavingOwnEdit] = useState(false);
+
+  // Pastikan baris #1 pada form karyawan selalu tersinkron dengan akun login (auto-fill)
+  useEffect(() => {
+    if (!user?.nip && !user?.nama) return;
+    setDaftarPetugas((prev) => {
+      if (!Array.isArray(prev) || prev.length === 0) {
+        return [{ nama: user?.nama || '', nip: user?.nip || '', keterangan: '' }];
+      }
+      const first = prev[0];
+      if (first.nama === (user?.nama || '') && first.nip === (user?.nip || '')) {
+        return prev;
+      }
+      return [
+        { nama: user?.nama || '', nip: user?.nip || '', keterangan: first.keterangan || '' },
+        ...prev.slice(1),
+      ];
+    });
+  }, [user?.nip, user?.nama]);
+
+  // Pencarian & Filter Tabel
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  // Modal Proses / Setujui (Role Super Admin)
+  const [processTarget, setProcessTarget] = useState(null);
+  const [processStatus, setProcessStatus] = useState('Disetujui');
+  const [processJudulSurat, setProcessJudulSurat] = useState('SURAT TUGAS');
+  const [processNomor, setProcessNomor] = useState('');
+  const [processTglKegiatan, setProcessTglKegiatan] = useState(getTodayIso());
+  const [processJamMulai, setProcessJamMulai] = useState('08:00');
+  const [processJamSelesai, setProcessJamSelesai] = useState('12:00');
+  const [processJamSampaiSelesai, setProcessJamSampaiSelesai] = useState(false);
+  const [processTempat, setProcessTempat] = useState('');
+  const [processCatatan, setProcessCatatan] = useState('');
+  const [processDaftarPetugas, setProcessDaftarPetugas] = useState([]);
+  const [processPenandatangan, setProcessPenandatangan] = useState(() =>
+    createDefaultPenandatangan()
+  );
+  const [processError, setProcessError] = useState('');
+  const [isSavingProcess, setIsSavingProcess] = useState(false);
+
+  const pegawaiByNip = useMemo(() => {
+    const map = {};
+    (pegawaiList || []).forEach((p) => {
+      if (p?.nip) {
+        map[String(p.nip).trim().toLowerCase()] = p;
+      }
+    });
+    return map;
+  }, [pegawaiList]);
+
+  // Daftar surat keluar yang diurutkan dari pengajuan paling baru
+  const scopedList = useMemo(() => {
+    const myNip = String(user?.nip || '').trim().toLowerCase();
+    const base = canManageCrud
+      ? suratKeluarList
+      : suratKeluarList.filter((item) => {
+          const ownerCandidates = [
+            item.nip_pemohon,
+            item.pengaju_nip,
+            item.created_by,
+            item.created_by_nip,
+            item.submitted_by_nip,
+            item.nip,
+          ];
+          const inPetugas =
+            Array.isArray(item.daftar_petugas) &&
+            item.daftar_petugas.some(
+              (p) => String(p?.nip || '').trim().toLowerCase() === myNip
+            );
+          return (
+            Boolean(myNip) &&
+            (ownerCandidates.some((c) => String(c || '').trim().toLowerCase() === myNip) ||
+              inPetugas)
+          );
+        });
+
+    return [...base].sort((a, b) => {
+      const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
+      if (timeDiff !== 0) return timeDiff;
+      const dateDiff = String(b.tgl_kegiatan || b.tgl_surat || '').localeCompare(
+        String(a.tgl_kegiatan || a.tgl_surat || '')
+      );
+      if (dateDiff !== 0) return dateDiff;
+      return String(b.no_urut || '').localeCompare(String(a.no_urut || ''), undefined, {
+        numeric: true,
+      });
+    });
+  }, [suratKeluarList, canManageCrud, user?.nip]);
+
+  const metrics = useMemo(() => {
+    let menunggu = 0;
+    let disetujui = 0;
+    let ditolak = 0;
+    scopedList.forEach((item) => {
+      const st = normalizeStatusPengajuan(item.status_surat);
+      if (st === 'Menunggu Diproses') menunggu += 1;
+      else if (st === 'Disetujui' || st === 'Selesai') disetujui += 1;
+      else if (st === 'Ditolak') ditolak += 1;
+    });
+    return {
+      total: scopedList.length,
+      menunggu,
+      disetujui,
+      ditolak,
+    };
+  }, [scopedList]);
+
+  const filteredList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return scopedList.filter((item) => {
+      const normStatus = normalizeStatusPengajuan(item.status_surat);
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'DISETUJUI_GROUP') {
+          if (normStatus !== 'Disetujui' && normStatus !== 'Selesai') return false;
+        } else if (normStatus !== statusFilter) {
+          return false;
+        }
+      }
+      if (!q) return true;
+      const nipPemohon = String(
+        item.nip_pemohon || item.pengaju_nip || item.created_by || ''
+      ).toLowerCase();
+      const namaPemohon = String(
+        item.nama_pemohon || item.pengaju_nama || pegawaiByNip[nipPemohon]?.nama || ''
+      ).toLowerCase();
+      const rekanText = Array.isArray(item.daftar_petugas)
+        ? item.daftar_petugas.map((p) => `${p?.nama || ''} ${p?.nip || ''}`).join(' ').toLowerCase()
+        : '';
+      const tempatText = String(
+        item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || ''
+      ).toLowerCase();
+      return (
+        nipPemohon.includes(q) ||
+        namaPemohon.includes(q) ||
+        rekanText.includes(q) ||
+        String(item.perihal || '').toLowerCase().includes(q) ||
+        tempatText.includes(q) ||
+        String(item.nomor_surat || '').toLowerCase().includes(q)
+      );
+    });
+  }, [scopedList, searchQuery, statusFilter, pegawaiByNip]);
+
+  const resolvePemohon = (item) => {
+    const firstPetugas =
+      Array.isArray(item.daftar_petugas) && item.daftar_petugas.length > 0
+        ? item.daftar_petugas[0]
+        : null;
+    const nip = String(
+      item.nip_pemohon || item.pengaju_nip || firstPetugas?.nip || item.created_by || ''
+    ).trim();
+    const matched = nip ? pegawaiByNip[nip.toLowerCase()] : null;
+    const nama =
+      item.nama_pemohon ||
+      item.pengaju_nama ||
+      firstPetugas?.nama ||
+      matched?.nama ||
+      (item.unit_pengirim ? `Unit ${String(item.unit_pengirim).split('/')[0]}` : 'Karyawan');
+    return { nip: nip || '-', nama };
+  };
+
+  // ==================== SUBMIT FORM KARYAWAN ====================
+
+  const handleSubmitForm = async (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+
+    if (perihal.trim().length < 3) {
+      nextErrors.perihal = 'Perihal / Nama Kegiatan wajib diisi (minimal 3 karakter).';
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tglKegiatan)) {
+      nextErrors.tglKegiatan = 'Tanggal kegiatan wajib dipilih.';
+    }
+    if (!/^\d{2}:\d{2}$/.test(jamMulai)) {
+      nextErrors.jamMulai = 'Jam mulai wajib diisi.';
+    }
+    if (!jamSampaiSelesai) {
+      if (!/^\d{2}:\d{2}$/.test(jamSelesai)) {
+        nextErrors.jamSelesai = 'Jam selesai wajib diisi atau pilih s.d. Selesai.';
+      } else if (/^\d{2}:\d{2}$/.test(jamMulai) && jamSelesai < jamMulai) {
+        nextErrors.jamSelesai = 'Jam selesai tidak boleh lebih awal dari jam mulai.';
+      }
+    }
+    if (tempat.trim().length < 2) {
+      nextErrors.tempat = 'Tempat pelaksanaan kegiatan wajib diisi.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      return;
+    }
+
+    setFormErrors({});
+    setIsSubmittingForm(true);
+    try {
+      const waktuFormatted = buildWaktuLabel(jamMulai, jamSelesai, jamSampaiSelesai);
+      const cleanPetugas = normalizeDaftarPetugas(daftarPetugas, {
+        nama: user?.nama || '',
+        nip: user?.nip || '',
+        keterangan: '',
+      });
+      await onSubmitPengajuan({
+        nip_pemohon: user?.nip || '',
+        nama_pemohon: user?.nama || '',
+        unit_pengirim: user?.unit || UNIT_OPTIONS[0],
+        judul_surat: judulSurat.trim().toUpperCase() || 'SURAT TUGAS',
+        perihal: perihal.trim(),
+        tgl_kegiatan: tglKegiatan,
+        tgl_surat: tglKegiatan,
+        tgl_surat_masuk: getTodayIso(),
+        jam_mulai: jamMulai,
+        jam_selesai: jamSampaiSelesai ? 'selesai' : jamSelesai,
+        waktu_kegiatan: waktuFormatted,
+        tempat: tempat.trim(),
+        ditujukan_kepada: tempat.trim(),
+        keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
+        daftar_petugas: cleanPetugas,
+        sumber_pengajuan: 'karyawan',
+        nomor_surat: '',
+        status_surat: 'Menunggu Diproses',
+        catatan_admin: '',
+        sifat_surat: 'Biasa',
+        kategori_rekap: 'Surat Tugas',
+      });
+
+      setJudulSurat('SURAT TUGAS');
+      setPerihal('');
+      setTempat('');
+      setDaftarPetugas(
+        user?.nama || user?.nip
+          ? [{ nama: user?.nama || '', nip: user?.nip || '', keterangan: '' }]
+          : []
+      );
+      setTglKegiatan(getTodayIso());
+      setJamMulai('08:00');
+      setJamSelesai('12:00');
+      setJamSampaiSelesai(false);
+    } finally {
+      setIsSubmittingForm(false);
+    }
+  };
+
+  // ==================== EDIT PENGAJUAN SENDIRI (KARYAWAN) ====================
+
+  const openEditOwnModal = (item) => {
+    const parsedWaktu = parseWaktuFields(item);
+    setEditOwnTarget(item);
+    setEditOwnPerihal(item.perihal || '');
+    setEditOwnTgl(item.tgl_kegiatan || item.tgl_surat || getTodayIso());
+    setEditOwnJamMulai(parsedWaktu.jamMulai);
+    setEditOwnJamSelesai(parsedWaktu.jamSelesai);
+    setEditOwnSampaiSelesai(parsedWaktu.sampaiSelesai);
+    setEditOwnTempat(item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || '');
+    setEditOwnError('');
+  };
+
+  const handleSaveOwnEdit = async (e) => {
+    e.preventDefault();
+    if (!editOwnTarget) return;
+    if (editOwnPerihal.trim().length < 3) {
+      setEditOwnError('Perihal / Nama Kegiatan wajib diisi minimal 3 karakter.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(editOwnTgl)) {
+      setEditOwnError('Tanggal kegiatan wajib dipilih.');
+      return;
+    }
+    if (!/^\d{2}:\d{2}$/.test(editOwnJamMulai)) {
+      setEditOwnError('Jam mulai wajib diisi.');
+      return;
+    }
+    if (!editOwnSampaiSelesai) {
+      if (!/^\d{2}:\d{2}$/.test(editOwnJamSelesai)) {
+        setEditOwnError('Jam selesai wajib diisi atau centang s.d. Selesai.');
+        return;
+      }
+      if (editOwnJamSelesai < editOwnJamMulai) {
+        setEditOwnError('Jam selesai tidak boleh lebih awal dari jam mulai.');
+        return;
+      }
+    }
+    if (editOwnTempat.trim().length < 2) {
+      setEditOwnError('Tempat kegiatan wajib diisi.');
+      return;
+    }
+
+    setEditOwnError('');
+    setIsSavingOwnEdit(true);
+    try {
+      const waktuFormatted = buildWaktuLabel(
+        editOwnJamMulai,
+        editOwnJamSelesai,
+        editOwnSampaiSelesai
+      );
+      await onProcessPengajuan(editOwnTarget, {
+        perihal: editOwnPerihal.trim(),
+        tgl_kegiatan: editOwnTgl,
+        tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTgl,
+        jam_mulai: editOwnJamMulai,
+        jam_selesai: editOwnSampaiSelesai ? 'selesai' : editOwnJamSelesai,
+        waktu_kegiatan: waktuFormatted,
+        tempat: editOwnTempat.trim(),
+        ditujukan_kepada: editOwnTempat.trim(),
+        status_surat: editOwnTarget.status_surat || 'Menunggu Diproses',
+      });
+      setEditOwnTarget(null);
+    } catch (err) {
+      setEditOwnError(err?.message || 'Gagal menyimpan perubahan jadwal.');
+    } finally {
+      setIsSavingOwnEdit(false);
+    }
+  };
+
+  // ==================== PROSES / SETUJUI (SUPER ADMIN) ====================
+
+  const openProcessModal = (item) => {
+    const currentNorm = normalizeStatusPengajuan(item.status_surat);
+    const defaultNextStatus = currentNorm === 'Menunggu Diproses' ? 'Disetujui' : currentNorm;
+    const unitForNomor = UNIT_OPTIONS.includes(item.unit_pengirim)
+      ? item.unit_pengirim
+      : UNIT_OPTIONS[0];
+    const dateForNomor = item.tgl_kegiatan || item.tgl_surat || getTodayIso();
+    const autoSuggested = generateAutoNomorSurat(
+      item.no_urut || suggestedNoUrutKeluar,
+      unitForNomor,
+      dateForNomor
+    );
+    const parsedWaktu = parseWaktuFields(item);
+
+    setProcessTarget(item);
+    setProcessStatus(defaultNextStatus);
+    setProcessJudulSurat(resolveJudulSurat(item));
+    setProcessNomor(item.nomor_surat || (defaultNextStatus === 'Ditolak' ? '' : autoSuggested));
+    setProcessTglKegiatan(item.tgl_kegiatan || item.tgl_surat || getTodayIso());
+    setProcessJamMulai(parsedWaktu.jamMulai);
+    setProcessJamSelesai(parsedWaktu.jamSelesai);
+    setProcessJamSampaiSelesai(parsedWaktu.sampaiSelesai);
+    setProcessTempat(item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || '');
+    setProcessCatatan(item.catatan_admin || '');
+    setProcessDaftarPetugas(buildInitialPetugasFromRecord(item, pegawaiByNip));
+    setProcessPenandatangan(createDefaultPenandatangan(item));
+    setProcessError('');
+  };
+
+  const handleAutoFillNomor = () => {
+    if (!processTarget) return;
+    const unitForNomor = UNIT_OPTIONS.includes(processTarget.unit_pengirim)
+      ? processTarget.unit_pengirim
+      : UNIT_OPTIONS[0];
+    const dateForNomor =
+      processPenandatangan.tanggal_surat ||
+      processTglKegiatan ||
+      processTarget.tgl_surat ||
+      getTodayIso();
+    const autoSuggested = generateAutoNomorSurat(
+      processTarget.no_urut || suggestedNoUrutKeluar,
+      unitForNomor,
+      dateForNomor
+    );
+    setProcessNomor(autoSuggested);
+    setProcessError('');
+  };
+
+  const handleSaveProcess = async (e) => {
+    e.preventDefault();
+    if (!processTarget) return;
+    setProcessError('');
+
+    const needsNomor = processStatus === 'Disetujui' || processStatus === 'Selesai';
+    if (needsNomor && processNomor.trim().length < 3) {
+      setProcessError('Nomor surat resmi wajib diisi saat menyetujui atau menyelesaikan pengajuan.');
+      return;
+    }
+    if (!/^\d{2}:\d{2}$/.test(processJamMulai)) {
+      setProcessError('Jam mulai kegiatan wajib diisi.');
+      return;
+    }
+    if (!processJamSampaiSelesai) {
+      if (!/^\d{2}:\d{2}$/.test(processJamSelesai)) {
+        setProcessError('Jam selesai kegiatan wajib diisi atau pilih s.d. Selesai.');
+        return;
+      }
+      if (processJamSelesai < processJamMulai) {
+        setProcessError('Jam selesai tidak boleh lebih awal dari jam mulai.');
+        return;
+      }
+    }
+
+    setIsSavingProcess(true);
+    try {
+      const cleanPetugas = normalizeDaftarPetugas(processDaftarPetugas);
+      const waktuFormatted = buildWaktuLabel(
+        processJamMulai,
+        processJamSelesai,
+        processJamSampaiSelesai
+      );
+      const resolvedTglSurat =
+        processPenandatangan.tanggal_surat ||
+        processTarget.tgl_penandatanganan ||
+        processTarget.tgl_surat ||
+        processTglKegiatan ||
+        getTodayIso();
+
+      await onProcessPengajuan(processTarget, {
+        status_surat: processStatus,
+        judul_surat: processJudulSurat.trim().toUpperCase() || 'SURAT TUGAS',
+        nomor_surat: processNomor.trim(),
+        tgl_kegiatan: processTglKegiatan || processTarget.tgl_kegiatan || resolvedTglSurat,
+        tgl_surat: resolvedTglSurat,
+        tgl_penandatanganan: resolvedTglSurat,
+        jam_mulai: processJamMulai,
+        jam_selesai: processJamSampaiSelesai ? 'selesai' : processJamSelesai,
+        waktu_kegiatan: waktuFormatted,
+        tempat: processTempat.trim() || processTarget.tempat || '',
+        ditujukan_kepada: processTempat.trim() || processTarget.ditujukan_kepada || '',
+        catatan_admin: processCatatan.trim(),
+        keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
+        daftar_petugas: cleanPetugas,
+        peserta_tambahan: '',
+        penandatangan_tipe: processPenandatangan.penandatangan_tipe || 'ks',
+        jabatan_penandatangan: String(processPenandatangan.jabatan_penandatangan || '').trim(),
+        nama_penandatangan: String(processPenandatangan.nama_penandatangan || '').trim(),
+        nip_penandatangan: String(processPenandatangan.nip_penandatangan || '').trim(),
+        diproses_oleh: user?.nama || 'Super Admin',
+        diproses_pada: new Date().toISOString(),
+      });
+      setProcessTarget(null);
+    } catch (err) {
+      setProcessError(err?.message || 'Gagal memperbarui status pengajuan.');
+    } finally {
+      setIsSavingProcess(false);
+    }
+  };
+
+  const waktuPreview = jamMulai
+    ? buildWaktuLabel(jamMulai, jamSelesai, jamSampaiSelesai)
+    : 'HH:mm - HH:mm WIB';
+
+  return (
+    <div className="space-y-8">
+      {/* Baris Judul & Breadcrumb */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+            <button
+              type="button"
+              onClick={() => onNavigate(defaultHomeView)}
+              className="hover:text-[#CD0B20] transition-colors"
+            >
+              {canManageCrud ? 'Ringkasan' : isWaka ? 'Disposisi dari KS' : 'Beranda'}
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="text-zinc-800 font-medium">Surat Keluar</span>
+          </div>
+
+          <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
+            {canManageCrud ? 'Pengajuan Surat Keluar Karyawan' : 'Pengajuan Surat Keluar'}
+          </h1>
+          <p className="text-sm text-zinc-500 mt-1">
+            {canManageCrud
+              ? 'Kelola seluruh pengajuan surat kegiatan dari guru dan karyawan secara real-time, terbitkan nomor surat resmi, dan perbarui status persetujuan.'
+              : 'Ajukan surat kegiatan secara langsung ke Tata Usaha (Super Admin) dan pantau status serta nomor surat yang diterbitkan.'}
+          </p>
+        </div>
+
+        {canManageCrud && onOpenManualModal && (
+          <button
+            type="button"
+            onClick={() => onOpenManualModal('keluar')}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Catat Surat Keluar Manual</span>
+          </button>
+        )}
+      </div>
+
+      {/* Strip Metrik Ringkasan */}
+      <section
+        aria-label="Ringkasan Pengajuan Surat Keluar"
+        className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
+      >
+        <div>
+          <p className="text-sm text-zinc-500">
+            {canManageCrud ? 'Total Pengajuan' : 'Total Pengajuan Saya'}
+          </p>
+          <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
+            {loading ? '—' : metrics.total}
+          </p>
+          <p className="text-xs text-zinc-500 mt-2">Tercatat di sistem</p>
+        </div>
+
+        <div className="lg:pl-8">
+          <p className="text-sm text-zinc-500">Menunggu Diproses</p>
+          <p className="font-display text-3xl font-semibold text-amber-600 tabular-nums mt-1.5 leading-none">
+            {loading ? '—' : metrics.menunggu}
+          </p>
+          <p className="text-xs text-zinc-500 mt-2">Antrean verifikasi TU</p>
+        </div>
+
+        <div className="lg:pl-8">
+          <p className="text-sm text-zinc-500">Disetujui / Selesai</p>
+          <p className="font-display text-3xl font-semibold text-emerald-700 tabular-nums mt-1.5 leading-none">
+            {loading ? '—' : metrics.disetujui}
+          </p>
+          <p className="text-xs text-zinc-500 mt-2">Nomor surat diterbitkan</p>
+        </div>
+
+        <div className="lg:pl-8">
+          <p className="text-sm text-zinc-500">Ditolak</p>
+          <p className="font-display text-3xl font-semibold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
+            {loading ? '—' : metrics.ditolak}
+          </p>
+          <p className="text-xs text-zinc-500 mt-2">Perlu perbaikan / revisi</p>
+        </div>
+      </section>
+
+      {/* FORM PENGAJUAN SURAT KELUAR (KHUSUS ROLE KARYAWAN / NON-SUPER ADMIN) */}
+      {!canManageCrud && (
+        <section
+          aria-labelledby="form-pengajuan-sk-heading"
+          className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-zinc-200/80 bg-zinc-50/60 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2
+                id="form-pengajuan-sk-heading"
+                className="font-display text-base sm:text-lg font-bold text-zinc-950"
+              >
+                Formulir Pengajuan Surat Kegiatan
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Data pengajuan akan otomatis masuk ke dashboard Super Admin Tata Usaha dengan status{' '}
+                <span className="font-semibold text-amber-700">Menunggu Diproses</span>.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-zinc-200 text-xs font-mono text-zinc-600">
+              <Clock className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+              <span>{waktuPreview}</span>
+            </span>
+          </div>
+
+          <form onSubmit={handleSubmitForm} noValidate className="p-6 space-y-5">
+            {/* Baris 1: NIP & Nama Karyawan (Auto-fill Read-Only) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="sk-nip"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  NIP
+                </label>
+                <input
+                  id="sk-nip"
+                  type="text"
+                  readOnly
+                  value={user?.nip || ''}
+                  className="w-full h-10 px-3.5 text-sm font-mono font-medium text-zinc-700 bg-zinc-100/80 border border-zinc-200 rounded-lg cursor-not-allowed outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sk-nama"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  Nama Karyawan
+                </label>
+                <input
+                  id="sk-nama"
+                  type="text"
+                  readOnly
+                  value={user?.nama || ''}
+                  className="w-full h-10 px-3.5 text-sm font-medium text-zinc-700 bg-zinc-100/80 border border-zinc-200 rounded-lg cursor-not-allowed outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Baris 2: Perihal / Nama Kegiatan */}
+            <div>
+              <label
+                htmlFor="sk-perihal"
+                className="block text-xs font-semibold text-zinc-700 mb-1.5"
+              >
+                Perihal / Nama Kegiatan <span className="text-[#CD0B20]">*</span>
+              </label>
+              <input
+                id="sk-perihal"
+                type="text"
+                maxLength={250}
+                value={perihal}
+                onChange={(e) => {
+                  setPerihal(e.target.value);
+                  if (formErrors.perihal) setFormErrors((p) => ({ ...p, perihal: undefined }));
+                }}
+                placeholder="Contoh: Surat Tugas Pendampingan LKS Tingkat Provinsi Jawa Tengah"
+                className={`w-full h-10 px-3.5 text-sm rounded-lg border outline-none transition-all ${
+                  formErrors.perihal
+                    ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                    : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                }`}
+              />
+              {formErrors.perihal && (
+                <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.perihal}</p>
+              )}
+            </div>
+
+            {/* Baris 3: Tanggal Kegiatan & Waktu Kegiatan (Jam Mulai - Jam Selesai) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label
+                  htmlFor="sk-tgl-kegiatan"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  Tanggal Kegiatan <span className="text-[#CD0B20]">*</span>
+                </label>
+                <div className="relative">
+                  <Calendar
+                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="sk-tgl-kegiatan"
+                    type="date"
+                    value={tglKegiatan}
+                    onChange={(e) => {
+                      setTglKegiatan(e.target.value);
+                      if (formErrors.tglKegiatan) {
+                        setFormErrors((p) => ({ ...p, tglKegiatan: undefined }));
+                      }
+                    }}
+                    className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                      formErrors.tglKegiatan
+                        ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                        : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                    }`}
+                  />
+                </div>
+                {formErrors.tglKegiatan && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.tglKegiatan}</p>
+                )}
+              </div>
+
+              <div className="md:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <span className="text-xs font-semibold text-zinc-700">
+                    Waktu Kegiatan <span className="text-[#CD0B20]">*</span>
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={jamSampaiSelesai}
+                      onChange={(e) => {
+                        setJamSampaiSelesai(e.target.checked);
+                        if (formErrors.jamSelesai) {
+                          setFormErrors((p) => ({ ...p, jamSelesai: undefined }));
+                        }
+                      }}
+                      className="w-3.5 h-3.5 accent-[#CD0B20] rounded cursor-pointer"
+                    />
+                    <span className={jamSampaiSelesai ? 'text-[#CD0B20]' : 'text-zinc-600'}>
+                      s.d. Selesai
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="sk-jam-mulai" className="sr-only">
+                      Jam Mulai
+                    </label>
+                    <div className="relative">
+                      <span className="text-[11px] font-semibold text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                        Mulai
+                      </span>
+                      <input
+                        id="sk-jam-mulai"
+                        type="time"
+                        value={jamMulai}
+                        onChange={(e) => {
+                          setJamMulai(e.target.value);
+                          if (formErrors.jamMulai || formErrors.jamSelesai) {
+                            setFormErrors((p) => ({
+                              ...p,
+                              jamMulai: undefined,
+                              jamSelesai: undefined,
+                            }));
+                          }
+                        }}
+                        className={`w-full h-10 pl-14 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                          formErrors.jamMulai
+                            ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                            : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                        }`}
+                      />
+                    </div>
+                    {formErrors.jamMulai && (
+                      <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamMulai}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="sk-jam-selesai" className="sr-only">
+                      Jam Selesai
+                    </label>
+                    {jamSampaiSelesai ? (
+                      <button
+                        type="button"
+                        onClick={() => setJamSampaiSelesai(false)}
+                        title="Klik untuk ganti ke jam spesifik"
+                        className="w-full h-10 px-3.5 text-sm font-semibold text-[#CD0B20] bg-red-50/60 border border-red-200 rounded-lg flex items-center justify-between transition-colors hover:bg-red-50"
+                      >
+                        <span>s.d. Selesai</span>
+                        <span className="text-[11px] font-normal text-zinc-500">Ubah jam</span>
+                      </button>
+                    ) : (
+                      <div className="relative">
+                        <span className="text-[11px] font-semibold text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                          Selesai
+                        </span>
+                        <input
+                          id="sk-jam-selesai"
+                          type="time"
+                          value={jamSelesai}
+                          onChange={(e) => {
+                            setJamSelesai(e.target.value);
+                            if (formErrors.jamSelesai) {
+                              setFormErrors((p) => ({ ...p, jamSelesai: undefined }));
+                            }
+                          }}
+                          className={`w-full h-10 pl-16 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                            formErrors.jamSelesai
+                              ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                              : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                          }`}
+                        />
+                      </div>
+                    )}
+                    {formErrors.jamSelesai && (
+                      <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamSelesai}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Baris 4: Tempat & Judul Surat (Bisa Diganti) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="sk-tempat"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  Tempat <span className="text-[#CD0B20]">*</span>
+                </label>
+                <div className="relative">
+                  <MapPin
+                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="sk-tempat"
+                    type="text"
+                    maxLength={200}
+                    value={tempat}
+                    onChange={(e) => {
+                      setTempat(e.target.value);
+                      if (formErrors.tempat) setFormErrors((p) => ({ ...p, tempat: undefined }));
+                    }}
+                    placeholder="Contoh: Aula SMK Telkom Purwokerto / Dinas Pendidikan Kab. Banyumas"
+                    className={`w-full h-10 pl-9 pr-3.5 text-sm rounded-lg border outline-none transition-all ${
+                      formErrors.tempat
+                        ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                        : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                    }`}
+                  />
+                </div>
+                {formErrors.tempat && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.tempat}</p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sk-judul-surat"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  Judul Surat (Bisa Diganti)
+                </label>
+                <input
+                  id="sk-judul-surat"
+                  type="text"
+                  maxLength={120}
+                  value={judulSurat}
+                  onChange={(e) => setJudulSurat(e.target.value)}
+                  placeholder="SURAT TUGAS"
+                  className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide rounded-lg border bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900 outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            {/* Baris 5: Daftar Pegawai yang Ikut Ditugaskan (Bisa Tambah Rekan Maks. 10 Orang) */}
+            <DaftarPetugasEditor
+              value={daftarPetugas}
+              onChange={setDaftarPetugas}
+              pegawaiList={pegawaiList}
+              lockFirstRow={true}
+              max={10}
+              label="Daftar Pegawai yang Ditugaskan (Bisa Ajak Rekan, Maks. 10 Orang)"
+            />
+
+            <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-zinc-500">
+                Nomor surat resmi akan diterbitkan oleh Super Admin setelah pengajuan disetujui.
+              </p>
+              <button
+                type="submit"
+                disabled={isSubmittingForm}
+                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg shadow-xs transition-colors disabled:opacity-60 whitespace-nowrap"
+              >
+                {isSubmittingForm ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Mengirim Pengajuan...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" aria-hidden="true" />
+                    <span>Ajukan Surat</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Bar Export Laporan (Khusus Super Admin) */}
+      {canManageCrud && (
+        <ReportExportBar
+          type="keluar"
+          records={scopedList}
+          dateField="tgl_surat"
+          unitField="unit_pengirim"
+          onOpenPrintPreview={onOpenPrintPreview}
+          onToast={(msg, t) => onShowToast?.(t || 'success', msg)}
+        />
+      )}
+
+      {/* TABEL DAFTAR PENGAJUAN (SUPER ADMIN) / RIWAYAT PENGAJUAN SAYA (KARYAWAN) */}
+      <section
+        aria-label={canManageCrud ? 'Tabel Pengajuan Surat Keluar Karyawan' : 'Riwayat Pengajuan Saya'}
+        className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-zinc-950">
+              {canManageCrud ? 'Daftar Masuk Pengajuan Surat Keluar' : 'Riwayat Pengajuan Saya'}
+            </h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              {canManageCrud
+                ? 'Diurutkan dari pengajuan terbaru secara real-time dari seluruh akun karyawan.'
+                : 'Menampilkan pengajuan surat keluar milik akun Anda beserta nomor surat & status terbaru.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[210px]">
+              <Search
+                className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  canManageCrud
+                    ? 'Cari NIP, nama, kegiatan, tempat...'
+                    : 'Cari kegiatan, tempat, nomor surat...'
+                }
+                className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/70 border border-zinc-200 rounded-lg focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+              />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter Status Pengajuan"
+                className="appearance-none h-9 pl-3 pr-8 text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+              >
+                <option value="ALL">Semua Status</option>
+                <option value="Menunggu Diproses">Menunggu Diproses</option>
+                <option value="DISETUJUI_GROUP">Disetujui / Selesai</option>
+                <option value="Ditolak">Ditolak</option>
+              </select>
+              <ChevronDown
+                className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto lg:overflow-x-visible">
+          <table className="w-full lg:table-fixed text-left border-collapse">
+            <thead>
+              <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
+                {canManageCrud ? (
+                  <th className="py-3 px-3.5 lg:w-[17%]">Karyawan</th>
+                ) : (
+                  <th className="py-3 px-3.5 lg:w-[6%]">No.</th>
+                )}
+                <th className={`py-3 px-3.5 ${canManageCrud ? 'lg:w-[32%]' : 'lg:w-[40%]'}`}>
+                  Perihal &amp; Tempat
+                </th>
+                <th className="py-3 px-3.5 lg:w-[23%]">Jadwal &amp; Nomor Surat</th>
+                <th className="py-3 px-3.5 lg:w-[13%]">Status</th>
+                <th className="py-3 px-3.5 lg:w-[15%] text-right">Aksi</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-zinc-100 text-[13px] text-zinc-800">
+              {loading ? (
+                Array.from({ length: 3 }).map((_, idx) => (
+                  <tr key={`sk-skeleton-${idx}`} className="animate-pulse">
+                    <td className="py-3.5 px-3.5"><div className="h-4 w-24 bg-zinc-200 rounded" /></td>
+                    <td className="py-3.5 px-3.5"><div className="h-4 w-44 bg-zinc-200 rounded" /></td>
+                    <td className="py-3.5 px-3.5"><div className="h-4 w-36 bg-zinc-200 rounded" /></td>
+                    <td className="py-3.5 px-3.5"><div className="h-6 w-20 bg-zinc-200 rounded" /></td>
+                    <td className="py-3.5 px-3.5"><div className="h-8 w-24 bg-zinc-200 rounded ml-auto" /></td>
+                  </tr>
+                ))
+              ) : filteredList.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-14 px-6 text-center">
+                    <p className="font-display text-base font-bold text-zinc-900">
+                      {scopedList.length === 0
+                        ? canManageCrud
+                          ? 'Belum Ada Pengajuan Surat Keluar'
+                          : 'Belum Ada Riwayat Pengajuan'
+                        : 'Tidak Ada Data yang Sesuai Filter'}
+                    </p>
+                    <p className="text-sm text-zinc-500 mt-1 max-w-md mx-auto">
+                      {scopedList.length === 0
+                        ? canManageCrud
+                          ? 'Pengajuan surat kegiatan yang dikirim karyawan akan langsung muncul di tabel ini secara otomatis.'
+                          : 'Isi formulir pengajuan di atas lalu klik "Ajukan Surat" untuk mengajukan surat keluar pertama Anda.'
+                        : 'Ubah kata kunci pencarian atau pilih "Semua Status" untuk melihat seluruh pengajuan.'}
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                filteredList.map((item, idx) => {
+                  const pemohon = resolvePemohon(item);
+                  const badge = getStatusBadgeMeta(item.status_surat);
+                  const normStatus = normalizeStatusPengajuan(item.status_surat);
+                  const isPending = normStatus === 'Menunggu Diproses';
+                  const hasNomor = Boolean(item.nomor_surat && String(item.nomor_surat).trim());
+                  const isCopied = copiedId === item.id;
+                  const tanggalText = formatTanggalIndo(item.tgl_kegiatan || item.tgl_surat);
+                  const waktuText = formatWaktuKegiatan(item);
+                  const tempatText =
+                    item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || '-';
+
+                  const petugasListRow = buildInitialPetugasFromRecord(item, pegawaiByNip);
+                  const extraCount = Math.max(0, petugasListRow.length - 1);
+
+                  return (
+                    <tr
+                      key={item.id}
+                      className="hover:bg-zinc-50/80 transition-colors align-top group"
+                    >
+                      {canManageCrud ? (
+                        <td className="py-3.5 px-3.5 break-words">
+                          <p className="font-semibold text-zinc-900 leading-snug">{pemohon.nama}</p>
+                          <p className="font-mono text-[11px] text-zinc-500 mt-0.5">
+                            NIP {pemohon.nip}
+                          </p>
+                          {extraCount > 0 && (
+                            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded px-1.5 py-0.5">
+                              <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>+{extraCount} rekan</span>
+                            </p>
+                          )}
+                        </td>
+                      ) : (
+                        <td className="py-3.5 px-3.5 font-mono text-xs font-semibold text-zinc-500 tabular-nums whitespace-nowrap">
+                          {String(idx + 1).padStart(2, '0')}
+                        </td>
+                      )}
+
+                      <td className="py-3.5 px-3.5 leading-snug break-words">
+                        <p className="font-medium text-zinc-900">{item.perihal || '-'}</p>
+                        <p className="mt-1 inline-flex items-start gap-1 text-xs text-zinc-600">
+                          <MapPin
+                            className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>{tempatText}</span>
+                        </p>
+                        {petugasListRow.length > 1 && (
+                          <p className="text-[11px] text-zinc-500 mt-1">
+                            <span className="font-semibold text-zinc-700">
+                              Tim ({petugasListRow.length}):
+                            </span>{' '}
+                            {petugasListRow.map((p) => p.nama).filter(Boolean).join(', ')}
+                          </p>
+                        )}
+                        {item.catatan_admin && (
+                          <p className="text-[11px] text-zinc-500 mt-1.5 bg-zinc-50 border border-zinc-200/70 rounded-md px-2 py-1">
+                            <span className="font-semibold text-zinc-700">Catatan:</span>{' '}
+                            {item.catatan_admin}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-3.5 break-words">
+                        <p className="font-mono text-xs font-medium text-zinc-800 tabular-nums">
+                          {tanggalText}
+                        </p>
+                        {waktuText && waktuText !== '—' && (
+                          <p className="font-mono text-[11px] text-zinc-500 tabular-nums mt-0.5">
+                            {waktuText}
+                          </p>
+                        )}
+                        <div className="mt-1.5">
+                          {hasNomor ? (
+                            <button
+                              type="button"
+                              onClick={() => onCopyNomor?.(item)}
+                              title="Klik untuk menyalin nomor surat"
+                              className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-zinc-900 hover:text-[#CD0B20] transition-colors text-left break-all"
+                            >
+                              <span>{item.nomor_surat}</span>
+                              {isCopied ? (
+                                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                              ) : (
+                                <Copy className="w-3 h-3 text-zinc-300 group-hover:text-zinc-500 shrink-0" />
+                              )}
+                            </button>
+                          ) : (
+                            <span className="text-[11px] italic text-zinc-400">
+                              {normStatus === 'Ditolak' ? 'Tidak diterbitkan' : 'Belum diterbitkan'}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-3.5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold leading-tight ${badge.className}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotClass}`}
+                            aria-hidden="true"
+                          />
+                          <span>{isPending ? 'Menunggu' : badge.label}</span>
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {canManageCrud && (
+                            <button
+                              type="button"
+                              onClick={() => openProcessModal(item)}
+                              title={isPending ? 'Proses / Setujui pengajuan' : 'Ubah status pengajuan'}
+                              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                                isPending
+                                  ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
+                                  : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
+                              }`}
+                            >
+                              <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{isPending ? 'Proses' : 'Ubah'}</span>
+                            </button>
+                          )}
+
+                          {!canManageCrud && isPending && (
+                            <button
+                              type="button"
+                              onClick={() => openEditOwnModal(item)}
+                              title="Edit tanggal & jam pengajuan"
+                              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200 transition-colors whitespace-nowrap"
+                            >
+                              <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>Edit</span>
+                            </button>
+                          )}
+
+                          {hasNomor && onPrintSurat && (
+                            <button
+                              type="button"
+                              onClick={() => onPrintSurat('keluar', item)}
+                              title="Cetak Surat Keluar Resmi"
+                              aria-label={`Cetak surat ${item.nomor_surat}`}
+                              className="w-7 h-7 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 inline-flex items-center justify-center transition-colors"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {(canManageCrud || isPending) && onDeleteRequest && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteRequest({ mode: 'keluar', item })}
+                              title={canManageCrud ? 'Hapus pengajuan' : 'Batalkan pengajuan'}
+                              aria-label={`Hapus pengajuan ${item.perihal}`}
+                              className="w-7 h-7 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+          <span className="tabular-nums">
+            Menampilkan <strong className="text-zinc-800">{filteredList.length}</strong> dari{' '}
+            <strong className="text-zinc-800">{scopedList.length}</strong> pengajuan surat keluar
+          </span>
+          <span className="font-mono text-zinc-500">
+            NIP {user?.nip} · {user?.nama}
+          </span>
+        </div>
+      </section>
+
+      {/* MODAL PROSES / SETUJUI PENGAJUAN (KHUSUS SUPER ADMIN) */}
+      {canManageCrud && processTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="proses-sk-modal-title"
+          onClick={() => !isSavingProcess && setProcessTarget(null)}
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+          >
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#CD0B20]">
+                  Verifikasi Super Admin Tata Usaha
+                </p>
+                <h2
+                  id="proses-sk-modal-title"
+                  className="font-display text-lg font-bold text-zinc-950"
+                >
+                  Proses / Setujui Pengajuan Surat
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingProcess}
+                onClick={() => setProcessTarget(null)}
+                aria-label="Tutup modal proses"
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 inline-flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveProcess}
+              noValidate
+              className="flex-1 overflow-y-auto p-6 space-y-5"
+            >
+              {/* Ringkasan Pengajuan Karyawan */}
+              <div className="rounded-xl bg-zinc-50 border border-zinc-200/80 p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-900">
+                    <User className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                    <span>{resolvePemohon(processTarget).nama}</span>
+                  </span>
+                  <span className="font-mono text-zinc-500">
+                    NIP {resolvePemohon(processTarget).nip}
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-zinc-950 leading-snug">
+                  {processTarget.perihal}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-zinc-200/70 text-zinc-600">
+                  <p className="inline-flex items-center gap-1.5 font-mono">
+                    <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                    <span>{formatTanggalIndo(processTarget.tgl_kegiatan || processTarget.tgl_surat)}</span>
+                  </p>
+                  <p className="inline-flex items-center gap-1.5 font-mono">
+                    <Clock className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                    <span>{formatWaktuKegiatan(processTarget)}</span>
+                  </p>
+                  <p className="sm:col-span-2 inline-flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                    <span>{processTarget.tempat || processTarget.ditujukan_kepada || '-'}</span>
+                  </p>
+                </div>
+              </div>
+
+              {processError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#CD0B20] flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{processError}</span>
+                </div>
+              )}
+
+              {/* Pilih Status Pengajuan */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Status Pengajuan <span className="text-[#CD0B20]">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {ADMIN_STATUS_OPTIONS.map((opt) => {
+                    const selected = processStatus === opt;
+                    const isGreen = opt === 'Disetujui' || opt === 'Selesai';
+                    const isRed = opt === 'Ditolak';
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          setProcessStatus(opt);
+                          setProcessError('');
+                        }}
+                        className={`px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                          selected
+                            ? isGreen
+                              ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500/30'
+                              : isRed
+                              ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20] ring-1 ring-[#CD0B20]/30'
+                              : 'bg-amber-50 border-amber-500 text-amber-900 ring-1 ring-amber-500/30'
+                            : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                        }`}
+                      >
+                        {isGreen ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : isRed ? (
+                          <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Input Nomor Surat Resmi */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="proses-nomor-surat"
+                    className="text-xs font-semibold text-zinc-700"
+                  >
+                    Nomor Surat Resmi{' '}
+                    {(processStatus === 'Disetujui' || processStatus === 'Selesai') && (
+                      <span className="text-[#CD0B20]">*</span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAutoFillNomor}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                  >
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
+                    <span>Isi Nomor Otomatis</span>
+                  </button>
+                </div>
+                <input
+                  id="proses-nomor-surat"
+                  type="text"
+                  maxLength={120}
+                  value={processNomor}
+                  onChange={(e) => {
+                    setProcessNomor(e.target.value);
+                    if (processError) setProcessError('');
+                  }}
+                  placeholder="Contoh: SMKTEL.012/UM/DOY/KS.00/12/2026"
+                  className="w-full h-10 px-3.5 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                />
+                <p className="text-[11px] text-zinc-500">
+                  Nomor surat yang disimpan akan langsung tampil di tabel &ldquo;Riwayat Pengajuan Saya&rdquo; milik karyawan.
+                </p>
+              </div>
+
+              {/* Jadwal, Jam & Tempat Kegiatan (Bisa Diedit Super Admin) */}
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-zinc-800">
+                    Tanggal, Jam &amp; Tempat Kegiatan (Bisa Diedit)
+                  </p>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={processJamSampaiSelesai}
+                      onChange={(e) => {
+                        setProcessJamSampaiSelesai(e.target.checked);
+                        if (processError) setProcessError('');
+                      }}
+                      className="w-3.5 h-3.5 accent-[#CD0B20] rounded cursor-pointer"
+                    />
+                    <span className={processJamSampaiSelesai ? 'text-[#CD0B20]' : 'text-zinc-600'}>
+                      s.d. Selesai
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="proses-tgl-kegiatan"
+                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                    >
+                      Tanggal Kegiatan
+                    </label>
+                    <input
+                      id="proses-tgl-kegiatan"
+                      type="date"
+                      value={processTglKegiatan}
+                      onChange={(e) => setProcessTglKegiatan(e.target.value)}
+                      className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="proses-jam-mulai"
+                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                    >
+                      Jam Mulai
+                    </label>
+                    <input
+                      id="proses-jam-mulai"
+                      type="time"
+                      value={processJamMulai}
+                      onChange={(e) => {
+                        setProcessJamMulai(e.target.value);
+                        if (processError) setProcessError('');
+                      }}
+                      className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="proses-jam-selesai"
+                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                    >
+                      Jam Selesai
+                    </label>
+                    {processJamSampaiSelesai ? (
+                      <button
+                        type="button"
+                        onClick={() => setProcessJamSampaiSelesai(false)}
+                        className="w-full h-9 px-3 text-xs font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200 rounded-lg flex items-center justify-between hover:bg-red-50 transition-colors"
+                      >
+                        <span>s.d. Selesai</span>
+                        <span className="text-[10px] font-normal text-zinc-500">Ubah</span>
+                      </button>
+                    ) : (
+                      <input
+                        id="proses-jam-selesai"
+                        type="time"
+                        value={processJamSelesai}
+                        onChange={(e) => {
+                          setProcessJamSelesai(e.target.value);
+                          if (processError) setProcessError('');
+                        }}
+                        className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="proses-tempat-kegiatan"
+                    className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                  >
+                    Tempat Pelaksanaan
+                  </label>
+                  <input
+                    id="proses-tempat-kegiatan"
+                    type="text"
+                    maxLength={200}
+                    value={processTempat}
+                    onChange={(e) => setProcessTempat(e.target.value)}
+                    placeholder="Tempat pelaksanaan kegiatan"
+                    className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Judul Surat (Bisa Diganti) */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="proses-judul-surat"
+                  className="block text-xs font-semibold text-zinc-700"
+                >
+                  Judul Surat pada Dokumen Resmi (Bisa Diganti)
+                </label>
+                <input
+                  id="proses-judul-surat"
+                  type="text"
+                  maxLength={120}
+                  value={processJudulSurat}
+                  onChange={(e) => setProcessJudulSurat(e.target.value)}
+                  placeholder="Contoh: SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR"
+                  className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                />
+              </div>
+
+              {/* Daftar Pegawai Ditugaskan (Maks. 10 Orang — Bisa Tambah / Ubah Rekan) */}
+              <DaftarPetugasEditor
+                value={processDaftarPetugas}
+                onChange={setProcessDaftarPetugas}
+                pegawaiList={pegawaiList}
+                lockFirstRow={false}
+                max={10}
+                compact
+                label="Daftar Pegawai Ditugaskan (Maks. 10 Orang)"
+              />
+
+              {/* Pilih Penandatangan Surat (KS / Waka / POH KS + Jabatan, Nama, NIP) */}
+              <PenandatanganFieldset
+                value={processPenandatangan}
+                onChange={setProcessPenandatangan}
+                pegawaiList={pegawaiList}
+                compact
+              />
+
+              {/* Catatan Admin (Opsional) */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="proses-catatan"
+                  className="block text-xs font-semibold text-zinc-700"
+                >
+                  Catatan untuk Karyawan (Opsional)
+                </label>
+                <textarea
+                  id="proses-catatan"
+                  rows={2}
+                  maxLength={300}
+                  value={processCatatan}
+                  onChange={(e) => setProcessCatatan(e.target.value)}
+                  placeholder="Contoh: Surat dapat diambil di ruang Tata Usaha / Alasan penolakan jika ditolak..."
+                  className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none resize-none"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSavingProcess}
+                  onClick={() => setProcessTarget(null)}
+                  className="px-4 py-2.5 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProcess}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60 whitespace-nowrap"
+                >
+                  {isSavingProcess ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>Simpan Keputusan</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL EDIT PENGAJUAN SENDIRI (KARYAWAN — SAAT STATUS MASIH MENUNGGU DIPROSES) */}
+      {!canManageCrud && editOwnTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-own-sk-title"
+          onClick={() => !isSavingOwnEdit && setEditOwnTarget(null)}
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="edit-own-sk-title" className="font-display text-base font-bold text-zinc-950">
+                  Edit Jadwal &amp; Rincian Pengajuan
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Perbarui tanggal, jam kegiatan, atau lokasi sebelum diproses Super Admin.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingOwnEdit}
+                onClick={() => setEditOwnTarget(null)}
+                aria-label="Tutup modal edit"
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 inline-flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveOwnEdit} className="p-6 space-y-4">
+              {editOwnError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#CD0B20]"
+                >
+                  {editOwnError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Perihal / Nama Kegiatan
+                </label>
+                <input
+                  type="text"
+                  maxLength={250}
+                  value={editOwnPerihal}
+                  onChange={(e) => setEditOwnPerihal(e.target.value)}
+                  className="w-full h-10 px-3 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-700">
+                    Tanggal &amp; Jam Kegiatan
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={editOwnSampaiSelesai}
+                      onChange={(e) => setEditOwnSampaiSelesai(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#CD0B20] rounded cursor-pointer"
+                    />
+                    <span className={editOwnSampaiSelesai ? 'text-[#CD0B20]' : 'text-zinc-600'}>
+                      s.d. Selesai
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <span className="block text-[11px] text-zinc-500 mb-1">Tanggal</span>
+                    <input
+                      type="date"
+                      value={editOwnTgl}
+                      onChange={(e) => setEditOwnTgl(e.target.value)}
+                      className="w-full h-10 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[11px] text-zinc-500 mb-1">Mulai</span>
+                    <input
+                      type="time"
+                      value={editOwnJamMulai}
+                      onChange={(e) => setEditOwnJamMulai(e.target.value)}
+                      className="w-full h-10 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[11px] text-zinc-500 mb-1">Selesai</span>
+                    {editOwnSampaiSelesai ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditOwnSampaiSelesai(false)}
+                        className="w-full h-10 px-3 text-xs font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200 rounded-lg flex items-center justify-between hover:bg-red-50"
+                      >
+                        <span>s.d. Selesai</span>
+                        <span className="text-[10px] font-normal text-zinc-500">Ubah</span>
+                      </button>
+                    ) : (
+                      <input
+                        type="time"
+                        value={editOwnJamSelesai}
+                        onChange={(e) => setEditOwnJamSelesai(e.target.value)}
+                        className="w-full h-10 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Tempat Pelaksanaan
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={editOwnTempat}
+                  onChange={(e) => setEditOwnTempat(e.target.value)}
+                  className="w-full h-10 px-3 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-zinc-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isSavingOwnEdit}
+                  onClick={() => setEditOwnTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingOwnEdit}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg disabled:opacity-60"
+                >
+                  {isSavingOwnEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Simpan Perubahan</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

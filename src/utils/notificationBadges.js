@@ -44,6 +44,7 @@ export function computeRoleNotificationBadges({
   userNip = '',
   userUnits = [],
   suratMasukList = [],
+  suratKeluarList = [],
   disposisiList = [],
   permohonanTamuList = [],
   bookingList = [],
@@ -63,6 +64,10 @@ export function computeRoleNotificationBadges({
 
   const pendingSuratMasukAdmin = suratMasukList.filter(
     (item) => (item.status_surat || 'Diterima') === 'Diterima'
+  ).length;
+
+  const pendingSuratKeluarAdmin = suratKeluarList.filter(
+    (item) => item.status_surat === 'Menunggu Diproses'
   ).length;
 
   const pendingKepsek = suratMasukList.filter(
@@ -104,7 +109,9 @@ export function computeRoleNotificationBadges({
   }).length;
 
   const waitingBookings = bookingList.filter(
-    (item) => item.status_booking === 'Daftar Tunggu'
+    (item) =>
+      item.status_booking === 'Menunggu Verifikasi' ||
+      item.status_booking === 'Daftar Tunggu'
   ).length;
 
   const pendingSertifikatAll = sertifikatList.filter(
@@ -123,6 +130,7 @@ export function computeRoleNotificationBadges({
   const sidebarBadges = {
     'meja-kepsek': isKepsek || isSuperAdmin ? pendingKepsek : 0,
     'masuk': isAdminTU || isSuperAdmin ? pendingSuratMasukAdmin : 0,
+    'keluar': isAdminTU || isSuperAdmin ? pendingSuratKeluarAdmin : 0,
     'disposisi': isWaka || isKepalaTU
       ? pendingUnitDisposisi
       : isKepsek || isAdminTU || isSuperAdmin
@@ -142,6 +150,7 @@ export function computeRoleNotificationBadges({
     totalActionRequired =
       pendingKepsek +
       pendingSuratMasukAdmin +
+      pendingSuratKeluarAdmin +
       pendingGuestTickets +
       waitingBookings +
       pendingSertifikatAll;
@@ -153,12 +162,14 @@ export function computeRoleNotificationBadges({
     totalActionRequired =
       pendingUnitDisposisi +
       pendingSuratMasukAdmin +
+      pendingSuratKeluarAdmin +
       pendingGuestTickets +
       waitingBookings +
       pendingSertifikatAll;
   } else if (isAdminTU) {
     totalActionRequired =
       pendingSuratMasukAdmin +
+      pendingSuratKeluarAdmin +
       pendingGuestTickets +
       waitingBookings +
       pendingSertifikatAll;
@@ -169,6 +180,7 @@ export function computeRoleNotificationBadges({
 
   return {
     pendingSuratMasukAdmin,
+    pendingSuratKeluarAdmin,
     pendingKepsek,
     activeDisposisiAll,
     pendingUnitDisposisi,
@@ -179,6 +191,14 @@ export function computeRoleNotificationBadges({
     waitingBookings,
     pendingSertifikatAll,
     myRevisionOrPendingSertifikat,
+    mejaKepsek: sidebarBadges['meja-kepsek'],
+    suratMasuk: sidebarBadges['masuk'],
+    suratKeluar: sidebarBadges['keluar'],
+    disposisi: sidebarBadges['disposisi'],
+    disposisiUnit: isWaka || isKepalaTU ? pendingUnitDisposisi : sidebarBadges['tugas-unit'],
+    bookingFasilitas: sidebarBadges['booking'],
+    permohonanTamu: sidebarBadges['tamu'],
+    sertifikat: sidebarBadges['sertifikat'],
     sidebarBadges,
     totalActionRequired,
   };

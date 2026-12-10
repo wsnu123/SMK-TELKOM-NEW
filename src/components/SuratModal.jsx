@@ -19,6 +19,12 @@ import {
   STATUS_MASUK_OPTIONS,
   UNIT_OPTIONS,
 } from '../firebase';
+import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
+import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
+import DaftarPetugasEditor, {
+  buildInitialPetugasFromRecord,
+  normalizeDaftarPetugas,
+} from './DaftarPetugasEditor';
 
 const getTodayString = () => {
   const now = new Date();
@@ -48,62 +54,6 @@ function formatTanggalPanjang(isoDate) {
   return `${Number(day)} ${bulan[Number(month) - 1] || month} ${year}`;
 }
 
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Gagal membaca berkas.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function compressImageToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 1200;
-        let { width, height } = img;
-        if (width > maxSide || height > maxSide) {
-          if (width >= height) {
-            height = Math.round((height * maxSide) / width);
-            width = maxSide;
-          } else {
-            width = Math.round((width * maxSide) / height);
-            height = maxSide;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser tidak mendukung kompresi gambar.'));
-          return;
-        }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-
-        let dataUrl = canvas.toDataURL('image/jpeg', 0.76);
-        if (dataUrl.length > 820000) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.56);
-        }
-        if (dataUrl.length > 880000) {
-          reject(new Error('Ukuran foto terlalu besar setelah dikompres. Gunakan foto lebih kecil.'));
-          return;
-        }
-        resolve(dataUrl);
-      };
-      img.onerror = () => reject(new Error('Berkas gambar tidak dapat dibaca.'));
-      img.src = String(reader.result || '');
-    };
-    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function SuratModal({
   isOpen,
   onClose,
@@ -111,8 +61,10 @@ export default function SuratModal({
   initialData,
   suggestedNoUrut,
   existingList = [],
+  pegawaiList = [],
   isSubmitting,
   mode = 'keluar', // 'keluar' | 'masuk'
+  defaultMasukCategory = 'kepsek', // 'kepsek' | 'siswa-alumni' | 'mahasiswa'
   defaultUnit = UNIT_OPTIONS[0],
 }) {
   const isEditMode = Boolean(initialData);
@@ -143,11 +95,13 @@ export default function SuratModal({
   const [formData, setFormData] = useState({
     no_urut: '',
     tgl_surat: getTodayString(),
+    tgl_surat_masuk: getTodayString(),
     unit_pengirim: UNIT_OPTIONS[0],
     nomor_surat: '',
     pihak_terkait: '', // ditujukan_kepada (keluar) | asal_surat (masuk)
+    kategori_surat_masuk: 'kepsek', // 'kepsek' | 'siswa-alumni' | 'mahasiswa'
     ditujukan_kepada_utama: 'Kepala Sekolah & Super Admin',
-    kategori_rekap: 'Surat Keluar',
+    kategori_rekap: 'Surat Tugas',
     lampiran: '-',
     perihal: '',
     sifat_surat: 'Biasa',
@@ -155,6 +109,11 @@ export default function SuratModal({
     berkas_nama: null,
     berkas_tipe: null,
     berkas_url: null,
+    ...createDefaultPenandatangan(),
+    judul_surat: 'SURAT TUGAS',
+    waktu_kegiatan: '',
+    tempat_kegiatan: '',
+    daftar_petugas: [],
   });
 
   const [errors, setErrors] = useState({});
@@ -172,6 +131,8 @@ export default function SuratModal({
         ? initialData.unit_pengirim
         : resolvedDefaultUnit;
       const existingDate = initialData.tgl_surat || getTodayString();
+      const existingTglMasuk =
+        initialData.tgl_surat_masuk || initialData.tgl_terima || existingDate;
       const existingUrut = String(initialData.no_urut ?? '');
       const existingNomor =
         initialData.nomor_surat ||
@@ -187,11 +148,13 @@ export default function SuratModal({
       setFormData({
         no_urut: existingUrut,
         tgl_surat: existingDate,
+        tgl_surat_masuk: existingTglMasuk,
         unit_pengirim: existingUnit,
         nomor_surat: existingNomor,
         pihak_terkait: isMasuk
           ? initialData.asal_surat || ''
           : initialData.ditujukan_kepada || '',
+        kategori_surat_masuk: initialData.kategori_surat_masuk || 'kepsek',
         ditujukan_kepada_utama:
           initialData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin',
         kategori_rekap:
@@ -203,6 +166,17 @@ export default function SuratModal({
         berkas_nama: initialData.berkas_nama || null,
         berkas_tipe: initialData.berkas_tipe || null,
         berkas_url: initialData.berkas_url || null,
+        ...createDefaultPenandatangan(initialData),
+        judul_surat:
+          initialData.judul_surat ||
+          (initialData.kategori_rekap &&
+          initialData.kategori_rekap !== 'Surat Keluar' &&
+          initialData.kategori_rekap !== 'Surat Keluar Lainnya'
+            ? String(initialData.kategori_rekap).toUpperCase()
+            : 'SURAT TUGAS'),
+        waktu_kegiatan: initialData.waktu_kegiatan || '',
+        tempat_kegiatan: initialData.tempat_kegiatan || initialData.tempat || '',
+        daftar_petugas: buildInitialPetugasFromRecord(initialData),
       });
     } else {
       const today = getTodayString();
@@ -215,22 +189,44 @@ export default function SuratModal({
         existingList,
       });
 
+      const initKategori = isMasuk
+        ? defaultMasukCategory === 'siswa-alumni' || defaultMasukCategory === 'mahasiswa'
+          ? defaultMasukCategory
+          : 'kepsek'
+        : 'kepsek';
+      const resolvedInitUnit =
+        isMasuk && initKategori === 'siswa-alumni'
+          ? 'Kesiswaan/SIS'
+          : isMasuk && initKategori === 'mahasiswa'
+          ? 'Humas/HUM'
+          : resolvedDefaultUnit;
+
       setIsManualNumber(false);
       setFormData({
         no_urut: uniquePair.no_urut,
         tgl_surat: today,
-        unit_pengirim: resolvedDefaultUnit,
+        tgl_surat_masuk: today,
+        unit_pengirim: resolvedInitUnit,
         nomor_surat: uniquePair.nomor_surat,
         pihak_terkait: '',
+        kategori_surat_masuk: initKategori,
         ditujukan_kepada_utama: 'Kepala Sekolah & Super Admin',
-        kategori_rekap: isMasuk ? 'Surat Masuk' : 'Surat Keluar',
+        kategori_rekap: isMasuk ? 'Surat Masuk' : 'Surat Tugas',
         lampiran: '-',
         perihal: '',
         sifat_surat: 'Biasa',
-        status_surat: resolvedStatusOpts[0],
+        status_surat:
+          isMasuk && resolvedStatusOpts.includes('Diteruskan ke Kepsek')
+            ? 'Diteruskan ke Kepsek'
+            : resolvedStatusOpts[0],
         berkas_nama: null,
         berkas_tipe: null,
         berkas_url: null,
+        ...createDefaultPenandatangan(),
+        judul_surat: 'SURAT TUGAS',
+        waktu_kegiatan: '',
+        tempat_kegiatan: '',
+        daftar_petugas: [],
       });
     }
     setErrors({});
@@ -255,9 +251,9 @@ export default function SuratModal({
     const nextErrors = {};
     const noUrut = formData.no_urut.trim();
     const tglSurat = formData.tgl_surat.trim();
+    const tglSuratMasuk = formData.tgl_surat_masuk.trim();
     const nomorSurat = formData.nomor_surat.trim();
     const pihak = formData.pihak_terkait.trim();
-    const lampiran = formData.lampiran.trim() || '-';
     const perihal = formData.perihal.trim();
 
     if (!noUrut) {
@@ -270,10 +266,8 @@ export default function SuratModal({
       nextErrors.tgl_surat = 'Format tanggal harus YYYY-MM-DD.';
     }
 
-    if (!UNIT_OPTIONS.includes(formData.unit_pengirim)) {
-      nextErrors.unit_pengirim = isMasuk
-        ? 'Pilih unit penerima yang valid.'
-        : 'Pilih unit pengirim yang valid.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tglSuratMasuk)) {
+      nextErrors.tgl_surat_masuk = 'Format tanggal surat masuk harus YYYY-MM-DD.';
     }
 
     if (nomorSurat.length < 3 || nomorSurat.length > 120) {
@@ -286,10 +280,6 @@ export default function SuratModal({
         : 'Tujuan surat wajib diisi (2–150 karakter).';
     }
 
-    if (lampiran.length > 100) {
-      nextErrors.lampiran = 'Lampiran maksimal 100 karakter.';
-    }
-
     if (perihal.length < 3 || perihal.length > 500) {
       nextErrors.perihal = 'Perihal wajib diisi (3–500 karakter).';
     }
@@ -298,10 +288,13 @@ export default function SuratModal({
   };
 
   const handleChange = (field, value) => {
+    if (field === 'nomor_surat') {
+      setIsManualNumber(true);
+    }
     setFormData((prev) => {
       const next = { ...prev, [field]: value };
 
-      if (!isManualNumber && (field === 'unit_pengirim' || field === 'tgl_surat')) {
+      if (!isManualNumber && field === 'tgl_surat') {
         next.nomor_surat = buildAutoNomor(
           next.no_urut,
           next.unit_pengirim,
@@ -343,47 +336,42 @@ export default function SuratModal({
     if (!file) return;
     setFileError('');
 
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    const isImg = file.type.startsWith('image/');
+    const lowerName = file.name.toLowerCase();
+    const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isImg =
+      file.type === 'image/jpeg' ||
+      file.type === 'image/png' ||
+      file.type === 'image/webp' ||
+      /\.(jpe?g|png|webp)$/i.test(lowerName);
+    const isDoc =
+      file.type === 'application/msword' ||
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      /\.(docx?)$/i.test(lowerName);
 
-    if (!isPdf && !isImg) {
-      setFileError('Format berkas harus PDF atau gambar (JPG, PNG, WEBP).');
+    if (!isPdf && !isImg && !isDoc) {
+      setFileError('Format berkas harus PDF, gambar (JPG, PNG, WEBP), atau dokumen Word (DOC/DOCX).');
+      event.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_SERVER_UPLOAD_BYTES) {
+      setFileError('Ukuran berkas maksimal 10 MB.');
       event.target.value = '';
       return;
     }
 
     setFileProcessing(true);
     try {
-      let dataUrl = '';
-      let mimeType = file.type || (isPdf ? 'application/pdf' : 'image/jpeg');
-
-      if (isPdf) {
-        if (file.size > 600 * 1024) {
-          setFileError('Ukuran file PDF maksimal 600 KB agar dapat tersimpan di database.');
-          event.target.value = '';
-          return;
-        }
-        dataUrl = await readFileAsDataUrl(file);
-        if (dataUrl.length > 880000) {
-          setFileError('File PDF terlalu besar untuk disimpan. Kompres PDF di bawah 600 KB.');
-          event.target.value = '';
-          return;
-        }
-      } else {
-        dataUrl = await compressImageToDataUrl(file);
-        mimeType = 'image/jpeg';
-      }
-
-      const safeName = file.name.slice(0, 175);
+      const uploaded = await uploadAttachmentFile(file);
       setFormData((prev) => ({
         ...prev,
-        berkas_nama: safeName,
-        berkas_tipe: mimeType,
-        berkas_url: dataUrl,
+        berkas_nama: uploaded.name || file.name.slice(0, 175),
+        berkas_tipe: uploaded.type || file.type || 'application/octet-stream',
+        berkas_url: uploaded.url,
         lampiran: prev.lampiran.trim() === '-' || !prev.lampiran.trim() ? '1 Berkas Scan' : prev.lampiran,
       }));
     } catch (err) {
-      setFileError(err?.message || 'Gagal memproses berkas lampiran.');
+      setFileError(err?.message || 'Gagal mengunggah berkas lampiran ke server.');
     } finally {
       setFileProcessing(false);
       event.target.value = '';
@@ -422,9 +410,11 @@ export default function SuratModal({
     const basePayload = {
       no_urut: uniquePair.no_urut,
       tgl_surat: formData.tgl_surat.trim(),
-      unit_pengirim: formData.unit_pengirim,
+      tgl_surat_masuk: formData.tgl_surat_masuk.trim(),
+      tgl_terima: formData.tgl_surat_masuk.trim(),
+      unit_pengirim: formData.unit_pengirim || UNIT_OPTIONS[0],
       nomor_surat: uniquePair.nomor_surat,
-      lampiran: formData.lampiran.trim() || '-',
+      lampiran: formData.berkas_nama ? '1 Berkas Scan' : '-',
       perihal: formData.perihal.trim(),
       sifat_surat: SIFAT_SURAT_OPTIONS.includes(formData.sifat_surat)
         ? formData.sifat_surat
@@ -441,28 +431,63 @@ export default function SuratModal({
       await onSubmit({
         ...basePayload,
         asal_surat: formData.pihak_terkait.trim(),
+        kategori_surat_masuk: formData.kategori_surat_masuk || 'kepsek',
         ditujukan_kepada_utama:
           formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin',
         kategori_rekap: 'Surat Masuk',
       });
     } else {
+      const cleanPetugas = normalizeDaftarPetugas(formData.daftar_petugas);
       await onSubmit({
         ...basePayload,
         ditujukan_kepada: formData.pihak_terkait.trim(),
         kategori_rekap: formData.kategori_rekap || 'Surat Keluar',
+        judul_surat: String(formData.judul_surat || '').trim().toUpperCase() || 'SURAT TUGAS',
+        tgl_penandatanganan: formData.tgl_penandatanganan || formData.tgl_surat.trim(),
+        penandatangan_tipe: formData.penandatangan_tipe || 'ks',
+        jabatan_penandatangan: String(formData.jabatan_penandatangan || '').trim(),
+        nama_penandatangan: String(formData.nama_penandatangan || '').trim(),
+        nip_penandatangan: String(formData.nip_penandatangan || '').trim(),
+        ...(formData.waktu_kegiatan ? { waktu_kegiatan: formData.waktu_kegiatan.trim() } : {}),
+        ...(formData.tempat_kegiatan
+          ? { tempat_kegiatan: formData.tempat_kegiatan.trim(), tempat: formData.tempat_kegiatan.trim() }
+          : {}),
+        ...(cleanPetugas.length > 0 ? { daftar_petugas: cleanPetugas } : {}),
       });
     }
   };
 
-  const [selectedUnitName, selectedUnitCode] = (formData.unit_pengirim || 'Umum/UM').split('/');
-  const pihakLabel = isMasuk ? 'Asal Surat' : 'Ditujukan Kepada';
-  const unitLabel = isMasuk ? 'Unit Disposisi / Penerima' : 'Unit Pengirim';
+  const isPermintaanMasuk =
+    isMasuk &&
+    (formData.kategori_surat_masuk === 'siswa-alumni' ||
+      formData.kategori_surat_masuk === 'mahasiswa' ||
+      defaultMasukCategory === 'siswa-alumni' ||
+      defaultMasukCategory === 'mahasiswa');
+
+  const masukKategoriLabel =
+    formData.kategori_surat_masuk === 'siswa-alumni'
+      ? 'Siswa & Alumni'
+      : formData.kategori_surat_masuk === 'mahasiswa'
+      ? 'Mahasiswa'
+      : 'Surat ke Kepsek';
+
+  const pihakLabel = isMasuk
+    ? formData.kategori_surat_masuk === 'siswa-alumni'
+      ? 'Nama Siswa / Alumni & Kelas'
+      : formData.kategori_surat_masuk === 'mahasiswa'
+      ? 'Nama Mahasiswa & Kampus / Prodi'
+      : 'Asal Surat'
+    : 'Ditujukan Kepada';
   const modalTitle = isEditMode
-    ? isMasuk
-      ? 'Edit Agenda Masuk'
+    ? isPermintaanMasuk
+      ? 'Edit Permintaan Surat'
+      : isMasuk
+      ? 'Edit Surat Masuk'
       : 'Edit Agenda Keluar'
+    : isPermintaanMasuk
+    ? 'Catat Permintaan Surat'
     : isMasuk
-    ? 'Catat Agenda Masuk'
+    ? 'Buat Surat Masuk'
     : 'Catat Agenda Keluar';
 
   return (
@@ -498,16 +523,11 @@ export default function SuratModal({
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <div>
-                  <p className="text-[11px] text-zinc-500 mb-0.5">No. Urut</p>
-                  <p className="font-display text-4xl font-extrabold tracking-tight text-white tabular-nums">
-                    {formData.no_urut || '001'}
-                  </p>
-                </div>
-                <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-white/10 text-white tracking-wider">
-                  {selectedUnitCode}
-                </span>
+              <div>
+                <p className="text-[11px] text-zinc-500 mb-0.5">No. Urut</p>
+                <p className="font-display text-4xl font-extrabold tracking-tight text-white tabular-nums">
+                  {formData.no_urut || '001'}
+                </p>
               </div>
 
               <div className="pt-4 border-t border-white/10 space-y-1.5">
@@ -520,39 +540,40 @@ export default function SuratModal({
 
             <div className="hidden lg:block pt-5 border-t border-white/10 space-y-3.5 text-xs">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Tanggal</span>
+                <span className="text-zinc-500 shrink-0">Tanggal Surat</span>
                 <span className="text-zinc-200 font-medium text-right">
                   {formatTanggalPanjang(formData.tgl_surat)}
                 </span>
               </div>
 
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-zinc-500 shrink-0">Tanggal Surat Masuk</span>
+                <span className="text-zinc-200 font-medium text-right">
+                  {formatTanggalPanjang(formData.tgl_surat_masuk)}
+                </span>
+              </div>
+
               {isMasuk && (
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-zinc-500 shrink-0">Tujuan Utama</span>
-                  <span className="text-emerald-400 font-semibold text-right">
-                    {formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin'}
-                  </span>
-                </div>
+                <>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-zinc-500 shrink-0">Kategori</span>
+                    <span className="text-zinc-100 font-semibold text-right">
+                      {masukKategoriLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-zinc-500 shrink-0">Tujuan Utama</span>
+                    <span className="text-emerald-400 font-semibold text-right">
+                      {formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin'}
+                    </span>
+                  </div>
+                </>
               )}
 
               <div className="flex items-baseline justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">{unitLabel}</span>
-                <span className="text-zinc-200 font-medium text-right">
-                  {selectedUnitName}
-                </span>
-              </div>
-
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Sifat / Status</span>
+                <span className="text-zinc-500 shrink-0">Sifat Surat</span>
                 <span className="text-zinc-200 font-medium text-right truncate">
-                  {formData.sifat_surat} · {formData.status_surat}
-                </span>
-              </div>
-
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-zinc-500 shrink-0">Lampiran</span>
-                <span className="text-zinc-200 font-medium text-right truncate">
-                  {formData.lampiran.trim() || '-'}
+                  {formData.sifat_surat}
                 </span>
               </div>
 
@@ -622,8 +643,8 @@ export default function SuratModal({
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
                 {isMasuk
-                  ? 'Lengkapi asal surat, unit penerima, dan perihal surat masuk.'
-                  : 'Pilih unit pengirim dan lengkapi detail surat—penomoran terhitung otomatis.'}
+                  ? 'Lengkapi tanggal surat, tanggal surat masuk, nomor surat, asal surat, dan perihal.'
+                  : 'Lengkapi tanggal surat, nomor surat, tujuan, dan perihal surat keluar.'}
               </p>
             </div>
 
@@ -643,10 +664,10 @@ export default function SuratModal({
             noValidate
             className="flex-1 overflow-y-auto px-6 sm:px-7 py-6 space-y-5"
           >
-            {/* Input Nomor Manual (otomatis terbuka bila mode manual / edit) */}
+            {/* Input No. Urut Manual (terbuka bila mode manual / edit) */}
             {isManualNumber && (
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pb-5 border-b border-zinc-100">
-                <div className="sm:col-span-4">
+              <div className="pb-4 border-b border-zinc-100">
+                <div className="max-w-[200px]">
                   <label
                     htmlFor="field-no-urut"
                     className="block text-xs font-semibold text-zinc-700 mb-1.5"
@@ -670,88 +691,73 @@ export default function SuratModal({
                     <p className="mt-1 text-xs text-[#CD0B20]">{errors.no_urut}</p>
                   )}
                 </div>
+              </div>
+            )}
 
-                <div className="sm:col-span-8">
-                  <label
-                    htmlFor="field-nomor-surat"
-                    className="block text-xs font-semibold text-zinc-700 mb-1.5"
-                  >
-                    Nomor Surat <span className="text-[#CD0B20]">*</span>
-                  </label>
-                  <input
-                    id="field-nomor-surat"
-                    type="text"
-                    maxLength={120}
-                    value={formData.nomor_surat}
-                    onChange={(e) => handleChange('nomor_surat', e.target.value)}
-                    placeholder={
-                      isMasuk
-                        ? 'Contoh: 421.5/108/DISDIK/2026'
-                        : 'SMKTEL.001/SIS/DOY/KS.00/12/2026'
-                    }
-                    className={`w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border transition-all outline-none ${
-                      errors.nomor_surat
-                        ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                        : 'bg-white border-zinc-200 focus:border-[#CD0B20] text-zinc-900'
-                    }`}
-                  />
-                  {errors.nomor_surat && (
-                    <p className="mt-1 text-xs text-[#CD0B20]">{errors.nomor_surat}</p>
-                  )}
+            {/* Pilihan Kategori Permintaan Surat (Siswa & Alumni / Mahasiswa) */}
+            {isPermintaanMasuk && (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Kategori Pemohon <span className="text-[#CD0B20]">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'siswa-alumni', label: 'Siswa & Alumni', hint: 'Surat Keterangan, SKKB, Alumni' },
+                    { id: 'mahasiswa', label: 'Mahasiswa', hint: 'Observasi, Penelitian, Magang' },
+                  ].map((opt) => {
+                    const active = formData.kategori_surat_masuk === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          handleChange('kategori_surat_masuk', opt.id);
+                          handleChange(
+                            'unit_pengirim',
+                            opt.id === 'siswa-alumni' ? 'Kesiswaan/SIS' : 'Humas/HUM'
+                          );
+                        }}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-colors ${
+                          active
+                            ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                            : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <p className="text-xs font-bold leading-tight">{opt.label}</p>
+                        <p className="text-[10px] opacity-75 mt-0.5 truncate">{opt.hint}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] text-zinc-400 mr-1">Isi cepat perihal:</span>
+                  {(formData.kategori_surat_masuk === 'mahasiswa'
+                    ? [
+                        'Permintaan Surat Mahasiswa (Observasi / Penelitian / Magang)',
+                        'Pengambilan Surat Mahasiswa',
+                      ]
+                    : [
+                        'Surat Keterangan Siswa Aktif',
+                        'Surat Pengganti Kartu Pelajar',
+                        'Surat SKKB (Kelakuan Baik)',
+                        'Surat Rekomendasi DIGI UP',
+                        'Surat Keterangan Alumni',
+                      ]
+                  ).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleChange('perihal', preset)}
+                      className="px-2.5 py-1 text-[11px] font-medium rounded-lg border border-zinc-200 bg-zinc-50 hover:border-[#CD0B20] hover:text-[#CD0B20] text-zinc-700 transition-colors"
+                    >
+                      {preset}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* Pemilih Unit Kerja (7 Unit Resmi) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-zinc-700">
-                  {unitLabel} <span className="text-[#CD0B20]">*</span>
-                </label>
-                <span className="text-[11px] text-zinc-400">
-                  Pilih unit terkait surat
-                </span>
-              </div>
-
-              <div
-                role="radiogroup"
-                aria-label={`Pilih ${unitLabel}`}
-                className="grid grid-cols-2 sm:grid-cols-4 gap-2"
-              >
-                {UNIT_OPTIONS.map((unit) => {
-                  const [name, code] = unit.split('/');
-                  const isSelected = formData.unit_pengirim === unit;
-                  return (
-                    <button
-                      key={unit}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      onClick={() => handleChange('unit_pengirim', unit)}
-                      className={`px-3 py-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2 ${
-                        isSelected
-                          ? 'bg-red-50 text-[#CD0B20] border-red-200 font-semibold'
-                          : 'bg-[#F7F7F8] text-zinc-700 border-transparent hover:bg-zinc-200/70'
-                      }`}
-                    >
-                      <span className="text-xs truncate">{name}</span>
-                      <span
-                        className={`font-mono text-[10px] font-semibold shrink-0 ${
-                          isSelected ? 'text-[#CD0B20]' : 'text-zinc-400'
-                        }`}
-                      >
-                        {code}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {errors.unit_pengirim && (
-                <p className="text-xs text-[#CD0B20]">{errors.unit_pengirim}</p>
-              )}
-            </div>
-
-            {/* Tanggal Surat & Lampiran */}
+            {/* Tanggal Surat & Tanggal Surat Masuk */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -784,32 +790,65 @@ export default function SuratModal({
 
               <div>
                 <label
-                  htmlFor="field-lampiran"
+                  htmlFor="field-tgl-surat-masuk"
                   className="block text-xs font-semibold text-zinc-700 mb-1.5"
                 >
-                  Lampiran
+                  Tanggal Surat Masuk <span className="text-[#CD0B20]">*</span>
                 </label>
-                <input
-                  id="field-lampiran"
-                  type="text"
-                  maxLength={100}
-                  value={formData.lampiran}
-                  onChange={(e) => handleChange('lampiran', e.target.value)}
-                  placeholder="- atau 1 Berkas"
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border transition-all outline-none ${
-                    errors.lampiran
-                      ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                      : 'bg-white border-zinc-200 focus:border-[#CD0B20] text-zinc-900'
-                  }`}
-                />
-                {errors.lampiran && (
-                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.lampiran}</p>
+                <div className="relative">
+                  <Calendar
+                    className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="field-tgl-surat-masuk"
+                    type="date"
+                    value={formData.tgl_surat_masuk}
+                    onChange={(e) => handleChange('tgl_surat_masuk', e.target.value)}
+                    className={`w-full pl-10 pr-3.5 py-2.5 text-sm font-mono tabular-nums rounded-xl border transition-all outline-none ${
+                      errors.tgl_surat_masuk
+                        ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                        : 'bg-white border-zinc-200 focus:border-[#CD0B20] text-zinc-900'
+                    }`}
+                  />
+                </div>
+                {errors.tgl_surat_masuk && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.tgl_surat_masuk}</p>
                 )}
               </div>
             </div>
 
-            {/* Sifat Surat & Status Surat */}
+            {/* Nomor Surat (menggantikan Lampiran) & Sifat Surat */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="field-nomor-surat"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  Nomor Surat <span className="text-[#CD0B20]">*</span>
+                </label>
+                <input
+                  id="field-nomor-surat"
+                  type="text"
+                  maxLength={120}
+                  value={formData.nomor_surat}
+                  onChange={(e) => handleChange('nomor_surat', e.target.value)}
+                  placeholder={
+                    isMasuk
+                      ? 'Contoh: 421.5/108/DISDIK/2026'
+                      : 'SMKTEL.001/UM/DOY/KS.00/12/2026'
+                  }
+                  className={`w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border transition-all outline-none ${
+                    errors.nomor_surat
+                      ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                      : 'bg-white border-zinc-200 focus:border-[#CD0B20] text-zinc-900'
+                  }`}
+                />
+                {errors.nomor_surat && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.nomor_surat}</p>
+                )}
+              </div>
+
               <div>
                 <label
                   htmlFor="field-sifat-surat"
@@ -824,27 +863,6 @@ export default function SuratModal({
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none transition-all cursor-pointer"
                 >
                   {SIFAT_SURAT_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="field-status-surat"
-                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
-                >
-                  Status Surat
-                </label>
-                <select
-                  id="field-status-surat"
-                  value={formData.status_surat}
-                  onChange={(e) => handleChange('status_surat', e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none transition-all cursor-pointer"
-                >
-                  {statusOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
@@ -901,13 +919,17 @@ export default function SuratModal({
                   onChange={(e) => handleChange('kategori_rekap', e.target.value)}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none transition-all cursor-pointer"
                 >
-                  <option value="Surat Keluar">Surat Keluar (Dinas / Instansi)</option>
-                  <option value="Surat Tugas Karyawan SMK Telkom">
-                    Surat Tugas Karyawan SMK Telkom (Format Tabel Petugas &amp; SPPD)
-                  </option>
-                  <option value="Surat Umum">
-                    Surat Umum (Surat Keterangan / Rekomendasi / Undangan / Izin)
-                  </option>
+                  <option value="Surat Tugas">Surat Tugas (Penugasan Guru/Karyawan &amp; SPPD)</option>
+                  <option value="Surat Pengantar Lomba">Surat Pengantar Lomba</option>
+                  <option value="Surat Siswa Aktif">Surat Siswa Aktif</option>
+                  <option value="Surat Pengganti Kartu Pelajar">Surat Pengganti Kartu Pelajar</option>
+                  <option value="Surat Tidak Ada UN / SKHUN">Surat Tidak Ada UN / SKHUN</option>
+                  <option value="Surat SKKB">Surat SKKB (Kelakuan Baik)</option>
+                  <option value="Permintaan Surat Mahasiswa">Permintaan Surat Mahasiswa</option>
+                  <option value="Pengambilan Surat Mahasiswa">Pengambilan Surat Mahasiswa</option>
+                  <option value="Surat Rekomendasi DIGI UP">Surat Rekomendasi DIGI UP</option>
+                  <option value="Surat Alumni">Surat Alumni</option>
+                  <option value="Surat Keluar Lainnya">Surat Keluar Lainnya</option>
                 </select>
               </div>
             )}
@@ -928,7 +950,11 @@ export default function SuratModal({
                 onChange={(e) => handleChange('pihak_terkait', e.target.value)}
                 placeholder={
                   isMasuk
-                    ? 'Contoh: Dinas Pendidikan Provinsi Jawa Tengah'
+                    ? formData.kategori_surat_masuk === 'siswa-alumni'
+                      ? 'Contoh: Alicha Asty Asrida · Kelas X PPLG 1'
+                      : formData.kategori_surat_masuk === 'mahasiswa'
+                      ? 'Contoh: Rizky Pratama · Telkom University · S1 Informatika'
+                      : 'Contoh: Dinas Pendidikan Provinsi Jawa Tengah'
                     : 'Contoh: Kepala SMP Telkom Purwokerto'
                 }
                 className={`w-full px-3.5 py-2.5 text-sm rounded-xl border transition-all outline-none ${
@@ -976,6 +1002,121 @@ export default function SuratModal({
                 <p className="mt-1 text-xs text-[#CD0B20]">{errors.perihal}</p>
               )}
             </div>
+
+            {/* Detail Judul Surat, Penandatangan (KS / Waka / POH KS) & Daftar Pegawai Maks. 10 Orang (Semua Surat Keluar) */}
+            {!isMasuk && (
+              <div className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="field-judul-surat"
+                    className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                  >
+                    Judul Surat di Template Cetak (Bisa Diganti)
+                  </label>
+                  <input
+                    id="field-judul-surat"
+                    type="text"
+                    maxLength={120}
+                    value={formData.judul_surat}
+                    onChange={(e) => handleChange('judul_surat', e.target.value)}
+                    placeholder="Contoh: SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR LOMBA"
+                    className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none"
+                  />
+                </div>
+
+                <DaftarPetugasEditor
+                  value={formData.daftar_petugas}
+                  onChange={(nextList) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      daftar_petugas: nextList,
+                    }))
+                  }
+                  pegawaiList={pegawaiList}
+                  lockFirstRow={false}
+                  max={10}
+                  compact
+                  label="Daftar Pegawai / Penerima Tugas (Maks. 10 Orang)"
+                />
+
+                <div className="rounded-xl border border-zinc-200 bg-white p-3.5 space-y-3">
+                  <p className="text-xs font-semibold text-zinc-800">
+                    Rincian Pelaksanaan Kegiatan (Opsional untuk Cetak Resmi)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label
+                          htmlFor="field-waktu-kegiatan"
+                          className="block text-[11px] font-semibold text-zinc-600"
+                        >
+                          Waktu Kegiatan
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const currentStr = String(formData.waktu_kegiatan || '').trim();
+                            const timeMatch = currentStr.match(/(\d{1,2}[:.]\d{2})/);
+                            const startJam = timeMatch ? timeMatch[1].replace('.', ':') : '08:00';
+                            handleChange('waktu_kegiatan', `${startJam} WIB s.d. Selesai`);
+                          }}
+                          className="text-[11px] font-semibold text-[#CD0B20] hover:underline whitespace-nowrap"
+                        >
+                          Set s.d. Selesai
+                        </button>
+                      </div>
+                      <input
+                        id="field-waktu-kegiatan"
+                        type="text"
+                        value={formData.waktu_kegiatan}
+                        onChange={(e) => handleChange('waktu_kegiatan', e.target.value)}
+                        placeholder="Contoh: 08:00 WIB s.d. Selesai atau 08:00 - 12:00 WIB"
+                        className="w-full h-9 px-3 text-xs rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="field-tempat-kegiatan"
+                        className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                      >
+                        Tempat Kegiatan
+                      </label>
+                      <input
+                        id="field-tempat-kegiatan"
+                        type="text"
+                        value={formData.tempat_kegiatan}
+                        onChange={(e) => handleChange('tempat_kegiatan', e.target.value)}
+                        placeholder="Contoh: Ruang D.1.2 SMK Telkom Purwokerto"
+                        className="w-full h-9 px-3 text-xs rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <PenandatanganFieldset
+                  value={{
+                    penandatangan_tipe: formData.penandatangan_tipe,
+                    jabatan_penandatangan: formData.jabatan_penandatangan,
+                    nama_penandatangan: formData.nama_penandatangan,
+                    nip_penandatangan: formData.nip_penandatangan,
+                    tanggal_surat: formData.tgl_penandatanganan || formData.tgl_surat,
+                  }}
+                  onChange={(nextSig) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      penandatangan_tipe: nextSig.penandatangan_tipe,
+                      jabatan_penandatangan: nextSig.jabatan_penandatangan,
+                      nama_penandatangan: nextSig.nama_penandatangan,
+                      nip_penandatangan: nextSig.nip_penandatangan,
+                      tgl_penandatanganan: nextSig.tanggal_surat || prev.tgl_surat,
+                      tgl_surat: nextSig.tanggal_surat || prev.tgl_surat,
+                    }))
+                  }
+                  pegawaiList={pegawaiList}
+                  compact
+                />
+              </div>
+            )}
 
             {/* Upload Scan / Berkas Surat (PDF atau Foto) */}
             <div className="space-y-1.5">

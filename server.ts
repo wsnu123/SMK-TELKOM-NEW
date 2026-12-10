@@ -1,9 +1,13 @@
 import 'dotenv/config';
+import crypto from 'crypto';
+import fs from 'fs';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { createApiRouter, createUploadRouter } from './server/apiRoutes.js';
+import { DATA_DIR } from './server/store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,23 +44,74 @@ function createGeminiClient() {
 }
 
 // Dedicated module-scope TTS client using v1beta (required for speechConfig/speechMetadata on @google/genai >= 3.0)
-const ttsAi = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+let cachedTtsAi: GoogleGenAI | null = null;
+function getTtsClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  if (!cachedTtsAi) {
+    cachedTtsAi = new GoogleGenAI({
+      apiKey,
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
         },
       },
-    })
-  : null;
+    });
+  }
+  return cachedTtsAi;
+}
+
+const TTS_CACHE_DIR = path.resolve(DATA_DIR, 'tts-cache');
+const ttsMemoryCache = new Map<string, { audioBase64: string; mimeType: string }>();
+
+function getCachedTts(cacheKey: string): { audioBase64: string; mimeType: string } | null {
+  const mem = ttsMemoryCache.get(cacheKey);
+  if (mem) return mem;
+  const filePath = path.resolve(TTS_CACHE_DIR, `${cacheKey}.wav`);
+  if (!filePath.startsWith(TTS_CACHE_DIR + path.sep)) return null;
+  if (fs.existsSync(filePath)) {
+    const audioBase64 = fs.readFileSync(filePath).toString('base64');
+    const entry = { audioBase64, mimeType: 'audio/wav' };
+    ttsMemoryCache.set(cacheKey, entry);
+    return entry;
+  }
+  return null;
+}
+
+function saveCachedTts(cacheKey: string, audioBase64: string, mimeType: string) {
+  ttsMemoryCache.set(cacheKey, { audioBase64, mimeType });
+  try {
+    if (!fs.existsSync(TTS_CACHE_DIR)) {
+      fs.mkdirSync(TTS_CACHE_DIR, { recursive: true, mode: 0o700 });
+    }
+    const filePath = path.resolve(TTS_CACHE_DIR, `${cacheKey}.wav`);
+    if (filePath.startsWith(TTS_CACHE_DIR + path.sep)) {
+      fs.writeFileSync(filePath, Buffer.from(audioBase64, 'base64'), { mode: 0o600 });
+    }
+  } catch {
+    // Abaikan jika gagal menulis cache disk
+  }
+}
 
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
-  app.use(express.json({ limit: '1mb' }));
+  app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Upload berkas asli ke penyimpanan server (sebelum express.json)
+  app.use('/api/uploads', createUploadRouter());
+
+  app.use(express.json({ limit: '2mb' }));
+
+  // Auth NIP server-side, sinkronisasi data lintas perangkat (REST + SSE), dan API Portal Tamu
+  app.use('/api', createApiRouter());
 
   app.post('/api/ai/chat', async (req, res) => {
     try {
@@ -139,6 +194,27 @@ async function startServer() {
         return res.status(400).json({ error: 'Teks narasi tidak boleh kosong.' });
       }
 
+      const cleanText = text.trim().slice(0, 1200);
+      const voiceName = 'Zephyr';
+      const stylePrompt =
+        'Suara wanita Indonesia yang sangat lembut, tenang, hangat, ramah, natural, mengalir halus tanpa terputus-putus, artikulasi jelas seperti pemandu profesional';
+      const cacheKey = crypto
+        .createHash('sha256')
+        .update(`v2|${voiceName}|${stylePrompt}|${cleanText}`)
+        .digest('hex')
+        .slice(0, 32);
+
+      const cached = getCachedTts(cacheKey);
+      if (cached) {
+        return res.json({
+          available: true,
+          audioBase64: cached.audioBase64,
+          mimeType: cached.mimeType,
+          cached: true,
+        });
+      }
+
+      const ttsAi = getTtsClient();
       if (!ttsAi) {
         return res.json({
           available: false,
@@ -147,7 +223,6 @@ async function startServer() {
         });
       }
 
-      const cleanText = text.trim().slice(0, 1200);
       const response = await ttsAi.models.generateContent({
         model: 'gemini-3.8-flash-lite-tts',
         contents: [
@@ -157,8 +232,7 @@ async function startServer() {
               {
                 text: cleanText,
                 speechMetadata: {
-                  style:
-                    'Suara wanita Indonesia yang lembut, ramah, hangat, pelan, dan sangat jelas seperti pemandu layanan masyarakat',
+                  style: stylePrompt,
                 },
               },
             ],
@@ -168,7 +242,7 @@ async function startServer() {
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Kore' },
+              prebuiltVoiceConfig: { voiceName },
             },
           },
         },
@@ -180,10 +254,13 @@ async function startServer() {
         return res.json({ available: false, audioBase64: null });
       }
 
+      const mimeType = part?.inlineData?.mimeType || 'audio/wav';
+      saveCachedTts(cacheKey, audioBase64, mimeType);
+
       return res.json({
         available: true,
         audioBase64,
-        mimeType: part?.inlineData?.mimeType || 'audio/wav',
+        mimeType,
       });
     } catch (error) {
       const errMessage = error instanceof Error ? error.message : String(error);

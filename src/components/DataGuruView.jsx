@@ -16,7 +16,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { STATUS_KEPEGAWAIAN_OPTIONS } from '../data/dataGuruSeed';
+import { STATUS_KEPEGAWAIAN_OPTIONS } from '../seeds/dataGuruSeed';
 
 function escapeCsvCell(value) {
   const str = String(value ?? '');

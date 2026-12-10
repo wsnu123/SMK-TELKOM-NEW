@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
@@ -39,14 +27,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  db,
   DEMO_STORAGE_KEYS,
   FASILITAS_OPTIONS,
   generateAutoNomorSuratTamu,
   generateGuestTicketCode,
   INITIAL_DEMO_BOOKING,
   INITIAL_DEMO_PERMOHONAN_TAMU,
-  isFirebaseConfigured,
   JENIS_LAYANAN_TAMU_OPTIONS,
   UNIT_OPTIONS,
 } from '../firebase';
@@ -60,6 +46,11 @@ import {
   normalizeResiCode,
 } from '../utils/notificationBadges';
 import { buildBuktiResiPrintHtml, generateQrSvg } from '../utils/exportAndPrint';
+import {
+  fetchPublicSchedule,
+  submitPublicTicket,
+  trackPublicTicketStatus,
+} from '../services/apiClient';
 
 function formatTanggalIndo(isoDate) {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '-';
@@ -169,16 +160,12 @@ export default function PublicPortal({
 }) {
   const { user } = useAuth();
   const resolvedInitialTab =
-    initialTab === 'jadwal-booking' || initialTab === 'kirim-surat'
-      ? 'tamu'
-      : initialTab === 'lacak-tiket' || initialTab === 'mahasiswa'
+    initialTab === 'lacak-tiket' || initialTab === 'mahasiswa'
       ? initialTab
       : 'siswa-alumni';
 
-  const [activeTab, setActiveTab] = useState(resolvedInitialTab); // 'siswa-alumni' | 'mahasiswa' | 'tamu' | 'lacak-tiket'
-  const [tamuSubTab, setTamuSubTab] = useState(
-    initialTab === 'jadwal-booking' ? 'booking' : 'surat'
-  ); // 'surat' | 'booking'
+  const [activeTab, setActiveTab] = useState(resolvedInitialTab); // 'siswa-alumni' | 'mahasiswa' | 'lacak-tiket'
+  const [tamuSubTab, setTamuSubTab] = useState('surat');
 
   // Form Kirim Surat / Permohonan Tamu (Nomor Surat Pengantar otomatis & berurutan anti-bentrok)
   const [isManualSuratNomor, setIsManualSuratNomor] = useState(false);
@@ -257,27 +244,18 @@ export default function PublicPortal({
     setRecentCodes(locals.slice(0, 4).map((t) => t.kode_tiket));
   }, [submittedReceipt]);
 
-  // Muat jadwal publik dari Firestore `jadwal_publik` (non-PII), fallback ke jadwal lokal jika kosong
+  // Muat jadwal publik dari server bersama (/api/public/schedule), fallback lokal jika offline
   const loadPublicSchedule = useCallback(async () => {
     setLoadingSchedule(true);
     try {
-      let cloudRows = [];
-      if (isFirebaseConfigured && db) {
-        try {
-          const q = query(
-            collection(db, 'jadwal_publik'),
-            where('status_booking', 'in', ['Disetujui', 'Daftar Tunggu']),
-            limit(60)
-          );
-          const snap = await getDocs(q);
-          cloudRows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        } catch (err) {
-          console.warn('Gagal membaca jadwal publik Firestore, memakai jadwal lokal:', err);
-        }
+      let serverRows = [];
+      try {
+        serverRows = await fetchPublicSchedule();
+      } catch (err) {
+        console.warn('Gagal membaca jadwal publik server, memakai jadwal lokal:', err);
       }
 
-      const fallbackRows = readLocalPublicSchedule();
-      const merged = cloudRows.length > 0 ? cloudRows : fallbackRows;
+      const merged = serverRows.length > 0 ? serverRows : readLocalPublicSchedule();
       merged.sort((a, b) => {
         const d = String(a.tgl_pemakaian || '').localeCompare(String(b.tgl_pemakaian || ''));
         if (d !== 0) return d;
@@ -390,45 +368,26 @@ export default function PublicPortal({
       nomor_registrasi: cleanNomor,
     };
 
-    const publicMirrorPayload = {
-      kode_tiket: kodeTiket,
-      kategori_pemohon,
-      jenis_layanan,
-      instansi: instansi.trim(),
-      unit_tujuan,
-      perihal_singkat: perihalSingkat,
-      fasilitas: fasilitas || null,
-      tgl_pemakaian: tgl_pemakaian || null,
-      jam_mulai: jam_mulai || null,
-      jam_selesai: jam_selesai || null,
-      status_tiket: 'Diajukan',
-      catatan_admin: null,
-      nomor_registrasi: cleanNomor,
-    };
-
-    let syncedToCloud = false;
-    if (isFirebaseConfigured && db) {
-      try {
-        const batch = writeBatch(db);
-        const privateRef = doc(db, 'permohonan_tamu', kodeTiket);
-        const publicRef = doc(db, 'status_tiket_publik', kodeTiket);
-        batch.set(privateRef, { ...privatePayload, created_at: serverTimestamp() });
-        batch.set(publicRef, { ...publicMirrorPayload, created_at: serverTimestamp() });
-        await batch.commit();
-        syncedToCloud = true;
-      } catch (err) {
-        console.warn('Gagal mengirim ke Firestore, menyimpan salinan lokal:', err);
-      }
-    }
-
-    const localEntry = {
+    let syncedToServer = false;
+    let savedEntry = {
       id: kodeTiket,
       ...privatePayload,
       created_at: new Date().toISOString(),
     };
-    saveLocalTicket(localEntry);
 
-    return { ...localEntry, syncedToCloud };
+    try {
+      const serverTicket = await submitPublicTicket(privatePayload);
+      if (serverTicket) {
+        savedEntry = serverTicket;
+        syncedToServer = true;
+      }
+    } catch (err) {
+      console.warn('Gagal mengirim ke server publik, menyimpan salinan lokal:', err);
+    }
+
+    saveLocalTicket(savedEntry);
+
+    return { ...savedEntry, syncedToCloud: syncedToServer };
   };
 
   const handleDynamicFormSubmit = async (payload) => {
@@ -589,16 +548,9 @@ export default function PublicPortal({
     setTrackingError('');
     setTrackedTicket(null);
 
-    if (!normalized) {
+    if (!normalized || normalized.length < 4) {
       setTrackingError(
-        'Masukkan kode resi pelacakan (contoh: TAMU-20261207-D4T1 atau GURU-20261207-A1B2).'
-      );
-      return;
-    }
-
-    if (!isValidResiCode(normalized)) {
-      setTrackingError(
-        'Format kode resi tidak sesuai. Format resmi: TAMU-YYYYMMDD-XXXXXX atau GURU-YYYYMMDD-XXXXXX.'
+        'Masukkan kode resi (TAMU-... / GURU-...) atau nomor surat (contoh: 046/INST-SIS/SMKTEL/XII/2026).'
       );
       return;
     }
@@ -608,7 +560,10 @@ export default function PublicPortal({
 
     const findLocalTicket = () => {
       const locals = readLocalTickets();
-      const localMatch = locals.find((t) => normalizeResiCode(t.kode_tiket) === normalized);
+      const localMatch = locals.find((t) => {
+        const candidates = [t.kode_tiket, t.nomor_registrasi, t.nomor_surat_tamu];
+        return candidates.some((c) => normalizeResiCode(c) === normalized);
+      });
       if (!localMatch) return null;
       return {
         kode_tiket: localMatch.kode_tiket,
@@ -624,35 +579,17 @@ export default function PublicPortal({
         jam_selesai: localMatch.jam_selesai || null,
         status_tiket: localMatch.status_tiket || 'Diajukan',
         catatan_admin: localMatch.catatan_admin || null,
-        nomor_registrasi: localMatch.nomor_registrasi || null,
+        nomor_registrasi: localMatch.nomor_registrasi || localMatch.nomor_surat_tamu || null,
         created_at: localMatch.created_at,
       };
     };
 
     try {
       let found = null;
-      if (isFirebaseConfigured && db) {
-        try {
-          const docRef = doc(db, 'status_tiket_publik', normalized);
-          const snap = await getDoc(docRef);
-          if (snap.exists()) {
-            found = { id: snap.id, ...snap.data() };
-            // Pasang listener real-time agar perubahan status dari TU langsung tampil tanpa refresh
-            unsubscribeTrackRef.current = onSnapshot(
-              docRef,
-              (liveSnap) => {
-                if (liveSnap.exists()) {
-                  setTrackedTicket({ id: liveSnap.id, ...liveSnap.data() });
-                }
-              },
-              () => {
-                // Abaikan error listener jika koneksi terputus sementara
-              }
-            );
-          }
-        } catch (err) {
-          console.warn('Lookup Firestore gagal, mengecek data lokal:', err);
-        }
+      try {
+        found = await trackPublicTicketStatus(normalized);
+      } catch (err) {
+        console.warn('Lookup server gagal, mengecek data lokal:', err);
       }
 
       if (!found) {
@@ -661,7 +598,7 @@ export default function PublicPortal({
 
       if (!found) {
         setTrackingError(
-          `Kode resi "${normalized}" tidak ditemukan. Periksa kembali penulisan kode resi Tamu atau Guru Anda.`
+          `Kode resi atau nomor surat "${normalized}" tidak ditemukan. Periksa kembali penulisan atau pastikan surat sudah dikirim.`
         );
       } else {
         setTrackedTicket(found);
@@ -871,8 +808,8 @@ export default function PublicPortal({
                 Portal Layanan Surat &amp; Permohonan Publik
               </h1>
               <p className="text-sm text-red-50/90 leading-relaxed">
-                Ajukan surat keterangan siswa, alumni, mahasiswa observasi/riset, hingga surat dinas
-                &amp; peminjaman fasilitas instansi luar secara online tanpa perlu login.
+                Ajukan surat keterangan siswa, alumni, hingga surat observasi dan riset mahasiswa
+                secara online tanpa perlu login.
               </p>
             </div>
 
@@ -882,11 +819,11 @@ export default function PublicPortal({
             </div>
           </div>
 
-          {/* 4 Tab Kategori Pemohon & Pelacakan */}
+          {/* 3 Tab Kategori Pemohon & Pelacakan */}
           <div
             role="tablist"
             aria-label="Kategori layanan portal publik"
-            className="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
+            className="mt-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5"
           >
             {[
               {
@@ -902,15 +839,9 @@ export default function PublicPortal({
                 Icon: BookOpen,
               },
               {
-                id: 'tamu',
-                title: 'Tamu / Instansi',
-                desc: 'Surat dinas & booking fasilitas',
-                Icon: Building2,
-              },
-              {
                 id: 'lacak-tiket',
                 title: 'Lacak Resi',
-                desc: 'Cek progres surat Guru & Tamu',
+                desc: 'Cek progres surat Siswa, Mahasiswa & Guru',
                 Icon: Search,
               },
             ].map(({ id, title, desc, Icon }) => {
@@ -1707,11 +1638,12 @@ export default function PublicPortal({
             <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs p-6 space-y-4">
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-bold text-zinc-950">
-                  Lacak Status Surat Berbasis Kode Resi (Guru &amp; Tamu)
+                  Lacak Status Surat &amp; Kode Resi
                 </h2>
                 <p className="text-xs text-zinc-500 leading-relaxed">
-                  Masukkan kode resi resmi untuk memantau progres verifikasi Tata Usaha secara langsung.
-                  Mendukung kode resi Tamu (<span className="font-mono font-semibold text-zinc-700">TAMU-...</span>) maupun Guru &amp; Pegawai (<span className="font-mono font-semibold text-zinc-700">GURU-...</span>).
+                  Masukkan kode resi (<span className="font-mono font-semibold text-zinc-700">TAMU-...</span> /{' '}
+                  <span className="font-mono font-semibold text-zinc-700">GURU-...</span>) atau nomor surat
+                  (<span className="font-mono font-semibold text-zinc-700">046/INST-SIS/...</span>) untuk memantau progres verifikasi Tata Usaha.
                 </p>
               </div>
 
@@ -1731,8 +1663,8 @@ export default function PublicPortal({
                     type="text"
                     value={ticketQuery}
                     onChange={(e) => setTicketQuery(e.target.value.toUpperCase())}
-                    placeholder="Masukkan kode resi (TAMU-... atau GURU-...)"
-                    aria-label="Kode resi pelacakan"
+                    placeholder="Masukkan kode resi (TAMU-... / GURU-...) atau nomor surat..."
+                    aria-label="Kode resi atau nomor surat"
                     className="w-full h-11 pl-10 pr-4 text-sm font-mono uppercase bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                   />
                 </div>

@@ -17,12 +17,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { getSchemasByKategori } from '../data/layananSuratSchemas';
+import { getSchemasByKategori } from '../seeds/layananSuratSchemas';
 import { generateAutoNomorSuratTamu } from '../firebase';
 import { downloadTemplateSuratDoc } from '../utils/exportAndPrint';
+import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
-const MAX_INLINE_DATAURL_LENGTH = 850000; // Aman di bawah batas Firestore 900.000 char
+const MAX_UPLOAD_BYTES = MAX_SERVER_UPLOAD_BYTES; // 10 MB
 const TEMPLATE_STORAGE_KEY = 'smktelkom_template_surat_v1';
 
 function readStoredTemplates() {
@@ -48,44 +48,6 @@ function formatBytes(bytes) {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Gagal membaca berkas.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function compressImageToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 1400;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.78);
-        resolve(compressed);
-      };
-      img.onerror = () => reject(new Error('Gagal memproses gambar.'));
-      img.src = String(reader.result || '');
-    };
-    reader.onerror = () => reject(new Error('Gagal membaca gambar.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function DynamicLayananForm({
@@ -202,23 +164,23 @@ export default function DynamicLayananForm({
       return;
     }
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const uploaded = await uploadAttachmentFile(file);
       const current = customTemplates[schemaId] || {};
       const nextMap = {
         ...customTemplates,
         [schemaId]: {
           ...current,
-          fileName: file.name.slice(0, 120),
-          fileType: file.type || 'application/octet-stream',
-          fileDataUrl: dataUrl.length <= MAX_INLINE_DATAURL_LENGTH ? dataUrl : null,
+          fileName: uploaded.name || file.name.slice(0, 120),
+          fileType: uploaded.type || file.type || 'application/octet-stream',
+          fileDataUrl: uploaded.url,
           updatedAt: new Date().toISOString(),
         },
       };
       setCustomTemplates(nextMap);
       writeStoredTemplates(nextMap);
-      setTemplateNotice(`File template "${file.name}" berhasil dipasang pada jenis surat ini.`);
-    } catch {
-      setTemplateNotice('Gagal membaca file template.');
+      setTemplateNotice(`File template "${file.name}" berhasil diunggah ke server untuk jenis surat ini.`);
+    } catch (err) {
+      setTemplateNotice(err?.message || 'Gagal mengunggah file template.');
     } finally {
       event.target.value = '';
     }
@@ -245,34 +207,19 @@ export default function DynamicLayananForm({
     }
 
     try {
-      let dataUrl = null;
-      if (file.type.startsWith('image/')) {
-        const rawUrl = await readFileAsDataUrl(file);
-        if (rawUrl.length <= MAX_INLINE_DATAURL_LENGTH) {
-          dataUrl = rawUrl;
-        } else {
-          const compressed = await compressImageToDataUrl(file);
-          if (compressed.length <= MAX_INLINE_DATAURL_LENGTH) {
-            dataUrl = compressed;
-          }
-        }
-      } else {
-        const rawUrl = await readFileAsDataUrl(file);
-        if (rawUrl.length <= MAX_INLINE_DATAURL_LENGTH) {
-          dataUrl = rawUrl;
-        }
-      }
-
+      const uploaded = await uploadAttachmentFile(file);
       setUploadedFile({
-        name: file.name.slice(0, 180),
-        type: (file.type || 'application/octet-stream').slice(0, 80),
-        size: file.size,
-        dataUrl,
+        name: uploaded.name || file.name.slice(0, 180),
+        type: (uploaded.type || file.type || 'application/octet-stream').slice(0, 80),
+        size: uploaded.size || file.size,
+        dataUrl: uploaded.url,
       });
       if (formError) setFormError('');
     } catch (err) {
-      console.error('Gagal membaca berkas unggahan:', err);
-      setFileError('Gagal membaca berkas. Pastikan file tidak rusak dan coba lagi.');
+      console.error('Gagal mengunggah berkas:', err);
+      setFileError(err?.message || 'Gagal mengunggah berkas ke server. Pastikan format PDF/JPG/PNG/DOCX.');
+    } finally {
+      event.target.value = '';
     }
   };
 
@@ -426,181 +373,48 @@ export default function DynamicLayananForm({
                 : 'Pilih Layanan Surat Mahasiswa'}
             </h2>
             <p className="text-xs sm:text-sm text-zinc-500 mt-0.5">
-              Anda dapat mengunduh &amp; mengecek template resmi (.DOC) terlebih dahulu pada setiap jenis surat, atau langsung mengisi formulir.
+              Klik langsung salah satu layanan di bawah untuk membuka formulir pengajuan.
             </p>
           </div>
           <span className="text-xs font-mono text-zinc-400">
-            {schemas.length} formulir &amp; template tersedia
+            {schemas.length} layanan tersedia
           </span>
         </div>
 
-        {templateNotice && (
-          <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-2">
-            <span className="font-medium">{templateNotice}</span>
-            <button
-              type="button"
-              onClick={() => setTemplateNotice('')}
-              className="text-emerald-700 hover:text-emerald-950"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {schemas.map((schema) => {
-            const customMeta = customTemplates[schema.id] || null;
-            const isManagingThis = editingTemplateId === schema.id;
-
-            return (
-              <div
-                key={schema.id}
-                className="group bg-white rounded-2xl border border-zinc-200/90 hover:border-[#CD0B20] hover:shadow-md p-5 flex flex-col justify-between gap-4 transition-all"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-red-50 text-[#CD0B20] font-mono text-xs font-bold group-hover:bg-[#CD0B20] group-hover:text-white transition-colors">
-                      {schema.kodeRingkas}
-                    </span>
-                    <span className="text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-md">
-                      Unit {schema.unit_tujuan.split('/')[0]}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="font-display text-[15px] font-bold text-zinc-950 group-hover:text-[#CD0B20] transition-colors leading-snug">
-                      {schema.title}
-                    </h3>
-                    <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">
-                      {schema.shortDesc}
-                    </p>
-                  </div>
-
-                  {/* Baris Unduh Template & Slot Upload/Link File Template */}
-                  <div className="pt-2 space-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => handleDownloadTemplate(schema, e)}
-                        className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-100 hover:bg-zinc-900 hover:text-white text-zinc-800 transition-colors"
-                      >
-                        <Download className="w-3.5 h-3.5 shrink-0" />
-                        <span>Download Template (.DOC)</span>
-                      </button>
-
-                      {customMeta?.linkUrl && (
-                        <a
-                          href={customMeta.linkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-                        >
-                          <ExternalLink className="w-3 h-3 shrink-0" />
-                          <span>Buka Link Template</span>
-                        </a>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isManagingThis) {
-                            setEditingTemplateId(null);
-                          } else {
-                            setEditingTemplateId(schema.id);
-                            setDraftTemplateUrl(customMeta?.linkUrl || '');
-                          }
-                        }}
-                        title="Atur slot file atau link template khusus untuk jenis surat ini"
-                        className="inline-flex items-center gap-1 h-8 px-2 rounded-lg text-[11px] font-medium text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
-                      >
-                        <Settings2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>Slot File/Link</span>
-                      </button>
-                    </div>
-
-                    {(customMeta?.fileName || customMeta?.linkUrl) && (
-                      <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 shrink-0" />
-                        <span className="truncate">
-                          Template terpasang: {customMeta.fileName || customMeta.linkUrl}
-                        </span>
-                      </p>
-                    )}
-
-                    {isManagingThis && (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5 text-xs"
-                      >
-                        <p className="font-semibold text-zinc-800">
-                          Slot Upload / Link File Template ({schema.kodeRingkas})
-                        </p>
-                        <div className="space-y-1.5">
-                          <label className="block text-[11px] text-zinc-500">
-                            1. Tempel Link File Template (Google Drive / Docs / OneDrive):
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="url"
-                              value={draftTemplateUrl}
-                              onChange={(e) => setDraftTemplateUrl(e.target.value)}
-                              placeholder="https://drive.google.com/..."
-                              className="flex-1 h-8 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSaveCustomTemplateLink(schema.id)}
-                              className="h-8 px-2.5 text-[11px] font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg shrink-0"
-                            >
-                              Simpan Link
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5 pt-1 border-t border-zinc-200/80">
-                          <label className="block text-[11px] text-zinc-500">
-                            2. Atau Unggah File Master Template (.DOC / .DOCX / .PDF):
-                          </label>
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white hover:border-[#CD0B20] text-[11px] font-semibold text-zinc-700 cursor-pointer">
-                              <Upload className="w-3.5 h-3.5 text-[#CD0B20]" />
-                              <span>Pilih File Template</span>
-                              <input
-                                type="file"
-                                accept=".doc,.docx,.pdf,.rtf"
-                                onChange={(e) => handleUploadCustomTemplateFile(schema.id, e)}
-                                className="sr-only"
-                              />
-                            </label>
-                            {(customMeta?.fileName || customMeta?.linkUrl) && (
-                              <button
-                                type="button"
-                                onClick={() => handleClearCustomTemplate(schema.id)}
-                                className="text-[11px] font-semibold text-[#CD0B20] hover:underline"
-                              >
-                                Reset Default
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+          {schemas.map((schema) => (
+            <button
+              key={schema.id}
+              type="button"
+              onClick={() => handleSelectSchema(schema)}
+              className="group w-full text-left cursor-pointer bg-white rounded-xl border border-zinc-200 hover:border-[#CD0B20] hover:bg-red-50/20 hover:shadow-xs p-5 flex flex-col justify-between gap-4 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CD0B20]"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-semibold text-[#CD0B20]">
+                    {schema.kodeRingkas}
+                  </span>
+                  <span className="text-zinc-400">
+                    Unit {schema.unit_tujuan.split('/')[0]}
+                  </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleSelectSchema(schema)}
-                  className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs font-semibold text-[#CD0B20] w-full text-left"
-                >
-                  <span>Isi Formulir Pengajuan</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </button>
+                <div>
+                  <h3 className="font-display text-[15px] font-semibold text-zinc-900 group-hover:text-[#CD0B20] transition-colors leading-snug">
+                    {schema.title}
+                  </h3>
+                  <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">
+                    {schema.shortDesc}
+                  </p>
+                </div>
               </div>
-            );
-          })}
+
+              <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs font-semibold text-[#CD0B20] w-full">
+                <span>Isi Formulir Pengajuan</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </button>
+          ))}
         </div>
       </div>
     );
@@ -638,55 +452,10 @@ export default function DynamicLayananForm({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={(e) => handleDownloadTemplate(selectedSchema, e)}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white transition-colors"
-          >
-            <FileDown className="w-3.5 h-3.5 shrink-0" />
-            <span>Download Template Surat (.DOC)</span>
-          </button>
-
-          {currentCustomTemplate?.linkUrl && (
-            <a
-              href={currentCustomTemplate.linkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              <span>Buka Link Template</span>
-            </a>
-          )}
-
           <span className="text-xs font-medium text-zinc-600 bg-white border border-zinc-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
             Unit Tujuan: <strong className="text-zinc-900">{selectedSchema.unit_tujuan}</strong>
           </span>
         </div>
-      </div>
-
-      {/* Banner Download Template & Slot Upload/Link File Template */}
-      <div className="px-6 py-3.5 bg-zinc-50/90 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 text-zinc-700">
-          <FileText className="w-4 h-4 text-[#CD0B20] shrink-0" />
-          <span>
-            Unduh <strong>Template Resmi ({selectedSchema.kodeRingkas})</strong> untuk dicek terlebih dahulu. Jika file template resmi terbaru sudah tersedia, Anda juga dapat mengunggah atau menautkan link file di bawah.
-          </span>
-        </div>
-        <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-zinc-300 bg-white hover:border-[#CD0B20] text-[11px] font-semibold text-zinc-700 cursor-pointer shrink-0">
-          <Upload className="w-3.5 h-3.5 text-[#CD0B20]" />
-          <span>
-            {currentCustomTemplate?.fileName
-              ? `Ganti Master Template (${currentCustomTemplate.fileName})`
-              : 'Pasang File Master Template (Menyusul)'}
-          </span>
-          <input
-            type="file"
-            accept=".doc,.docx,.pdf,.rtf"
-            onChange={(e) => handleUploadCustomTemplateFile(selectedSchema.id, e)}
-            className="sr-only"
-          />
-        </label>
       </div>
 
       {/* Isi Field Dinamis */}

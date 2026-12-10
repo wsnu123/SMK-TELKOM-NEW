@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, Check, Copy, RotateCcw } from 'lucide-react';
-import { ADMISSION_WAVES, PROGRAMS } from '../data/schoolData';
+import { ADMISSION_WAVES, PROGRAMS } from '../seeds/schoolData';
 
 interface AdmissionSectionProps {
   preselectedProgram: string;

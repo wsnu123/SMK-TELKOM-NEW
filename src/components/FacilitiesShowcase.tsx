@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { FACILITIES } from '../data/schoolData';
+import { FACILITIES } from '../seeds/schoolData';
 import { ResilientImage } from './ResilientImage';
 
 export function FacilitiesShowcase() {

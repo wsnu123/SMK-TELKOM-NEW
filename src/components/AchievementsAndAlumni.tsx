@@ -5,7 +5,7 @@ import {
   ALUMNI_STORIES,
   AchievementLevel,
   PARTNER_NAMES,
-} from '../data/schoolData';
+} from '../seeds/schoolData';
 
 const LEVELS: AchievementLevel[] = ['Semua', 'Internasional', 'Nasional', 'Provinsi'];
 

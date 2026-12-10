@@ -230,7 +230,7 @@ export default function KelolaAdminView({
             Kelola Akun Admin &amp; Staf Tata Usaha
           </h1>
           <p className="text-sm text-zinc-500">
-            Kelola otorisasi akun Google Firebase Cloud dan NIP untuk Kepala Sekolah, Waka, Kepala TU, serta Staf Unit.
+            Kelola akun NIP, peran, dan hak akses untuk Kepala Sekolah, Waka, Kepala TU, serta Staf Unit secara tersinkronisasi di server.
           </p>
         </div>
 
@@ -270,32 +270,20 @@ export default function KelolaAdminView({
         <div className="p-6">
           <p className="text-sm font-medium text-zinc-500">Mode Otorisasi</p>
           <p className="font-display text-lg font-bold text-zinc-950 mt-2.5">
-            {isDemoMode ? 'NIP Lokal (Demo)' : 'Google Cloud RBAC'}
+            NIP &amp; Sandi Server
           </p>
           <p className="text-xs text-zinc-500 truncate mt-1">
-            {isDemoMode
-              ? 'Login via NIP & Password'
-              : 'Aktif otomatis saat login Google'}
+            Tersinkronisasi lintas perangkat
           </p>
         </div>
       </section>
 
       {/* Info Sinkronisasi */}
-      <div className="bg-red-50/50 border border-red-200/70 rounded-2xl px-5 py-3.5 flex items-start gap-2.5 text-xs sm:text-sm text-zinc-700">
+      <div className="bg-zinc-50 border border-zinc-200/80 rounded-xl px-5 py-3.5 flex items-start gap-2.5 text-xs sm:text-sm text-zinc-700">
         <ShieldCheck className="w-4 h-4 text-[#CD0B20] mt-0.5 shrink-0" aria-hidden="true" />
         <p className="leading-relaxed">
-          {isDemoMode ? (
-            <>
-              Akun baru yang Anda buat di sini dapat langsung digunakan untuk login di halaman{' '}
-              <strong>Login NIP</strong>. Hubungkan akun Google Super Admin agar daftar admin
-              tersinkronisasi langsung ke Cloud Firestore.
-            </>
-          ) : (
-            <>
-              Setiap email Google yang didaftarkan dengan status <strong>Aktif</strong> akan
-              langsung memperoleh hak akses Admin Dashboard saat login menggunakan Google.
-            </>
-          )}
+          Setiap akun yang ditambahkan atau diperbarui di sini langsung tersimpan aman di server
+          dan dapat digunakan login NIP dari perangkat mana saja.
         </p>
       </div>
 
@@ -591,16 +579,15 @@ export default function KelolaAdminView({
                   htmlFor="admin-email"
                   className="block text-xs font-semibold text-zinc-800 mb-1.5"
                 >
-                  Email Google {isDemoMode ? '(Opsional untuk Cloud RBAC)' : '*'}
+                  Email Pegawai (Opsional)
                 </label>
                 <input
                   id="admin-email"
                   type="email"
-                  disabled={Boolean(editingAdmin) && !isDemoMode}
                   value={form.email}
                   onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                  placeholder="nama.staf@gmail.com"
-                  className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                  placeholder="nama.pegawai@smktelkom-pwt.sch.id"
+                  className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                 />
               </div>
 

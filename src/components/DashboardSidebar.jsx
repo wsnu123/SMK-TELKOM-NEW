@@ -1,0 +1,574 @@
+import {
+  Award,
+  CalendarDays,
+  ClipboardCheck,
+  FileCheck2,
+  FilePlus2,
+  FileText,
+  GraduationCap,
+  Inbox,
+  KeyRound,
+  Layers,
+  LayoutGrid,
+  LogOut,
+  Send,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from 'lucide-react';
+
+function navItemClass(isActive, accent = 'red') {
+  return `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-[14px] transition-colors whitespace-nowrap ${
+    isActive
+      ? accent === 'indigo'
+        ? 'bg-indigo-50/90 text-indigo-800 font-semibold'
+        : 'bg-zinc-100 text-zinc-950 font-semibold'
+      : accent === 'indigo'
+      ? 'text-indigo-700/90 hover:bg-indigo-50/50 font-medium'
+      : 'text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-950 font-medium'
+  }`;
+}
+
+function navIconClass(isActive, accent = 'red') {
+  return `w-[18px] h-[18px] shrink-0 transition-colors ${
+    isActive
+      ? accent === 'indigo'
+        ? 'text-indigo-700'
+        : 'text-[#CD0B20]'
+      : 'text-zinc-400'
+  }`;
+}
+
+function renderPendingBadge(pendingCount) {
+  if (pendingCount > 0) {
+    return (
+      <span
+        title={`${pendingCount} item menunggu tindak lanjut`}
+        className="font-mono text-xs font-bold text-[#CD0B20] tabular-nums shrink-0"
+      >
+        {pendingCount > 99 ? '99+' : pendingCount}
+      </span>
+    );
+  }
+  return null;
+}
+
+export default function DashboardSidebar({
+  activeView,
+  defaultHomeView,
+  isKepsek,
+  isWaka,
+  isKepalaTU,
+  isStafUnit,
+  canManageAdmin,
+  notifBadges,
+  myPendingSuratCount,
+  mobileNavOpen,
+  onCloseMobileNav,
+  onNavigate,
+  onOpenChangePassword,
+  onLogout,
+}) {
+  const renderSuratMasukKeluarLinks = () => (
+    <>
+      <button
+        type="button"
+        onClick={() => onNavigate('agenda-masuk', 'ALL')}
+        aria-current={activeView === 'agenda-masuk' ? 'page' : undefined}
+        className={navItemClass(activeView === 'agenda-masuk')}
+      >
+        <span className="flex items-center gap-3 min-w-0">
+          <Inbox className={navIconClass(activeView === 'agenda-masuk')} aria-hidden="true" />
+          <span className="truncate">Surat Masuk</span>
+        </span>
+        {renderPendingBadge(notifBadges.suratMasuk)}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onNavigate('agenda-keluar', 'ALL')}
+        aria-current={activeView === 'agenda-keluar' ? 'page' : undefined}
+        className={navItemClass(activeView === 'agenda-keluar')}
+      >
+        <span className="flex items-center gap-3 min-w-0">
+          <Send className={navIconClass(activeView === 'agenda-keluar')} aria-hidden="true" />
+          <span className="truncate">Surat Keluar</span>
+        </span>
+        {renderPendingBadge(notifBadges.suratKeluar)}
+      </button>
+    </>
+  );
+
+  const renderContent = () => (
+    <div className="flex flex-col h-full">
+      <div className="flex-1 overflow-y-auto px-3.5 py-5 space-y-7">
+        {isKepsek ? (
+          <div className="space-y-7">
+            <section aria-label="Navigasi Kepala Sekolah" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Disposisi Pimpinan</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('meja-kepsek')}
+                  aria-current={activeView === 'meja-kepsek' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'meja-kepsek')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Award className={navIconClass(activeView === 'meja-kepsek')} aria-hidden="true" />
+                    <span className="truncate">Meja Disposisi</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.mejaKepsek)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disposisi')}
+                  aria-current={activeView === 'disposisi' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'disposisi')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FileCheck2 className={navIconClass(activeView === 'disposisi')} aria-hidden="true" />
+                    <span className="truncate">Pantau Disposisi</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.disposisi)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('booking-fasilitas')}
+                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'booking-fasilitas')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
+                    <span className="truncate">Booking Fasilitas</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+
+            <section aria-label="Data Induk Sekolah" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Data Induk</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-siswa')}
+                  aria-current={activeView === 'data-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <GraduationCap className={navIconClass(activeView === 'data-siswa')} aria-hidden="true" />
+                    <span className="truncate">Data Siswa</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-guru')}
+                  aria-current={activeView === 'data-guru' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-guru')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <UserCheck className={navIconClass(activeView === 'data-guru')} aria-hidden="true" />
+                    <span className="truncate">Data Guru &amp; TPA</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+          </div>
+        ) : isWaka ? (
+          <div className="space-y-7">
+            <section aria-label="Persuratan & Disposisi Waka" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Persuratan &amp; Disposisi</p>
+              <nav className="space-y-1">
+                {renderSuratMasukKeluarLinks()}
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disposisi-unit')}
+                  aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'disposisi-unit')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <ClipboardCheck className={navIconClass(activeView === 'disposisi-unit')} aria-hidden="true" />
+                    <span className="truncate">Disposisi dari KS</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.disposisiUnit)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pengajuan-surat')}
+                  aria-current={activeView === 'pengajuan-surat' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'pengajuan-surat')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FilePlus2 className={navIconClass(activeView === 'pengajuan-surat')} aria-hidden="true" />
+                    <span className="truncate">Pengajuan Surat</span>
+                  </span>
+                  {renderPendingBadge(myPendingSuratCount)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sertifikat-guru-tpa')}
+                  aria-current={activeView === 'sertifikat-guru-tpa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'sertifikat-guru-tpa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
+                    <span className="truncate">Sertifikat</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('booking-fasilitas')}
+                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'booking-fasilitas')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
+                    <span className="truncate">Booking Fasilitas</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+
+            <section aria-label="Data Induk" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Data Induk</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-siswa')}
+                  aria-current={activeView === 'data-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <GraduationCap className={navIconClass(activeView === 'data-siswa')} aria-hidden="true" />
+                    <span className="truncate">Data Siswa</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-guru')}
+                  aria-current={activeView === 'data-guru' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-guru')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <UserCheck className={navIconClass(activeView === 'data-guru')} aria-hidden="true" />
+                    <span className="truncate">Data Guru</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+          </div>
+        ) : isStafUnit ? (
+          <div className="space-y-7">
+            <section aria-label="Persuratan" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Persuratan</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('agenda-keluar', 'ALL')}
+                  aria-current={activeView === 'agenda-keluar' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'agenda-keluar')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Send className={navIconClass(activeView === 'agenda-keluar')} aria-hidden="true" />
+                    <span className="truncate">Surat Keluar</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.suratKeluar)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disposisi-unit')}
+                  aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'disposisi-unit')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <ClipboardCheck className={navIconClass(activeView === 'disposisi-unit')} aria-hidden="true" />
+                    <span className="truncate">Tugas &amp; Disposisi</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.disposisiUnit)}
+                </button>
+              </nav>
+            </section>
+
+            <section aria-label="Layanan & Data" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Layanan &amp; Data</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pengajuan-surat')}
+                  aria-current={activeView === 'pengajuan-surat' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'pengajuan-surat')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FilePlus2 className={navIconClass(activeView === 'pengajuan-surat')} aria-hidden="true" />
+                    <span className="truncate">Pengajuan Surat</span>
+                  </span>
+                  {renderPendingBadge(myPendingSuratCount)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sertifikat-guru-tpa')}
+                  aria-current={activeView === 'sertifikat-guru-tpa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'sertifikat-guru-tpa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
+                    <span className="truncate">Sertifikat</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('booking-fasilitas')}
+                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'booking-fasilitas')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
+                    <span className="truncate">Booking Fasilitas</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-siswa')}
+                  aria-current={activeView === 'data-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <GraduationCap className={navIconClass(activeView === 'data-siswa')} aria-hidden="true" />
+                    <span className="truncate">Data Siswa</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+          </div>
+        ) : (
+          <div className="space-y-7">
+            <section aria-label="Menu Utama" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Persuratan</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('dashboard')}
+                  aria-current={activeView === 'dashboard' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'dashboard')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <LayoutGrid className={navIconClass(activeView === 'dashboard')} aria-hidden="true" />
+                    <span className="truncate">Ringkasan</span>
+                  </span>
+                </button>
+
+                {renderSuratMasukKeluarLinks()}
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('permintaan-surat')}
+                  aria-current={activeView === 'permintaan-surat' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'permintaan-surat')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FileText className={navIconClass(activeView === 'permintaan-surat')} aria-hidden="true" />
+                    <span className="truncate">Permintaan Surat</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.permohonanTamu)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disposisi')}
+                  aria-current={activeView === 'disposisi' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'disposisi')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FileCheck2 className={navIconClass(activeView === 'disposisi')} aria-hidden="true" />
+                    <span className="truncate">Disposisi</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.disposisi)}
+                </button>
+
+                {isKepalaTU && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('disposisi-unit')}
+                    aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
+                    className={navItemClass(activeView === 'disposisi-unit', 'indigo')}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <ClipboardCheck
+                        className={navIconClass(activeView === 'disposisi-unit', 'indigo')}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">Disposisi KS ke TU</span>
+                    </span>
+                    {renderPendingBadge(notifBadges.disposisiUnit)}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('booking-fasilitas')}
+                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'booking-fasilitas')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
+                    <span className="truncate">Booking Fasilitas</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.bookingFasilitas)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('rekapitulasi')}
+                  aria-current={activeView === 'rekapitulasi' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'rekapitulasi')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Layers className={navIconClass(activeView === 'rekapitulasi')} aria-hidden="true" />
+                    <span className="truncate">Rekapitulasi</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+
+            <section aria-label="Data dan Pengaturan" className="space-y-1">
+              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Data &amp; Pengaturan</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-siswa')}
+                  aria-current={activeView === 'data-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <GraduationCap className={navIconClass(activeView === 'data-siswa')} aria-hidden="true" />
+                    <span className="truncate">Data Siswa</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-guru')}
+                  aria-current={activeView === 'data-guru' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-guru')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <UserCheck className={navIconClass(activeView === 'data-guru')} aria-hidden="true" />
+                    <span className="truncate">Data Guru</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sertifikat-guru-tpa')}
+                  aria-current={activeView === 'sertifikat-guru-tpa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'sertifikat-guru-tpa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
+                    <span className="truncate">Sertifikat</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.sertifikat)}
+                </button>
+                {canManageAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('kelola-admin')}
+                    aria-current={activeView === 'kelola-admin' ? 'page' : undefined}
+                    className={navItemClass(activeView === 'kelola-admin')}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <ShieldCheck className={navIconClass(activeView === 'kelola-admin')} aria-hidden="true" />
+                      <span className="truncate">Kelola Admin</span>
+                    </span>
+                  </button>
+                )}
+              </nav>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {/* Footer Sidebar Bersih */}
+      <div className="p-3.5 border-t border-zinc-200/80 space-y-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobileNav();
+            onOpenChangePassword();
+          }}
+          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80 rounded-lg transition-colors whitespace-nowrap"
+        >
+          <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
+          <span>Ubah Kata Sandi</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-[#CD0B20] hover:bg-red-50/70 rounded-lg transition-colors whitespace-nowrap"
+        >
+          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Keluar</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <aside
+        aria-label="Navigasi Utama Persuratan"
+        className="hidden lg:flex lg:flex-col w-[256px] shrink-0 bg-white border-r border-zinc-200/80 sticky top-0 h-screen"
+      >
+        <div className="h-16 px-5 border-b border-zinc-200/75 flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigate(defaultHomeView)}
+            aria-label="Dashboard Administrasi Persuratan SMK Telkom Purwokerto"
+            className="flex items-center"
+          >
+            <img
+              src="/logo-smk-telkom.png"
+              alt="Logo SMK Telkom Purwokerto"
+              className="h-9 w-auto object-contain"
+            />
+          </button>
+        </div>
+        <div className="flex-1 min-h-0">{renderContent()}</div>
+      </aside>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={onCloseMobileNav}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-[276px] max-w-[85vw] bg-white h-full shadow-2xl flex flex-col">
+            <div className="h-16 px-5 border-b border-zinc-200 flex items-center justify-between gap-2">
+              <img
+                src="/logo-smk-telkom.png"
+                alt="Logo SMK Telkom Purwokerto"
+                className="h-8 w-auto object-contain"
+              />
+              <button
+                type="button"
+                onClick={onCloseMobileNav}
+                aria-label="Tutup navigasi"
+                className="w-9 h-9 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">{renderContent()}</div>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

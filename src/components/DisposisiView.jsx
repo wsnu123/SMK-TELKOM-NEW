@@ -24,14 +24,7 @@ import {
   UNIT_OPTIONS,
 } from '../firebase';
 import ReportExportBar from './ReportExportBar';
-
-const QUICK_INSTRUCTIONS = [
-  'Tindak lanjuti segera',
-  'Koordinasikan dengan unit terkait',
-  'Hadiri / wakili pimpinan',
-  'Buat surat balasan resmi',
-  'Arsipkan sebagai dokumen referensi',
-];
+import InstruksiMemoryInput, { saveInstruksiToHistory } from './InstruksiMemoryInput';
 
 function formatTanggalIndo(isoDate) {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '-';
@@ -238,6 +231,7 @@ export default function DisposisiView({
         tenggat_waktu: form.tenggat_waktu,
         status_disposisi: 'Menunggu',
       });
+      saveInstruksiToHistory(form.instruksi.trim());
       setModalOpen(false);
       if (onClearPrefill) onClearPrefill();
     } finally {
@@ -761,30 +755,14 @@ export default function DisposisiView({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                  Arahan / Instruksi Pimpinan <span className="text-[#CD0B20]">*</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {QUICK_INSTRUCTIONS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setForm((p) => ({ ...p, instruksi: chip }))}
-                      className="px-2 py-1 rounded-md bg-zinc-100 hover:bg-red-50 hover:text-[#CD0B20] text-[11px] text-zinc-600 transition-colors"
-                    >
-                      + {chip}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  rows={2}
-                  value={form.instruksi}
-                  onChange={(e) => setForm((p) => ({ ...p, instruksi: e.target.value }))}
-                  placeholder="Tuliskan instruksi tindak lanjut untuk unit terkait..."
-                  className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none resize-none"
-                />
-              </div>
+              <InstruksiMemoryInput
+                id="disp-instruksi"
+                label="Arahan / Instruksi Pimpinan"
+                value={form.instruksi}
+                onChange={(val) => setForm((p) => ({ ...p, instruksi: val }))}
+                disposisiList={disposisiList}
+                rows={2}
+              />
 
               <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2">
                 <button

@@ -16,7 +16,7 @@ import {
   mergeDefaultPegawai,
   UNIT_PEJABAT_DISPOSISI_MAP,
   WAKA_PEJABAT_CONFIG,
-} from './data/pegawaiDirectory';
+} from './seeds/pegawaiDirectory';
 
 /**
  * ============================================================================

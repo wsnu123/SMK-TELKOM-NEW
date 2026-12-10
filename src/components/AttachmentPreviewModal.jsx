@@ -15,13 +15,22 @@ export default function AttachmentPreviewModal({ attachment, onClose }) {
   if (!attachment || !resolvedUrl) return null;
 
   const resolvedName = attachment.name || attachment.berkas_nama || 'Lampiran Berkas';
-  const resolvedType = attachment.type || attachment.berkas_tipe || '';
+  const resolvedType = String(attachment.type || attachment.berkas_tipe || '').toLowerCase();
   const resolvedSubtitle = attachment.nomorSurat || attachment.subtitle || '';
+  const lowerName = String(resolvedName).toLowerCase();
+  const lowerUrl = String(resolvedUrl).toLowerCase();
 
   const isPdf =
-    String(resolvedType).toLowerCase().includes('pdf') ||
-    String(resolvedName).toLowerCase().endsWith('.pdf') ||
-    String(resolvedUrl).startsWith('data:application/pdf');
+    resolvedType.includes('pdf') ||
+    lowerName.endsWith('.pdf') ||
+    lowerUrl.endsWith('.pdf') ||
+    lowerUrl.startsWith('data:application/pdf');
+
+  const isImage =
+    resolvedType.startsWith('image/') ||
+    lowerUrl.startsWith('data:image/') ||
+    /\.(png|jpe?g|webp|svg)$/i.test(lowerName) ||
+    /\.(png|jpe?g|webp|svg)$/i.test(lowerUrl);
 
   return (
     <div
@@ -38,10 +47,10 @@ export default function AttachmentPreviewModal({ attachment, onClose }) {
         <div className="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between gap-4 bg-[#FAFAFB]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
-              {isPdf ? (
-                <FileText className="w-4 h-4" aria-hidden="true" />
-              ) : (
+              {isImage ? (
                 <ImageIcon className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <FileText className="w-4 h-4" aria-hidden="true" />
               )}
             </div>
             <div className="min-w-0">
@@ -79,12 +88,32 @@ export default function AttachmentPreviewModal({ attachment, onClose }) {
               title={resolvedName}
               className="w-full h-[70vh] rounded-lg bg-white border border-zinc-700"
             />
-          ) : (
+          ) : isImage ? (
             <img
               src={resolvedUrl}
               alt={resolvedName}
               className="max-w-full max-h-[72vh] object-contain rounded-lg shadow-lg bg-white"
             />
+          ) : (
+            <div className="bg-white rounded-xl p-8 max-w-md text-center space-y-4">
+              <div className="w-12 h-12 rounded-xl bg-zinc-100 text-[#CD0B20] flex items-center justify-center mx-auto">
+                <FileText className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-zinc-900 break-words">{resolvedName}</p>
+                <p className="text-xs text-zinc-500">
+                  Dokumen ini tersimpan di penyimpanan server. Unduh berkas untuk membukanya secara penuh.
+                </p>
+              </div>
+              <a
+                href={resolvedUrl}
+                download={resolvedName}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#CD0B20] hover:bg-[#A8091A] text-white text-xs font-semibold transition-colors"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                <span>Unduh Dokumen</span>
+              </a>
+            </div>
           )}
         </div>
       </div>

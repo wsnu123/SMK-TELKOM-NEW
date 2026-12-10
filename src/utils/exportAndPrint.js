@@ -28,6 +28,20 @@ export const REKAP_CATEGORIES = [
   'Surat Umum',
 ];
 
+export const REKAP_SURAT_KELUAR_CATEGORIES = [
+  'Surat Tugas',
+  'Surat Pengantar Lomba',
+  'Surat Siswa Aktif',
+  'Surat Pengganti Kartu Pelajar',
+  'Surat Tidak Ada UN / SKHUN',
+  'Surat SKKB',
+  'Permintaan Surat Mahasiswa',
+  'Pengambilan Surat Mahasiswa',
+  'Surat Rekomendasi DIGI UP',
+  'Surat Alumni',
+  'Surat Keluar Lainnya',
+];
+
 const BULAN_ID = [
   'Januari',
   'Februari',
@@ -52,6 +66,16 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+const HARI_ID = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+];
+
 export function formatTanggalIndonesia(dateStr) {
   if (!dateStr) return '-';
   const raw = String(dateStr).slice(0, 10);
@@ -60,6 +84,77 @@ export function formatTanggalIndonesia(dateStr) {
   const [, year, month, day] = match;
   const monthIdx = Number(month) - 1;
   return `${Number(day)} ${BULAN_ID[monthIdx] || month} ${year}`;
+}
+
+export function formatHariTanggalIndonesia(dateStr) {
+  if (!dateStr) return '-';
+  const raw = String(dateStr).trim();
+  const match = raw.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return raw;
+  const [, year, month, day] = match;
+  const dt = new Date(Number(year), Number(month) - 1, Number(day));
+  const hari = Number.isNaN(dt.getTime()) ? '' : HARI_ID[dt.getDay()];
+  const tglText = `${Number(day)} ${BULAN_ID[Number(month) - 1] || month} ${year}`;
+  return hari ? `${hari}, ${tglText}` : tglText;
+}
+
+/**
+ * Resolve dynamic signatory details (KS, Waka a.n. KS, or POH Kepala Sekolah)
+ * while defaulting cleanly to Kepala Sekolah SMK Telkom Purwokerto.
+ */
+export function resolvePenandatangan(surat = {}) {
+  const rawTipe = String(surat?.penandatangan_tipe || 'ks').trim().toLowerCase();
+  const tipe = rawTipe === 'waka' || rawTipe === 'poh' ? rawTipe : 'ks';
+  const defaultJabatan =
+    tipe === 'poh'
+      ? 'POH Kepala Sekolah'
+      : tipe === 'waka'
+      ? 'a.n. Kepala Sekolah / Waka Bidang Kurikulum'
+      : 'Kepala Sekolah';
+
+  const jabatan =
+    String(surat?.jabatan_penandatangan || '').trim() || defaultJabatan;
+  const nama =
+    String(surat?.nama_penandatangan || '').trim() || KOP_SEKOLAH.kepalaSekolah;
+  const nip =
+    String(surat?.nip_penandatangan || '').trim() || KOP_SEKOLAH.nipKepalaSekolah;
+
+  return { tipe, jabatan, nama, nip };
+}
+
+/**
+ * Resolve customizable document title for official Surat Keluar template
+ * (defaults to SURAT TUGAS or the letter's category title, and supports any custom heading).
+ */
+export function resolveJudulSurat(surat = {}) {
+  const custom = String(surat?.judul_surat || '').trim();
+  if (custom) return custom.toUpperCase();
+
+  const rawKat = String(surat?.jenis_surat_rekap || surat?.kategori_rekap || '').trim();
+  if (
+    rawKat &&
+    rawKat !== 'Surat Keluar' &&
+    rawKat !== 'Surat Keluar Lainnya' &&
+    rawKat !== 'Surat Masuk' &&
+    rawKat !== 'Surat Tugas Karyawan SMK Telkom'
+  ) {
+    return rawKat.toUpperCase();
+  }
+  return 'SURAT TUGAS';
+}
+
+function toTitleCasePhrase(str = '') {
+  return String(str || '')
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      if (!word) return '';
+      if (/^(SMK|UN|SKHUN|SKKB|DIGI|UP|SPPD|PPDB|LKS|PKL|POH|KS)$/i.test(word)) {
+        return word.toUpperCase();
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
 }
 
 export function formatMonthLabel(monthKey) {
@@ -113,10 +208,92 @@ export function filterRecordsByMonthAndUnit(
  */
 export function isSuratTugasRecord(record) {
   if (!record) return false;
-  if (record.kategori_rekap === 'Surat Tugas Karyawan SMK Telkom') return true;
+  if (
+    record.kategori_rekap === 'Surat Tugas Karyawan SMK Telkom' ||
+    record.kategori_rekap === 'Surat Tugas'
+  ) {
+    return true;
+  }
   if (record.kode_formulir === 'guru-surat-tugas') return true;
+  if (
+    record.sumber_pengajuan === 'karyawan' ||
+    (record.nip_pemohon && (record.tempat || record.jam_mulai || record.tgl_kegiatan))
+  ) {
+    return true;
+  }
   const combined = `${record.jenis_layanan || ''} ${record.perihal || ''} ${record.kategori_surat || ''}`.toLowerCase();
   return combined.includes('surat tugas') || combined.includes('perjalanan dinas') || combined.includes('penugasan');
+}
+
+/**
+ * Classify any outgoing letter / service request into the exact Surat Keluar sub-category.
+ */
+export function classifyJenisSuratKeluar(record) {
+  if (!record) return 'Surat Keluar Lainnya';
+
+  const explicit = String(record.jenis_surat_rekap || record.kategori_rekap || '').trim();
+  if (REKAP_SURAT_KELUAR_CATEGORIES.includes(explicit)) {
+    return explicit;
+  }
+  if (explicit === 'Surat Tugas Karyawan SMK Telkom') {
+    return 'Surat Tugas';
+  }
+
+  const kode = String(record.kode_formulir || '').trim().toLowerCase();
+  const text = `${record.jenis_layanan || ''} ${record.perihal || ''} ${record.keperluan || ''} ${record.kategori_surat || ''}`.toLowerCase();
+
+  if (kode === 'surat-siswa-aktif' || text.includes('siswa aktif')) {
+    return 'Surat Siswa Aktif';
+  }
+  if (kode === 'pengganti-kartu-pelajar' || text.includes('kartu pelajar')) {
+    return 'Surat Pengganti Kartu Pelajar';
+  }
+  if (
+    kode === 'tidak-ada-un' ||
+    text.includes('skhun') ||
+    text.includes('tidak ada un') ||
+    text.includes('un_skhun') ||
+    text.includes('ujian nasional')
+  ) {
+    return 'Surat Tidak Ada UN / SKHUN';
+  }
+  if (
+    kode === 'surat-skkb' ||
+    kode === 'surat-kelas-xii' ||
+    text.includes('skkb') ||
+    text.includes('kelakuan baik') ||
+    text.includes('keterangan kelas xii')
+  ) {
+    return 'Surat SKKB';
+  }
+  if (kode === 'rekomendasi-digiup' || text.includes('digi up') || text.includes('digiup')) {
+    return 'Surat Rekomendasi DIGI UP';
+  }
+  if (kode === 'surat-alumni' || text.includes('alumni')) {
+    return 'Surat Alumni';
+  }
+  if (kode === 'pengambilan-surat-mahasiswa' || text.includes('pengambilan surat')) {
+    return 'Pengambilan Surat Mahasiswa';
+  }
+  if (
+    kode === 'permintaan-surat-mahasiswa' ||
+    (text.includes('mahasiswa') && !text.includes('pengambilan'))
+  ) {
+    return 'Permintaan Surat Mahasiswa';
+  }
+  if (
+    kode === 'surat-pengantar-lomba' ||
+    text.includes('pengantar lomba') ||
+    text.includes('dispensasi lomba') ||
+    (text.includes('lomba') && !text.includes('surat tugas'))
+  ) {
+    return 'Surat Pengantar Lomba';
+  }
+  if (isSuratTugasRecord(record)) {
+    return 'Surat Tugas';
+  }
+
+  return 'Surat Keluar Lainnya';
 }
 
 /**
@@ -158,8 +335,9 @@ export function classifyRekapCategory(record, sourceType = 'keluar') {
 }
 
 /**
- * Build unified Rekapitulasi records across Surat Masuk, Surat Keluar,
- * Surat Tugas Karyawan SMK Telkom, and Surat Umum (including Guru submissions).
+ * Build unified Rekapitulasi records across Surat Masuk and detailed Surat Keluar categories
+ * (Surat Tugas, Pengantar Lomba, Siswa Aktif, Pengganti Kartu Pelajar, Tidak Ada UN/SKHUN,
+ * SKKB, Permintaan Surat Mahasiswa, Pengambilan Surat Mahasiswa, Rekomendasi DIGI UP, Alumni, dll).
  * @param {{ suratMasukList?: Array<Record<string, any>>, suratKeluarList?: Array<Record<string, any>>, guestTickets?: Array<Record<string, any>> }} [options]
  */
 export function buildUnifiedRekapRecords({
@@ -177,6 +355,8 @@ export function buildUnifiedRekapRecords({
       ...m,
       rekap_id: `masuk-${m.id || nomor}`,
       kategori_rekap: 'Surat Masuk',
+      jenis_surat_rekap: 'Surat Masuk',
+      termasuk_surat_keluar: false,
       sumber_data: 'Agenda Masuk',
       tgl_rekap: m.tgl_surat || (typeof m.created_at === 'string' ? m.created_at.slice(0, 10) : ''),
       nomor_resmi: nomor,
@@ -190,42 +370,37 @@ export function buildUnifiedRekapRecords({
     });
   }
 
-  // 2. Agenda Surat Keluar (termasuk yang otomatis masuk dari pengajuan guru atau diinput TU)
+  // 2. Agenda Surat Keluar (termasuk pengajuan karyawan/guru atau input TU)
   for (const k of suratKeluarList) {
     const nomor = k.nomor_surat || '-';
     if (nomor && nomor !== '-') seenNumbers.add(nomor);
     if (k.kode_tiket_sumber) seenNumbers.add(k.kode_tiket_sumber);
 
-    const isTugas = isSuratTugasRecord(k);
-    const text = `${k.perihal || ''} ${k.jenis_layanan || ''}`.toLowerCase();
-    const isSuratUmum =
-      !isTugas &&
-      (k.kategori_rekap === 'Surat Umum' ||
-        text.includes('surat keterangan') ||
-        text.includes('rekomendasi') ||
-        text.includes('izin') ||
-        text.includes('cuti') ||
-        text.includes('berita acara'));
-
-    // Every outgoing letter is recorded in its primary category;
-    // Furthermore, if it's Surat Tugas or Surat Umum, we also tag its secondary applicability
-    const primaryCat = isTugas
-      ? 'Surat Tugas Karyawan SMK Telkom'
-      : isSuratUmum
-      ? 'Surat Umum'
-      : 'Surat Keluar';
+    const jenisDetail = classifyJenisSuratKeluar(k);
+    const isTugas = jenisDetail === 'Surat Tugas';
+    const pemohonOrTujuan = k.nama_pemohon
+      ? `${k.nama_pemohon}${k.nip_pemohon ? ` (NIP ${k.nip_pemohon})` : ''}`
+      : k.ditujukan_kepada || k.tempat || '-';
 
     result.push({
       ...k,
       rekap_id: `keluar-${k.id || nomor}`,
-      kategori_rekap: primaryCat,
+      kategori_rekap: jenisDetail,
+      jenis_surat_rekap: jenisDetail,
       termasuk_surat_keluar: true,
-      sumber_data: k.kode_tiket_sumber ? `Pengajuan Guru (${k.kode_tiket_sumber})` : 'Agenda Keluar',
-      tgl_rekap: k.tgl_surat || (typeof k.created_at === 'string' ? k.created_at.slice(0, 10) : ''),
+      sumber_data: k.kode_tiket_sumber
+        ? `Pengajuan (${k.kode_tiket_sumber})`
+        : k.nama_pemohon
+        ? 'Pengajuan Karyawan'
+        : 'Agenda Keluar',
+      tgl_rekap:
+        k.tgl_kegiatan ||
+        k.tgl_surat ||
+        (typeof k.created_at === 'string' ? k.created_at.slice(0, 10) : ''),
       nomor_resmi: nomor,
       unit_kerja: k.unit_pengirim || 'Umum/UM',
-      pengirim_penerima: k.ditujukan_kepada || '-',
-      ditujukan_kepada_utama: k.ditujukan_kepada || '-',
+      pengirim_penerima: pemohonOrTujuan,
+      ditujukan_kepada_utama: k.tempat || k.ditujukan_kepada || '-',
       perihal_rekap: k.perihal || '-',
       status_rekap: k.status_surat || 'Terkirim',
       raw_record: k,
@@ -233,7 +408,7 @@ export function buildUnifiedRekapRecords({
     });
   }
 
-  // 3. Pengajuan Guru & Layanan Persuratan yang belum memiliki duplikat di suratKeluarList
+  // 3. Layanan Tamu / Siswa / Alumni / Mahasiswa / Pengajuan Guru yang belum duplikat di suratKeluarList
   for (const t of guestTickets) {
     if (!t) continue;
     const isAlreadyInKeluar =
@@ -244,13 +419,10 @@ export function buildUnifiedRekapRecords({
     // Skip facility booking tickets from letter recapitulation
     if (t.jenis_layanan === 'Peminjaman Fasilitas' || t.fasilitas) continue;
 
-    const isTugas = isSuratTugasRecord(t);
-    const isSuratMasukTamu = t.jenis_layanan === 'Pengajuan Surat Dinas' && t.kategori_pemohon !== 'guru';
-    const primaryCat = isSuratMasukTamu
-      ? 'Surat Masuk'
-      : isTugas
-      ? 'Surat Tugas Karyawan SMK Telkom'
-      : 'Surat Umum';
+    const isSuratMasukTamu =
+      t.jenis_layanan === 'Pengajuan Surat Dinas' && t.kategori_pemohon !== 'guru';
+    const jenisDetail = isSuratMasukTamu ? 'Surat Masuk' : classifyJenisSuratKeluar(t);
+    const isTugas = jenisDetail === 'Surat Tugas';
 
     const tgl =
       typeof t.created_at === 'string' && /^\d{4}-\d{2}-\d{2}/.test(t.created_at)
@@ -260,13 +432,15 @@ export function buildUnifiedRekapRecords({
     const nomor =
       t.nomor_registrasi ||
       t.nomor_surat_tamu ||
-      `SMKTel.${String(t.kode_tiket || '001').slice(-4)}/UM000/KS-00/12/2026`;
+      t.kode_tiket ||
+      `SMKTel.${String(t.id || '001').slice(-4)}/UM000/KS-00/12/2026`;
 
     result.push({
       ...t,
       rekap_id: `tiket-${t.kode_tiket || t.id}`,
-      kategori_rekap: primaryCat,
-      termasuk_surat_keluar: t.kategori_pemohon === 'guru',
+      kategori_rekap: jenisDetail,
+      jenis_surat_rekap: jenisDetail,
+      termasuk_surat_keluar: !isSuratMasukTamu,
       sumber_data:
         t.kategori_pemohon === 'guru'
           ? `Pengajuan Guru (${t.kode_tiket})`
@@ -280,9 +454,7 @@ export function buildUnifiedRekapRecords({
       pengirim_penerima: `${t.nama_pengirim || '-'} (${t.instansi || 'SMK Telkom'})`,
       ditujukan_kepada: `${t.nama_pengirim || '-'} (${t.instansi || 'SMK Telkom'})`,
       ditujukan_kepada_utama:
-        primaryCat === 'Surat Masuk'
-          ? 'Kepala Sekolah & Super Admin'
-          : `${t.nama_pengirim || '-'}`,
+        isSuratMasukTamu ? 'Kepala Sekolah & Super Admin' : `${t.nama_pengirim || '-'}`,
       perihal_rekap: t.perihal || t.jenis_layanan || '-',
       status_rekap: t.status_tiket || 'Diajukan',
       raw_record: {
@@ -292,7 +464,7 @@ export function buildUnifiedRekapRecords({
         unit_pengirim: t.unit_tujuan || 'Umum/UM',
         ditujukan_kepada: t.nama_pengirim || '-',
       },
-      print_mode: isTugas ? 'surat-tugas' : primaryCat === 'Surat Masuk' ? 'masuk' : 'keluar',
+      print_mode: isTugas ? 'surat-tugas' : isSuratMasukTamu ? 'masuk' : 'keluar',
     });
   }
 
@@ -481,7 +653,7 @@ function buildKopHeaderHtml() {
 }
 
 const SHARED_PRINT_CSS = `
-  @page { margin: 14mm 16mm; }
+  @page { margin: 0; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -543,7 +715,8 @@ const SHARED_PRINT_CSS = `
   .badge-green { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
   @media print {
     body { background: #fff; }
-    .page-sheet { padding: 0; max-width: none; }
+    .page-sheet { padding: 14mm 16mm; max-width: none; }
+    .page-sheet.landscape { padding: 12mm 14mm; }
   }
 `;
 
@@ -577,25 +750,34 @@ export function parseSuratTugasDetails(surat = {}) {
   const petugasRows = [];
   if (Array.isArray(surat.daftar_petugas) && surat.daftar_petugas.length > 0) {
     for (const p of surat.daftar_petugas) {
+      if (!p || (!p.nama && !p.nip)) continue;
       petugasRows.push({
-        nama: p.nama || '-',
-        nip: p.nip || '-',
-        keterangan: p.keterangan || '-',
+        nama: String(p.nama || '-').trim() || '-',
+        nip: String(p.nip || '-').trim() || '-',
+        keterangan: String(p.keterangan || '-').trim() || '-',
       });
     }
   } else {
     const primaryName =
       findDetail(['nama lengkap', 'nama']) ||
+      surat.nama_pemohon ||
+      surat.pengaju_nama ||
       surat.nama_pengirim ||
       (surat.ditujukan_kepada ? String(surat.ditujukan_kepada).split('(')[0].trim() : '') ||
       'Fendi Riawan, S.Kom';
     const primaryNip =
       findDetail(['nip']) ||
+      surat.nip_pemohon ||
+      surat.pengaju_nip ||
       surat.submitted_by_nip ||
       surat.nip ||
+      surat.created_by ||
       (String(surat.instansi || '').match(/\((\d+)\)/)?.[1]) ||
       '22000005';
-    const primaryKet = findDetail(['keterangan', 'jabatan']) || '-';
+    const primaryKet =
+      String(surat.keterangan_petugas || '').trim() ||
+      findDetail(['keterangan', 'jabatan']) ||
+      '-';
 
     petugasRows.push({
       nama: primaryName,
@@ -610,13 +792,25 @@ export function parseSuratTugasDetails(surat = {}) {
         .map((s) => s.trim())
         .filter(Boolean);
       for (const line of lines) {
+        // Support format "Nama | NIP | Keterangan"
+        if (line.includes('|')) {
+          const [nPart = '', nipPart = '-', ketPart = '-'] = line.split('|').map((s) => s.trim());
+          if (nPart) {
+            petugasRows.push({
+              nama: nPart,
+              nip: nipPart || '-',
+              keterangan: ketPart || '-',
+            });
+          }
+          continue;
+        }
         // Support format "Nama (NIP)" or "Nama - NIP"
-        const matchNip = line.match(/^(.+?)\s*[-–(]\s*(\d{5,})\s*\)?$/);
+        const matchNip = line.match(/^(.+?)\s*[-–(]\s*(\d{5,})\s*\)?(?:\s*[-–]\s*(.+))?$/);
         if (matchNip) {
           petugasRows.push({
             nama: matchNip[1].trim(),
             nip: matchNip[2].trim(),
-            keterangan: '-',
+            keterangan: matchNip[3]?.trim() || '-',
           });
         } else {
           petugasRows.push({
@@ -635,21 +829,51 @@ export function parseSuratTugasDetails(surat = {}) {
     surat.perihal ||
     'pelatihan Robotic - Training Tour 2026 PT Alpha Mechatronic';
 
-  const hariTanggal =
+  const rawDate =
     findDetail(['tanggal pelaksanaan', 'hari, tanggal', 'hari']) ||
     surat.tgl_pelaksanaan ||
-    formatTanggalIndonesia(surat.tgl_surat || new Date().toISOString().slice(0, 10));
+    surat.tgl_kegiatan ||
+    surat.tgl_surat ||
+    new Date().toISOString().slice(0, 10);
+  const hariTanggal = /^\d{4}-\d{2}-\d{2}/.test(String(rawDate).trim())
+    ? formatHariTanggalIndonesia(rawDate)
+    : String(rawDate).trim();
 
-  const waktu =
-    findDetail(['waktu', 'jam']) ||
-    surat.waktu_kegiatan ||
-    'Pukul 08.00 WIB s.d selesai';
+  let waktu = '';
+  const isSampaiSelesai = /^s\.?d\.?\s*selesai$|^selesai$/i.test(
+    String(surat.jam_selesai || '').trim()
+  );
+  if (surat.jam_mulai && isSampaiSelesai) {
+    waktu = `Pukul ${surat.jam_mulai} WIB s.d. Selesai`;
+  } else if (surat.jam_mulai && surat.jam_selesai) {
+    waktu = `Pukul ${surat.jam_mulai} - ${surat.jam_selesai} WIB`;
+  } else {
+    const rawWaktu =
+      findDetail(['waktu', 'jam']) ||
+      surat.waktu_kegiatan ||
+      'Pukul 08.00 WIB s.d. Selesai';
+    const cleaned = String(rawWaktu)
+      .trim()
+      .replace(
+        /(\d{1,2}[:.]\d{2})\s*(?:WIB\s*)?(?:s\.?d\.?|-|–)\s*(\d{1,2}[:.]\d{2})\s*(?:WIB)?/i,
+        '$1 - $2 WIB'
+      );
+    waktu = /^pukul\b/i.test(cleaned) ? cleaned : `Pukul ${cleaned}`;
+  }
 
   const tempat =
     findDetail(['tempat', 'penyelenggara', 'lokasi']) ||
+    surat.tempat ||
     surat.tempat_kegiatan ||
     surat.penyelenggara ||
     'Ruang D.1.2, C. 1.1, B. 1.4 SMK Telkom Purwokerto';
+
+  const tanggalTiba = surat.tanggal_tiba
+    ? formatTanggalIndonesia(surat.tanggal_tiba)
+    : '';
+  const tanggalBerangkat = surat.tanggal_berangkat
+    ? formatTanggalIndonesia(surat.tanggal_berangkat)
+    : '';
 
   return {
     petugasRows,
@@ -657,73 +881,259 @@ export function parseSuratTugasDetails(surat = {}) {
     hariTanggal,
     waktu,
     tempat,
+    tanggalTiba,
+    tanggalBerangkat,
   };
 }
 
+export const DEFAULT_KOP_SURAT_TOP_CM = 5.0;
+
 /**
  * Exact print formatter for SURAT TUGAS SMK Telkom Purwokerto
- * matching the official school document reference (/public/assets/aistudio/image_f288bf7d.png).
+ * matching the official school document reference with dynamic signatory (KS / Waka / POH KS).
+ * Reserves exact top space (default 5.0 cm) for pre-printed physical A4 letterhead (kop surat).
  */
-export function buildSuratTugasPrintHtml({ surat, qrSvg = '' }) {
+export function buildSuratTugasPrintHtml({
+  surat,
+  qrSvg: _qrSvg = '',
+  kopTopCm = DEFAULT_KOP_SURAT_TOP_CM,
+  showKopGuide = false,
+  forWord = false,
+}) {
+  const parsedTopCm = Number(kopTopCm);
+  const safeTopCm = Number.isFinite(parsedTopCm)
+    ? Math.min(8.0, Math.max(1.0, Math.round(parsedTopCm * 10) / 10))
+    : DEFAULT_KOP_SURAT_TOP_CM;
+  const topCmStr = safeTopCm.toFixed(1);
+  const topCmLabel = topCmStr.replace('.', ',');
+  const guideHeightCm = Math.max(0.8, safeTopCm - 1.0).toFixed(1);
+
   const tanggalCetak = formatTanggalIndonesia(
-    surat?.tgl_surat || new Date().toISOString().slice(0, 10)
+    surat?.tgl_penandatanganan || surat?.tgl_surat || new Date().toISOString().slice(0, 10)
   );
   const nomorSurat =
     surat?.nomor_surat ||
     surat?.nomor_registrasi ||
     'SMKTel.1589R/UM000/KS-00/12/2026';
 
-  const { petugasRows, namaKegiatan, hariTanggal, waktu, tempat } =
-    parseSuratTugasDetails(surat);
+  const {
+    petugasRows: rawPetugasRows,
+    namaKegiatan,
+    hariTanggal,
+    waktu,
+    tempat,
+    tanggalTiba,
+    tanggalBerangkat,
+  } = parseSuratTugasDetails(surat);
 
-  // Format activity sentence cleanly
+  const petugasRows = rawPetugasRows.slice(0, 10);
+  const penandatangan = resolvePenandatangan(surat);
+  const judulSurat = resolveJudulSurat(surat);
+  const judulKalimat = toTitleCasePhrase(judulSurat);
+  const isDenseTable = petugasRows.length > 5;
+
+  // Format activity sentence cleanly matching: "Untuk mengikuti kegiatan ..., yang akan dilaksanakan pada:"
   const cleanActivity = String(namaKegiatan || '')
     .replace(/^Pengajuan Surat Tugas\s*\/?\s*Perjalanan Dinas\s*·?\s*/i, '')
     .replace(/^Surat Tugas\s*[:·-]?\s*/i, '')
+    .replace(/^Untuk mengikuti kegiatan\s+/i, '')
+    .replace(/^Mengikuti kegiatan\s+/i, '')
+    .replace(/^Mengikuti\s+/i, '')
     .trim();
-  const activityLead = /^mengikuti\b/i.test(cleanActivity)
-    ? cleanActivity
-    : `Mengikuti ${cleanActivity}`;
+  const activityLead = `Untuk mengikuti kegiatan ${cleanActivity}`;
 
   const rowsHtml = petugasRows
     .map(
       (p, idx) => `
       <tr>
         <td style="text-align:center;width:8%;">${idx + 1}.</td>
-        <td style="width:47%;">${escapeHtml(p.nama)}</td>
-        <td style="text-align:center;width:25%;">${escapeHtml(p.nip)}</td>
-        <td style="text-align:center;width:20%;">${escapeHtml(p.keterangan || '-')}</td>
+        <td style="width:45%;">${escapeHtml(p.nama)}</td>
+        <td style="text-align:center;width:24%;">${escapeHtml(p.nip)}</td>
+        <td style="text-align:center;width:23%;">${escapeHtml(p.keterangan || '-')}</td>
       </tr>`
     )
     .join('');
 
+  const kopGuideHtml =
+    showKopGuide && !forWord
+      ? `<div class="kop-guide" aria-hidden="true">
+        <span>Area Kop Surat Fisik (${topCmLabel} cm dari tepi atas &middot; otomatis kosong saat dicetak)</span>
+      </div>`
+      : '';
+
   return `<!DOCTYPE html>
-<html lang="id">
+<html lang="id" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
 <head>
   <meta charset="UTF-8" />
-  <title>SURAT TUGAS — ${escapeHtml(nomorSurat)}</title>
-  <style>${SHARED_PRINT_CSS}</style>
+  <title>${escapeHtml(judulSurat)} — ${escapeHtml(nomorSurat)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.6cm 1.6cm 2.6cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Times New Roman', Times, serif;
+      color: #000000;
+      background: ${forWord ? '#ffffff' : '#f4f4f5'};
+      font-size: ${isDenseTable ? '11pt' : '12pt'};
+      line-height: ${isDenseTable ? '1.35' : '1.42'};
+    }
+    .page-sheet {
+      position: relative;
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.6cm 1.6cm 2.6cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      background: #ffffff;
+    }
+    .kop-guide {
+      position: absolute;
+      top: 0.5cm;
+      left: 2.6cm;
+      right: 2.6cm;
+      height: ${guideHeightCm}cm;
+      border: 1.5px dashed #d4d4d8;
+      border-radius: 6px;
+      background: repeating-linear-gradient(
+        -45deg,
+        #fafafa,
+        #fafafa 6px,
+        #f4f4f5 6px,
+        #f4f4f5 12px
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 12px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 9pt;
+      color: #71717a;
+      pointer-events: none;
+    }
+    .st-title {
+      text-align: center;
+      margin: 0 0 ${isDenseTable ? '12px' : '18px'};
+    }
+    .st-title h1 {
+      font-size: 13.5pt;
+      font-weight: 700;
+      margin: 0;
+      text-transform: uppercase;
+      text-decoration: underline;
+      letter-spacing: 0.02em;
+    }
+    .st-title p {
+      font-size: 12pt;
+      margin: 4px 0 0;
+      color: #000000;
+    }
+    .st-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: ${isDenseTable ? '8px 0 10px' : '10px 0 14px'};
+    }
+    .st-table th,
+    .st-table td {
+      border: 1px solid #000000;
+      padding: ${isDenseTable ? '3px 8px' : '5px 10px'};
+      font-size: ${isDenseTable ? '10.5pt' : '11.5pt'};
+      color: #000000;
+      background: #ffffff;
+    }
+    .st-table th {
+      font-weight: 700;
+      text-align: center;
+    }
+    .st-meta {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 ${isDenseTable ? '8px' : '12px'} 4px;
+    }
+    .st-meta td {
+      padding: 2px 4px;
+      vertical-align: top;
+      font-size: ${isDenseTable ? '11pt' : '12pt'};
+      color: #000000;
+    }
+    .st-meta td.lbl { width: 150px; }
+    .st-meta td.sep { width: 14px; }
+    .st-sig-wrap {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: ${isDenseTable ? '10px' : '20px'};
+      page-break-inside: avoid;
+    }
+    .st-ttd-block {
+      width: 48%;
+      min-width: 270px;
+      text-align: left;
+      font-size: ${isDenseTable ? '11pt' : '12pt'};
+      color: #000000;
+      line-height: 1.4;
+    }
+    .st-ttd-space {
+      height: ${isDenseTable ? '46px' : '64px'};
+    }
+    .st-ttd-name {
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    .st-ttd-nip {
+      font-weight: 400;
+    }
+    .st-visum {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: ${isDenseTable ? '12px' : '22px'};
+      page-break-inside: avoid;
+    }
+    .st-visum td {
+      border: 1px solid #000000;
+      padding: 4px 8px;
+      vertical-align: top;
+      width: 50%;
+      font-size: ${isDenseTable ? '10.5pt' : '11pt'};
+      line-height: 1.35;
+      color: #000000;
+    }
+    .st-visum-sign {
+      padding: 4px 8px 12px !important;
+    }
+    .st-visum-dots {
+      margin-top: ${isDenseTable ? '46px' : '68px'};
+      letter-spacing: 0.08em;
+    }
+    @media print {
+      body { background: #ffffff; }
+      .page-sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        box-shadow: none;
+        padding: ${topCmStr}cm 2.6cm 1.6cm 2.6cm;
+      }
+      .kop-guide { display: none !important; }
+    }
+  </style>
 </head>
 <body>
-  <div class="page-sheet">
-    ${buildKopHeaderHtml()}
-
-    <div class="doc-title" style="margin-top:10px;margin-bottom:18px;">
-      <h1>SURAT TUGAS</h1>
-      <p>Nomor &nbsp;:&nbsp; ${escapeHtml(nomorSurat)}</p>
+  <div class="page-sheet WordSection1">
+    ${kopGuideHtml}
+    <div class="st-title">
+      <h1>${escapeHtml(judulSurat)}</h1>
+      <p>Nomor : ${escapeHtml(nomorSurat)}</p>
     </div>
 
-    <p style="margin:0 0 8px;">
-      Yang bertanda tangan di bawah ini Kepala Sekolah SMK Telkom Purwokerto, dengan ini memberikan tugas kepada :
+    <p style="margin:0 0 10px;">
+      Yang bertanda tangan di bawah ini ${escapeHtml(penandatangan.jabatan)} SMK Telkom Purwokerto, dengan ini memberikan tugas kepada:
     </p>
 
-    <table class="tugas-table">
+    <table class="st-table">
       <thead>
         <tr>
           <th style="width:8%;">No</th>
-          <th style="width:47%;">Nama</th>
-          <th style="width:25%;">NIP</th>
-          <th style="width:20%;">Keterangan</th>
+          <th style="width:45%;">Nama</th>
+          <th style="width:24%;">NIP</th>
+          <th style="width:23%;">Keterangan</th>
         </tr>
       </thead>
       <tbody>
@@ -731,113 +1141,86 @@ export function buildSuratTugasPrintHtml({ surat, qrSvg = '' }) {
       </tbody>
     </table>
 
-    <p style="margin:12px 0 8px;text-align:justify;">
+    <p style="margin:${isDenseTable ? '8px 0 6px' : '12px 0 8px'};text-align:justify;">
       ${escapeHtml(activityLead)}, yang akan dilaksanakan pada:
     </p>
 
-    <table class="meta-table" style="margin-left:4px;margin-bottom:14px;">
+    <table class="st-meta">
       <tr>
-        <td class="lbl" style="width:140px;font-weight:400;">Hari, Tanggal</td>
+        <td class="lbl">Hari, Tanggal</td>
         <td class="sep">:</td>
         <td>${escapeHtml(hariTanggal)}</td>
       </tr>
       <tr>
-        <td class="lbl" style="width:140px;font-weight:400;">Waktu</td>
+        <td class="lbl">Waktu</td>
         <td class="sep">:</td>
         <td>${escapeHtml(waktu)}</td>
       </tr>
       <tr>
-        <td class="lbl" style="width:140px;font-weight:400;">Tempat</td>
+        <td class="lbl">Tempat</td>
         <td class="sep">:</td>
         <td>${escapeHtml(tempat)}</td>
       </tr>
     </table>
 
-    <p style="margin:12px 0 18px;text-align:justify;">
-      Demikian Surat Tugas ini dibuat untuk digunakan sebagaimana mestinya dan dilaksanakan dengan penuh tanggung jawab.
+    <p style="margin:${isDenseTable ? '8px 0 10px' : '12px 0 16px'};text-align:justify;">
+      Demikian ${escapeHtml(judulKalimat)} ini dibuat untuk digunakan sebagaimana mestinya dan dilaksanakan dengan penuh tanggung jawab.
     </p>
 
-    <div class="sig-row" style="margin-top:18px;align-items:flex-start;">
-      <div class="ttd-block">
+    <div class="st-sig-wrap">
+      <div class="st-ttd-block">
         <div>${escapeHtml(KOP_SEKOLAH.kota)}, ${escapeHtml(tanggalCetak)}</div>
-        <div>Kepala Sekolah</div>
-        <div class="ttd-space">
-          <span class="ttd-stamp">TTD RESMI · TERVERIFIKASI</span>
-        </div>
-        <div class="ttd-name">${escapeHtml(KOP_SEKOLAH.kepalaSekolah)}</div>
-        <div class="ttd-nip">NIP. ${escapeHtml(KOP_SEKOLAH.nipKepalaSekolah)}</div>
-      </div>
-
-      <div class="qr-box" style="margin-top:12px;">
-        <div class="qr-svg">${qrSvg}</div>
-        <div class="qr-meta">
-          <strong>QR Verifikasi Surat Tugas</strong>
-          Dokumen sah SMK Telkom Purwokerto.<br/>
-          No: ${escapeHtml(nomorSurat)}
-        </div>
+        <div style="font-weight:700;">${escapeHtml(penandatangan.jabatan)}</div>
+        <div class="st-ttd-space"></div>
+        <div class="st-ttd-name">${escapeHtml(penandatangan.nama)}</div>
+        <div class="st-ttd-nip">NIP. ${escapeHtml(penandatangan.nip)}</div>
       </div>
     </div>
 
-    <!-- Tabel SPPD / Visum Perjalanan Dinas (Sesuai Format Resmi SMK Telkom Purwokerto) -->
-    <table class="visum-table">
+    <table class="st-visum">
       <tr>
         <td>
-          <strong>Tiba di</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: ${escapeHtml(tempat)}
+          <strong>Tiba di</strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: ${escapeHtml(tempat)}
         </td>
         <td>
-          <strong>Berangkat dari</strong> : ${escapeHtml(tempat)}
+          <strong>Berangkat dari</strong>&nbsp;&nbsp;: ${escapeHtml(tempat)}
         </td>
       </tr>
       <tr>
-        <td>Pada Tanggal &nbsp;:</td>
-        <td>Pada Tanggal &nbsp;&nbsp;&nbsp;:</td>
+        <td>
+          Pada Tanggal&nbsp;&nbsp;&nbsp;&nbsp;: ${escapeHtml(tanggalTiba)}
+        </td>
+        <td>
+          Pada Tanggal&nbsp;&nbsp;&nbsp;&nbsp;: ${escapeHtml(tanggalBerangkat)}
+        </td>
       </tr>
       <tr>
-        <td style="height:105px;display:table-cell;vertical-align:top;">
+        <td class="st-visum-sign">
           <div>Tanda Tangan &amp; Stempel</div>
-          <div style="margin-top:58px;letter-spacing:1px;">................................................</div>
+          <div class="st-visum-dots">.............................................</div>
         </td>
-        <td style="height:105px;display:table-cell;vertical-align:top;">
+        <td class="st-visum-sign">
           <div>Tanda Tangan &amp; Stempel</div>
-          <div style="margin-top:58px;letter-spacing:1px;">................................................</div>
+          <div class="st-visum-dots">.............................................</div>
         </td>
       </tr>
     </table>
-
-    <!-- Bagian Visum Pejabat / Panitia Penyelenggara -->
-    <div style="margin-top:18px;padding-top:12px;border-top:1px dashed #a1a1aa;page-break-inside:avoid;">
-      <table class="meta-table" style="width:75%;margin-bottom:0;">
-        <tr>
-          <td class="lbl" style="width:140px;font-weight:400;">Tiba di</td>
-          <td class="sep">:</td>
-          <td>............................................................</td>
-        </tr>
-        <tr>
-          <td class="lbl" style="width:140px;font-weight:400;">Pada Tanggal</td>
-          <td class="sep">:</td>
-          <td>............................................................</td>
-        </tr>
-        <tr>
-          <td class="lbl" style="width:140px;font-weight:400;">Pejabat/Panitia</td>
-          <td class="sep">:</td>
-          <td>............................................................</td>
-        </tr>
-        <tr>
-          <td class="lbl" style="width:140px;font-weight:400;">Tanda Tangan</td>
-          <td class="sep">:</td>
-          <td>............................................................</td>
-        </tr>
-      </table>
-    </div>
   </div>
 </body>
 </html>`;
 }
 
-export function buildSuratResmiPrintHtml({ surat, mode = 'keluar', qrSvg = '' }) {
-  // Automatically render the official SURAT TUGAS layout when printing a Surat Tugas
-  if (mode !== 'masuk' && (mode === 'surat-tugas' || isSuratTugasRecord(surat))) {
-    return buildSuratTugasPrintHtml({ surat, qrSvg });
+export function buildSuratResmiPrintHtml({
+  surat,
+  mode = 'keluar',
+  qrSvg = '',
+  kopTopCm = DEFAULT_KOP_SURAT_TOP_CM,
+  showKopGuide = false,
+  forWord = false,
+}) {
+  // Gunakan template resmi bersih (dengan judul dinamis, maks. 10 pegawai, & penandatangan KS/Waka/POH KS) untuk SEMUA Surat Keluar
+  if (mode !== 'masuk') {
+    return buildSuratTugasPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
   }
 
   const isMasuk = mode === 'masuk';
@@ -911,7 +1294,9 @@ export function buildSuratResmiPrintHtml({ surat, mode = 'keluar', qrSvg = '' })
       </tr>
     </table>
 
-    <div class="sig-row">
+    ${
+      isMasuk
+        ? `<div class="sig-row">
       <div class="qr-box">
         <div class="qr-svg">${qrSvg}</div>
         <div class="qr-meta">
@@ -922,14 +1307,22 @@ export function buildSuratResmiPrintHtml({ surat, mode = 'keluar', qrSvg = '' })
       </div>
       <div class="ttd-block">
         <div>${escapeHtml(KOP_SEKOLAH.kota)}, ${escapeHtml(tanggalCetak)}</div>
-        <div>Kepala SMK Telkom Purwokerto,</div>
-        <div class="ttd-space">
-          <span class="ttd-stamp">TERVERIFIKASI DIGITAL · E-SIGN</span>
-        </div>
-        <div class="ttd-name">${escapeHtml(KOP_SEKOLAH.kepalaSekolah)}</div>
-        <div class="ttd-nip">NIP. ${escapeHtml(KOP_SEKOLAH.nipKepalaSekolah)}</div>
+        <div style="font-weight:700;">${escapeHtml(resolvePenandatangan(surat).jabatan)}</div>
+        <div class="ttd-space"></div>
+        <div class="ttd-name">${escapeHtml(resolvePenandatangan(surat).nama)}</div>
+        <div class="ttd-nip" style="font-weight:400;">NIP. ${escapeHtml(resolvePenandatangan(surat).nip)}</div>
       </div>
-    </div>
+    </div>`
+        : `<div style="display:flex;justify-content:flex-end;margin-top:26px;page-break-inside:avoid;">
+      <div class="ttd-block" style="width:48%;min-width:265px;">
+        <div>${escapeHtml(KOP_SEKOLAH.kota)}, ${escapeHtml(tanggalCetak)}</div>
+        <div style="font-weight:700;">${escapeHtml(resolvePenandatangan(surat).jabatan)}</div>
+        <div class="ttd-space" style="height:68px;"></div>
+        <div class="ttd-name">${escapeHtml(resolvePenandatangan(surat).nama)}</div>
+        <div class="ttd-nip" style="font-weight:400;">NIP. ${escapeHtml(resolvePenandatangan(surat).nip)}</div>
+      </div>
+    </div>`
+    }
   </div>
 </body>
 </html>`;
@@ -1191,7 +1584,7 @@ export function buildReportPrintHtml({
   <meta charset="UTF-8" />
   <title>${titleMap[type] || 'Laporan Administrasi'} — SMK Telkom Purwokerto</title>
   <style>
-    @page { size: A4 landscape; margin: 12mm 14mm; }
+    @page { size: A4 landscape; margin: 0; }
     ${SHARED_PRINT_CSS}
   </style>
 </head>
@@ -1380,6 +1773,21 @@ export function buildTemplateSuratDocHtml(schema) {
 </html>`;
 }
 
+export function downloadHtmlAsWordDoc(html, filename = 'Surat-Resmi-SMK-Telkom.doc') {
+  if (typeof document === 'undefined' || !html) return;
+  const blob = new Blob(['\uFEFF', html], {
+    type: 'application/msword;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename.endsWith('.doc') ? filename : `${filename}.doc`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * Trigger download of either a custom uploaded template file/dataUrl or the generated Word-compatible (.doc) template.
  */
@@ -1401,20 +1809,10 @@ export function downloadTemplateSuratDoc(schema, customTemplate = null) {
   }
 
   const html = buildTemplateSuratDocHtml(schema);
-  const blob = new Blob(['\uFEFF', html], {
-    type: 'application/msword;charset=utf-8',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute(
-    'download',
+  downloadHtmlAsWordDoc(
+    html,
     `Template-${schema.kodeRingkas || 'Resmi'}-${String(schema.id || 'surat')}.doc`
   );
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

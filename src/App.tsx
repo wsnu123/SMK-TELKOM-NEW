@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -7,21 +7,60 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import PublicPortal from './pages/PublicPortal';
 import AiAssistant from './components/AiAssistant';
+import {
+  buildPageUrl,
+  navigateToUrl,
+  parseLocationPath,
+} from './utils/router';
 
 function AppShell() {
   const { user, authReady } = useAuth();
   const isAuthorizedAdmin = Boolean((user as { isAdmin?: boolean } | null)?.isAdmin);
-  const [route, setRoute] = useState('lobby'); // 'lobby' | 'login' | 'dashboard' | 'public'
 
-  // Jika sudah login sebagai admin, arahkan ke Dashboard bila berada di route login; saat logout kembalikan ke Home.
+  const [locationState, setLocationState] = useState(() =>
+    parseLocationPath(typeof window !== 'undefined' ? window.location.pathname : '/')
+  );
+
+  // Sinkronkan tombol Back / Forward browser dengan state aplikasi
+  useEffect(() => {
+    const handlePopState = () => {
+      setLocationState(parseLocationPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigate = useCallback(
+    (page: string, dashboardView: string | null = null, options?: { replace?: boolean }) => {
+      const targetUrl = buildPageUrl(page, dashboardView);
+      navigateToUrl(targetUrl, options);
+      setLocationState({ page, dashboardView });
+    },
+    []
+  );
+
+  const handleDashboardViewChange = useCallback(
+    (nextView: string, { replace = false } = {}) => {
+      const targetUrl = buildPageUrl('dashboard', nextView);
+      navigateToUrl(targetUrl, { replace });
+      setLocationState((prev) =>
+        prev.page === 'dashboard' && prev.dashboardView === nextView
+          ? prev
+          : { page: 'dashboard', dashboardView: nextView }
+      );
+    },
+    []
+  );
+
+  // Jaga akses route berdasarkan status autentikasi server
   useEffect(() => {
     if (!authReady) return;
-    if (isAuthorizedAdmin && route === 'login') {
-      setRoute('dashboard');
-    } else if (!isAuthorizedAdmin && route === 'dashboard') {
-      setRoute('lobby');
+    if (isAuthorizedAdmin && locationState.page === 'login') {
+      navigate('dashboard', null, { replace: true });
+    } else if (!isAuthorizedAdmin && locationState.page === 'dashboard') {
+      navigate('login', null, { replace: true });
     }
-  }, [isAuthorizedAdmin, authReady, route]);
+  }, [isAuthorizedAdmin, authReady, locationState.page, navigate]);
 
   if (!authReady) {
     return (
@@ -33,35 +72,37 @@ function AppShell() {
   }
 
   let content;
-  if (route === 'dashboard' && isAuthorizedAdmin) {
+  if (locationState.page === 'dashboard' && isAuthorizedAdmin) {
     content = (
       <Dashboard
-        onGoToLobby={() => setRoute('lobby')}
-        onGoToPublic={() => setRoute('public')}
+        urlView={locationState.dashboardView}
+        onUrlViewChange={handleDashboardViewChange}
+        onGoToLobby={() => navigate('lobby')}
+        onGoToPublic={() => navigate('public')}
       />
     );
-  } else if (route === 'public') {
+  } else if (locationState.page === 'public') {
     content = (
       <PublicPortal
-        onBackToLobby={() => setRoute('lobby')}
-        onGoToLogin={() => setRoute('login')}
-        onGoToDashboard={() => setRoute('dashboard')}
+        onBackToLobby={() => navigate('lobby')}
+        onGoToLogin={() => navigate('login')}
+        onGoToDashboard={() => navigate('dashboard')}
       />
     );
-  } else if (route === 'login') {
+  } else if (locationState.page === 'login') {
     content = (
       <Login
-        onBackToLobby={() => setRoute('lobby')}
-        onLoginSuccess={() => setRoute('dashboard')}
-        onGoToPublic={() => setRoute('public')}
+        onBackToLobby={() => navigate('lobby')}
+        onLoginSuccess={() => navigate('dashboard')}
+        onGoToPublic={() => navigate('public')}
       />
     );
   } else {
     content = (
       <Lobby
-        onGoToLogin={() => setRoute('login')}
-        onGoToDashboard={() => setRoute('dashboard')}
-        onGoToPublic={() => setRoute('public')}
+        onGoToLogin={() => navigate('login')}
+        onGoToDashboard={() => navigate('dashboard')}
+        onGoToPublic={() => navigate('public')}
       />
     );
   }

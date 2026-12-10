@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { ArrowRight, X } from 'lucide-react';
-import { AcademicProgram } from '../data/schoolData';
+import { AcademicProgram } from '../seeds/schoolData';
 import { ResilientImage } from './ResilientImage';
 import { FiberOpticDiagram } from './FiberOpticDiagram';
 
