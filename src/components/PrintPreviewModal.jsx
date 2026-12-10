@@ -115,7 +115,9 @@ export default function PrintPreviewModal({
   const canEditSignatory = Boolean(suratContext?.surat && suratContext?.mode !== 'masuk');
   const isPengantarLombaTemplate = Boolean(
     suratContext?.mode === 'pengantar_lomba' ||
-      suratContext?.surat?.jenis_template === 'pengantar_lomba'
+      suratContext?.surat?.jenis_template === 'pengantar_lomba' ||
+      suratContext?.mode === 'dispen_siswa' ||
+      suratContext?.surat?.jenis_template === 'dispen_siswa'
   );
 
   const handlePrint = () => {

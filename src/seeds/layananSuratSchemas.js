@@ -165,22 +165,6 @@ export const LAYANAN_SURAT_SCHEMAS = [
       { name: 'lampiran', label: 'Upload Surat Pengantar Kampus (PDF/Foto)', type: 'file', required: false, fullWidth: true },
     ],
   },
-  {
-    id: 'pengambilan-surat-mahasiswa',
-    kategori: 'mahasiswa',
-    kodeRingkas: 'PMHS',
-    unit_tujuan: 'Humas/HUM',
-    title: 'Pengambilan Surat Mahasiswa',
-    shortDesc: 'Konfirmasi pengambilan surat balasan penelitian, surat selesai magang/PLP, atau dokumen mahasiswa yang telah diterbitkan Tata Usaha.',
-    fields: [
-      { name: 'nama', label: 'Nama Lengkap Mahasiswa', type: 'text', required: true, placeholder: 'Nama lengkap mahasiswa' },
-      { name: 'nim', label: 'NIM / NPM', type: 'text', required: true, placeholder: 'Nomor Induk Mahasiswa' },
-      { name: 'universitas', label: 'Perguruan Tinggi', type: 'text', required: true, fullWidth: true, placeholder: 'Nama kampus / fakultas' },
-      { name: 'no_hp', label: 'Nomor WhatsApp Aktif', type: 'text', required: true, placeholder: '08xxxxxxxxxx' },
-      { name: 'surat_diminta', label: 'Surat yang Akan Diambil', type: 'text', required: true, fullWidth: true, placeholder: 'Contoh: Surat Balasan Izin Penelitian / Surat Selesai Magang' },
-      { name: 'keperluan', label: 'Catatan Jadwal Pengambilan / Metode (Cetak / PDF)', type: 'textarea', required: false, fullWidth: true, placeholder: 'Contoh: Diambil di loket TU hari Kamis pukul 10.00 WIB' },
-    ],
-  },
 ];
 
 export function getSchemasByKategori(kategori) {

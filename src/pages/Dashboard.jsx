@@ -46,6 +46,7 @@ import DataSiswaView from '../components/DataSiswaView';
 import DataGuruView from '../components/DataGuruView';
 import PengajuanSuratGuruView from '../components/PengajuanSuratGuruView';
 import PengantarLombaView from '../components/PengantarLombaView';
+import DispenSiswaView from '../components/DispenSiswaView';
 import SertifikatGuruTpaView from '../components/SertifikatGuruTpaView';
 import RekapitulasiView from '../components/RekapitulasiView';
 import { computeRoleNotificationBadges } from '../utils/notificationBadges';
@@ -291,6 +292,7 @@ export default function Dashboard({
   const [dataGuruList, setDataGuruList] = useState([]);
   const [sertifikatList, setSertifikatList] = useState([]);
   const [pengantarLombaList, setPengantarLombaList] = useState([]);
+  const [dispenSiswaList, setDispenSiswaList] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Pencarian & Filter
@@ -353,6 +355,9 @@ export default function Dashboard({
         break;
       case 'pengantar_lomba':
         setPengantarLombaList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
+        break;
+      case 'dispen_siswa':
+        setDispenSiswaList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
         break;
       case 'data_siswa':
         setDataSiswaList(safeRows);
@@ -588,6 +593,7 @@ export default function Dashboard({
         bookingList,
         sertifikatList,
         pengantarLombaList,
+        dispenSiswaList,
       }),
     [
       user,
@@ -603,6 +609,7 @@ export default function Dashboard({
       bookingList,
       sertifikatList,
       pengantarLombaList,
+      dispenSiswaList,
     ]
   );
 
@@ -2088,6 +2095,96 @@ export default function Dashboard({
     });
   }, []);
 
+  // ==================== SURAT DISPEN SISWA (KARYAWAN -> ACC SUPER ADMIN) ====================
+
+  const handleCreateDispenSiswa = async (payload) => {
+    try {
+      const saved = await createCollectionItem('dispen_siswa', {
+        ...payload,
+        nip_pemohon: user?.nip || '',
+        nama_pemohon: user?.nama || '',
+        status_surat: 'Menunggu ACC',
+        nomor_surat: '',
+        no_urut: '',
+        created_by: user?.nip || '',
+      });
+      if (saved) {
+        setDispenSiswaList((prev) => [saved, ...prev.filter((i) => i.id !== saved.id)]);
+      }
+      showToast(
+        'success',
+        'Pengajuan Surat Dispen Siswa berhasil dikirim dan menunggu ACC Super Admin.'
+      );
+      return saved;
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal mengirim pengajuan surat dispen siswa.');
+      throw error;
+    }
+  };
+
+  const handleUpdateDispenSiswa = async (item, payload) => {
+    try {
+      const saved = await updateCollectionItem('dispen_siswa', item.id, payload);
+      if (saved) {
+        setDispenSiswaList((prev) => prev.map((row) => (row.id === saved.id ? saved : row)));
+      }
+      showToast('success', 'Data Surat Dispen Siswa berhasil diperbarui.');
+      return saved;
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal memperbarui surat dispen siswa.');
+      throw error;
+    }
+  };
+
+  const handleProcessDispenSiswa = async (item, updates) => {
+    try {
+      const saved = await updateCollectionItem('dispen_siswa', item.id, {
+        ...updates,
+        diproses_oleh: user?.nama || 'Super Admin',
+        diproses_pada: new Date().toISOString(),
+      });
+      if (saved) {
+        setDispenSiswaList((prev) => prev.map((row) => (row.id === saved.id ? saved : row)));
+      }
+      showToast(
+        'success',
+        `Surat Dispen Siswa "${item.perihal}" diperbarui menjadi "${updates.status_surat}".`
+      );
+      return saved;
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal memproses ACC Surat Dispen Siswa.');
+      throw error;
+    }
+  };
+
+  const handleDeleteDispenSiswa = async (target) => {
+    try {
+      await deleteCollectionItem('dispen_siswa', target.id);
+      setDispenSiswaList((prev) => prev.filter((item) => item.id !== target.id));
+      showToast('success', `Pengajuan Surat Dispen Siswa "${target.perihal}" telah dihapus.`);
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal menghapus surat dispen siswa.');
+    }
+  };
+
+  const handlePrintDispenSiswa = useCallback(async (item) => {
+    const contextSurat = { ...item, jenis_template: 'dispen_siswa' };
+    const payload = `SMKTEL-PWT|DISPEN_SISWA|NO:${item.nomor_surat || '-'}|KEGIATAN:${item.nama_kegiatan || '-'}|TGL:${item.tgl_surat || '-'}`;
+    const qrSvg = await generateQrSvg(payload, 84);
+    const html = buildSuratResmiPrintHtml({
+      surat: contextSurat,
+      mode: 'dispen_siswa',
+      qrSvg,
+    });
+    setPrintPreview({
+      open: true,
+      title: `Surat Dispen Siswa — ${item.nomor_surat || item.perihal || ''}`,
+      subtitle: 'Template Resmi Surat Dispen Siswa · Atur Jarak Kop Fisik & Penandatangan',
+      html,
+      suratContext: { surat: contextSurat, mode: 'dispen_siswa', qrSvg },
+    });
+  }, []);
+
   // ==================== CETAK & DISPOSISI PREFILL ====================
 
   const handleOpenDisposisiFromSurat = (surat) => {
@@ -2153,6 +2250,8 @@ export default function Dashboard({
       ? 'Pengajuan Surat'
       : activeView === 'pengantar-lomba'
       ? 'Pengantar Lomba'
+      : activeView === 'dispen-siswa'
+      ? 'Surat Dispen Siswa'
       : activeView === 'sertifikat-guru-tpa'
       ? 'Sertifikat Guru & TPA'
       : activeView === 'disposisi-unit'
@@ -2303,6 +2402,18 @@ export default function Dashboard({
                 onNavigateDashboard={() => handleNavigate(defaultHomeView)}
                 showToast={showToast}
               />
+            ) : activeView === 'dispen-siswa' ? (
+              <DispenSiswaView
+                user={user}
+                dispenSiswaList={dispenSiswaList}
+                loading={loading}
+                onCreateDispenSiswa={handleCreateDispenSiswa}
+                onUpdateDispenSiswa={handleUpdateDispenSiswa}
+                onDeleteDispenSiswa={handleDeleteDispenSiswa}
+                onPrintDispenSiswa={handlePrintDispenSiswa}
+                onNavigateDashboard={() => handleNavigate(defaultHomeView)}
+                showToast={showToast}
+              />
             ) : activeView === 'sertifikat-guru-tpa' ? (
               <SertifikatGuruTpaView
                 user={user}
@@ -2448,6 +2559,7 @@ export default function Dashboard({
                 defaultHomeView={defaultHomeView}
                 suratKeluarList={suratKeluarList}
                 pengantarLombaList={pengantarLombaList}
+                dispenSiswaList={dispenSiswaList}
                 pegawaiList={adminList}
                 suggestedNoUrutKeluar={suggestedNoUrutKeluar}
                 copiedId={copiedId}
@@ -2458,6 +2570,9 @@ export default function Dashboard({
                 onProcessPengantarLomba={handleProcessPengantarLomba}
                 onDeletePengantarLomba={handleDeletePengantarLomba}
                 onPrintPengantarLomba={handlePrintPengantarLomba}
+                onProcessDispenSiswa={handleProcessDispenSiswa}
+                onDeleteDispenSiswa={handleDeleteDispenSiswa}
+                onPrintDispenSiswa={handlePrintDispenSiswa}
                 onOpenManualModal={handleOpenAdd}
                 onDeleteRequest={setDeleteTarget}
                 onCopyNomor={handleCopyNomor}

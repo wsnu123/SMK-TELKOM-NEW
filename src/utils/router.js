@@ -8,6 +8,7 @@ export const DASHBOARD_VIEW_TO_SLUG = {
   'meja-kepsek': 'meja-kepsek',
   'pengajuan-surat': 'pengajuan-surat',
   'pengantar-lomba': 'pengantar-lomba',
+  'dispen-siswa': 'dispen-siswa',
   'sertifikat-guru-tpa': 'sertifikat',
   'disposisi-unit': 'disposisi-unit',
   'agenda-masuk': 'surat-masuk',

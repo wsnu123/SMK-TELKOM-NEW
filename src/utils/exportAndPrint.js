@@ -36,7 +36,6 @@ export const REKAP_SURAT_KELUAR_CATEGORIES = [
   'Surat Tidak Ada UN / SKHUN',
   'Surat SKKB',
   'Permintaan Surat Mahasiswa',
-  'Pengambilan Surat Mahasiswa',
   'Surat Rekomendasi DIGI UP',
   'Surat Alumni',
   'Surat Keluar Lainnya',
@@ -129,6 +128,10 @@ export function resolvePenandatangan(surat = {}) {
 export function resolveJudulSurat(surat = {}) {
   const custom = String(surat?.judul_surat || '').trim();
   if (custom) return custom.toUpperCase();
+
+  if (surat?.jenis_template === 'dispen_siswa') {
+    return 'SURAT DISPENSASI';
+  }
 
   const rawKat = String(surat?.jenis_surat_rekap || surat?.kategori_rekap || '').trim();
   if (
@@ -272,13 +275,7 @@ export function classifyJenisSuratKeluar(record) {
   if (kode === 'surat-alumni' || text.includes('alumni')) {
     return 'Surat Alumni';
   }
-  if (kode === 'pengambilan-surat-mahasiswa' || text.includes('pengambilan surat')) {
-    return 'Pengambilan Surat Mahasiswa';
-  }
-  if (
-    kode === 'permintaan-surat-mahasiswa' ||
-    (text.includes('mahasiswa') && !text.includes('pengambilan'))
-  ) {
+  if (kode === 'permintaan-surat-mahasiswa' || text.includes('mahasiswa')) {
     return 'Permintaan Surat Mahasiswa';
   }
   if (
@@ -337,7 +334,7 @@ export function classifyRekapCategory(record, sourceType = 'keluar') {
 /**
  * Build unified Rekapitulasi records across Surat Masuk and detailed Surat Keluar categories
  * (Surat Tugas, Pengantar Lomba, Siswa Aktif, Pengganti Kartu Pelajar, Tidak Ada UN/SKHUN,
- * SKKB, Permintaan Surat Mahasiswa, Pengambilan Surat Mahasiswa, Rekomendasi DIGI UP, Alumni, dll).
+ * SKKB, Permintaan Surat Mahasiswa, Rekomendasi DIGI UP, Alumni, dll).
  * @param {{ suratMasukList?: Array<Record<string, any>>, suratKeluarList?: Array<Record<string, any>>, guestTickets?: Array<Record<string, any>> }} [options]
  */
 export function buildUnifiedRekapRecords({
@@ -1484,6 +1481,301 @@ export function buildSuratPengantarLombaPrintHtml({
 </html>`;
 }
 
+/**
+ * Exact print formatter for SURAT DISPEN SISWA matching the official PDF template:
+ * Nomor : ... / Lamp : ... / Hal : Rekomendasi Dispensasi / Izin
+ * Kepada Yth. / [Bapak/Ibu Guru Kelas ...] / [Nama Sekolah] / Di tempat
+ * Dengan hormat,
+ * 1. Dalam rangka mengikuti kegiatan [Nama Kegiatan / Lomba] yang diselenggarakan oleh [Penyelenggara].
+ * 2. Berikut rekomendasi dispensasi / izin kepada peserta didik yang mengikuti, dengan data sebagai berikut:
+ *    a. Data peserta : Table [No | Nama | NIS | Kelas]
+ *    b. Waktu Kegiatan : Table [Hari/Tanggal | Waktu | Tempat]
+ * 3. Demikian surat dispensasi ini disampaikan, untuk dapat dipergunakan sebagaimana mestinya. Atas perhatian dan kerjasamanya kami ucapkan terima kasih.
+ * Left-aligned signature block ([Kota, Tanggal], [Jabatan], [Nama Lengkap & Gelar], NIP. [...]) set by Super Admin.
+ */
+export function buildSuratDispenSiswaPrintHtml({
+  surat = {},
+  qrSvg: _qrSvg = '',
+  kopTopCm = DEFAULT_KOP_SURAT_TOP_CM,
+  showKopGuide = false,
+  forWord = false,
+}) {
+  const parsedTopCm = Number(kopTopCm);
+  const safeTopCm = Number.isFinite(parsedTopCm)
+    ? Math.min(8.0, Math.max(1.0, Math.round(parsedTopCm * 10) / 10))
+    : DEFAULT_KOP_SURAT_TOP_CM;
+  const topCmStr = safeTopCm.toFixed(1);
+  const topCmLabel = topCmStr.replace('.', ',');
+  const guideHeightCm = Math.max(0.8, safeTopCm - 1.0).toFixed(1);
+
+  const kota = String(surat?.kota_surat || KOP_SEKOLAH.kota).trim() || KOP_SEKOLAH.kota;
+  const tanggalCetak = formatTanggalIndonesia(
+    surat?.tgl_penandatanganan || surat?.tgl_surat || new Date().toISOString().slice(0, 10)
+  );
+  const nomorSurat = String(surat?.nomor_surat || '').trim() || '[Nomor Surat Menunggu ACC Admin]';
+  const lampiran = String(surat?.lampiran || '').trim() || '-';
+  const perihal = String(surat?.perihal || '').trim() || 'Rekomendasi Dispensasi / Izin';
+  const penerimaTujuan =
+    String(surat?.penerima_tujuan || surat?.ditujukan_kepada || '').trim() ||
+    '[Bapak/Ibu Guru Kelas ...]';
+  const namaSekolah = String(surat?.nama_sekolah || '').trim() || 'SMK Telkom Purwokerto';
+  const tempatTujuan = String(surat?.tempat_tujuan || '').trim() || 'Di tempat';
+  const namaKegiatan =
+    String(surat?.nama_kegiatan || '').trim() || '[Nama Kegiatan / Lomba]';
+  const penyelenggara =
+    String(surat?.penyelenggara || '').trim() || '[Penyelenggara]';
+  const rawTglKegiatan = String(surat?.tanggal_kegiatan || '').trim();
+  const tanggalKegiatan = /^\d{4}-\d{2}-\d{2}$/.test(rawTglKegiatan)
+    ? formatHariTanggalIndonesia(rawTglKegiatan)
+    : rawTglKegiatan || '[Hari, Tanggal Bulan Tahun]';
+  const waktuKegiatan = String(surat?.waktu_kegiatan || '').trim() || '[Waktu WIB s.d selesai]';
+  const tempatKegiatan =
+    String(surat?.tempat_kegiatan || surat?.lokasi_1 || '').trim() || '[Tempat Kegiatan]';
+  const keteranganKegiatan =
+    String(surat?.keterangan_kegiatan || surat?.keterangan_tambahan || '').trim() || '-';
+
+  const rawPeserta = Array.isArray(surat?.daftar_peserta) ? surat.daftar_peserta : [];
+  const pesertaList = rawPeserta.filter(
+    (p) => p && (String(p.nama || '').trim() || String(p.nis || '').trim() || String(p.kelas || '').trim())
+  );
+  const normalizedPeserta =
+    pesertaList.length > 0
+      ? pesertaList
+      : [{ nama: '[Nama Peserta 1]', nis: '[NIS]', kelas: '[Kelas]' }];
+
+  const isDenseTable = normalizedPeserta.length > 6;
+  const penandatangan = resolvePenandatangan(surat);
+
+  const pesertaRowsHtml = normalizedPeserta
+    .map(
+      (p, idx) => `
+      <tr>
+        <td style="text-align:center;width:8%;">${idx + 1}</td>
+        <td style="width:48%;">${escapeHtml(String(p.nama || '-').trim() || '-')}</td>
+        <td style="text-align:center;width:22%;">${escapeHtml(String(p.nis || '-').trim() || '-')}</td>
+        <td style="text-align:center;width:22%;">${escapeHtml(String(p.kelas || '-').trim() || '-')}</td>
+      </tr>`
+    )
+    .join('');
+
+  const kopGuideHtml =
+    showKopGuide && !forWord
+      ? `<div class="kop-guide" aria-hidden="true">
+        <span>Area Kop Surat Fisik (${topCmLabel} cm dari tepi atas &middot; otomatis kosong saat dicetak)</span>
+      </div>`
+      : '';
+
+  return `<!DOCTYPE html>
+<html lang="id" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+  <meta charset="UTF-8" />
+  <title>Surat Dispen Siswa — ${escapeHtml(perihal)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Times New Roman', Times, serif;
+      color: #000000;
+      background: ${forWord ? '#ffffff' : '#f4f4f5'};
+      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
+      line-height: ${isDenseTable ? '1.35' : '1.45'};
+    }
+    .page-sheet {
+      position: relative;
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      background: #ffffff;
+    }
+    .kop-guide {
+      position: absolute;
+      top: 0.5cm;
+      left: 2.5cm;
+      right: 2.5cm;
+      height: ${guideHeightCm}cm;
+      border: 1.5px dashed #d4d4d8;
+      border-radius: 6px;
+      background: repeating-linear-gradient(
+        -45deg,
+        #fafafa,
+        #fafafa 6px,
+        #f4f4f5 6px,
+        #f4f4f5 12px
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 12px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 9pt;
+      color: #71717a;
+      pointer-events: none;
+    }
+    .ds-meta {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 6px;
+    }
+    .ds-meta td {
+      padding: 2px 4px 2px 0;
+      vertical-align: top;
+      color: #000000;
+    }
+    .ds-meta td.lbl { width: 88px; }
+    .ds-meta td.sep { width: 14px; }
+    .ds-recipient {
+      margin: 0 0 8px;
+      line-height: 1.45;
+    }
+    .ds-list {
+      margin: 4px 0 0;
+      padding-left: 22px;
+    }
+    .ds-list > li {
+      margin-bottom: ${isDenseTable ? '6px' : '8px'};
+      text-align: justify;
+      padding-left: 4px;
+    }
+    .ds-sub-label {
+      margin: ${isDenseTable ? '6px 0 4px' : '8px 0 6px'};
+      text-align: left;
+    }
+    .ds-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 ${isDenseTable ? '8px' : '10px'};
+    }
+    .ds-table th,
+    .ds-table td {
+      border: 1px solid #000000;
+      padding: ${isDenseTable ? '3.5px 8px' : '5px 10px'};
+      font-size: ${isDenseTable ? '10.5pt' : '11pt'};
+      color: #000000;
+      background: #ffffff;
+      vertical-align: middle;
+    }
+    .ds-table th {
+      font-weight: 700;
+      text-align: center;
+    }
+    .ds-sig-wrap {
+      margin-top: ${isDenseTable ? '16px' : '22px'};
+      page-break-inside: avoid;
+    }
+    .ds-ttd-block {
+      text-align: left;
+      color: #000000;
+      line-height: 1.45;
+    }
+    .ds-ttd-space {
+      height: ${isDenseTable ? '48px' : '64px'};
+    }
+    .ds-ttd-name {
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    @media print {
+      body { background: #ffffff; }
+      .page-sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        box-shadow: none;
+        padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm;
+      }
+      .kop-guide { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-sheet WordSection1">
+    ${kopGuideHtml}
+
+    <table class="ds-meta">
+      <tr>
+        <td class="lbl">Nomor</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(nomorSurat)}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Lamp</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(lampiran)}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Hal</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(perihal)}</td>
+      </tr>
+    </table>
+
+    <div class="ds-recipient">
+      <div>Kepada Yth.</div>
+      <div>${escapeHtml(penerimaTujuan)}</div>
+      <div>${escapeHtml(namaSekolah)}</div>
+      <div>${escapeHtml(tempatTujuan)}</div>
+    </div>
+
+    <p style="margin:0 0 6px;">Dengan hormat,</p>
+
+    <ol class="ds-list">
+      <li>Dalam rangka mengikuti kegiatan ${escapeHtml(namaKegiatan)} yang diselenggarakan oleh ${escapeHtml(penyelenggara)}.</li>
+      <li>Untuk itu siswa yang ditunjuk sebagai peserta perlu mengikuti serangkaian persiapan latihan, pembinaan dan pendampingan secara intensif yang berpotensi mengurangi kehadiran siswa di kelas.</li>
+      <li>Berikut rekomendasi dispensasi / izin kepada peserta didik yang mengikuti, dengan data sebagai berikut:
+        <div class="ds-sub-label">a.&nbsp;&nbsp;Data peserta :</div>
+        <table class="ds-table">
+          <thead>
+            <tr>
+              <th style="width:8%;">No</th>
+              <th style="width:48%;">Nama</th>
+              <th style="width:22%;">NIS</th>
+              <th style="width:22%;">Kelas</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pesertaRowsHtml}
+          </tbody>
+        </table>
+
+        <div class="ds-sub-label">b.&nbsp;&nbsp;Waktu Kegiatan :</div>
+        <table class="ds-table">
+          <thead>
+            <tr>
+              <th style="width:26%;">Hari/Tanggal</th>
+              <th style="width:22%;">Waktu</th>
+              <th style="width:28%;">Tempat</th>
+              <th style="width:24%;">Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="text-align:center;">${escapeHtml(tanggalKegiatan)}</td>
+              <td style="text-align:center;">${escapeHtml(waktuKegiatan)}</td>
+              <td>${escapeHtml(tempatKegiatan)}</td>
+              <td>${escapeHtml(keteranganKegiatan)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </li>
+      <li>Demikian surat dispensasi ini disampaikan, untuk dapat dipergunakan sebagaimana mestinya. Atas perhatian dan kerjasamanya kami ucapkan terima kasih.</li>
+    </ol>
+
+    <div class="ds-sig-wrap">
+      <div class="ds-ttd-block">
+        <div>${escapeHtml(kota)}, ${escapeHtml(tanggalCetak)}</div>
+        <div>${escapeHtml(penandatangan.jabatan)}</div>
+        <div class="ds-ttd-space"></div>
+        <div class="ds-ttd-name">${escapeHtml(penandatangan.nama)}</div>
+        <div>NIP. ${escapeHtml(penandatangan.nip)}</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 export function buildSuratResmiPrintHtml({
   surat,
   mode = 'keluar',
@@ -1494,6 +1786,9 @@ export function buildSuratResmiPrintHtml({
 }) {
   if (mode === 'pengantar_lomba' || surat?.jenis_template === 'pengantar_lomba') {
     return buildSuratPengantarLombaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+  }
+  if (mode === 'dispen_siswa' || surat?.jenis_template === 'dispen_siswa') {
+    return buildSuratDispenSiswaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
   }
   // Gunakan template resmi bersih (dengan judul dinamis, maks. 10 pegawai, & penandatangan KS/Waka/POH KS) untuk SEMUA Surat Keluar
   if (mode !== 'masuk') {

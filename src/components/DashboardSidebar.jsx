@@ -10,6 +10,7 @@ import {
   Layers,
   LayoutGrid,
   LogOut,
+  ScrollText,
   Send,
   ShieldCheck,
   Trophy,
@@ -186,6 +187,19 @@ export default function DashboardSidebar({
 
                 <button
                   type="button"
+                  onClick={() => onNavigate('dispen-siswa')}
+                  aria-current={activeView === 'dispen-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'dispen-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <ScrollText className={navIconClass(activeView === 'dispen-siswa')} aria-hidden="true" />
+                    <span className="truncate">Surat Dispen Siswa</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.dispenSiswa)}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => onNavigate('disposisi-unit')}
                   aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
                   className={navItemClass(activeView === 'disposisi-unit')}
@@ -294,6 +308,19 @@ export default function DashboardSidebar({
                     <span className="truncate">Pengantar Lomba</span>
                   </span>
                   {renderPendingBadge(notifBadges.pengantarLomba)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('dispen-siswa')}
+                  aria-current={activeView === 'dispen-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'dispen-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <ScrollText className={navIconClass(activeView === 'dispen-siswa')} aria-hidden="true" />
+                    <span className="truncate">Surat Dispen Siswa</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.dispenSiswa)}
                 </button>
 
                 <button

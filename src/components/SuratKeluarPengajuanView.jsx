@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  ScrollText,
   Search,
   Send,
   Sparkles,
@@ -50,6 +51,37 @@ function getCreatedMillis(item) {
 
 function isSampaiSelesaiValue(val) {
   return /^s\.?d\.?\s*selesai$|^selesai$/i.test(String(val || '').trim());
+}
+
+const TIME_PRESET_OPTIONS = Array.from({ length: 33 }, (_, i) => {
+  const totalMinutes = 6 * 60 + i * 30;
+  const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+  const m = String(totalMinutes % 60).padStart(2, '0');
+  return `${h}:${m}`;
+});
+
+function normalizeTimeInput(raw) {
+  const clean = String(raw || '').trim().replace(/\s*wib$/i, '').trim();
+  if (!clean) return '';
+  let hStr = '';
+  let mStr = '';
+  const sepMatch = clean.match(/^(\d{1,2})[:.](\d{1,2})$/);
+  if (sepMatch) {
+    hStr = sepMatch[1];
+    mStr = sepMatch[2];
+  } else {
+    const digitsMatch = clean.match(/^(\d{3,4})$/);
+    if (!digitsMatch) return '';
+    const digits = digitsMatch[1].padStart(4, '0');
+    hStr = digits.slice(0, 2);
+    mStr = digits.slice(2, 4);
+  }
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return '';
+  }
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 function buildWaktuLabel(jamMulai, jamSelesai, sampaiSelesai) {
@@ -162,6 +194,7 @@ export default function SuratKeluarPengajuanView({
   defaultHomeView = 'dashboard',
   suratKeluarList = [],
   pengantarLombaList = [],
+  dispenSiswaList = [],
   pegawaiList = [],
   suggestedNoUrutKeluar = '001',
   copiedId = null,
@@ -172,6 +205,9 @@ export default function SuratKeluarPengajuanView({
   onProcessPengantarLomba,
   onDeletePengantarLomba,
   onPrintPengantarLomba,
+  onProcessDispenSiswa,
+  onDeleteDispenSiswa,
+  onPrintDispenSiswa,
   onOpenManualModal,
   onDeleteRequest,
   onCopyNomor,
@@ -179,7 +215,7 @@ export default function SuratKeluarPengajuanView({
   onOpenPrintPreview,
   onShowToast,
 }) {
-  // Pemilah tab kategori untuk Super Admin: Surat Tugas vs Surat Pengantar Lomba
+  // Pemilah tab kategori untuk Super Admin: Surat Tugas vs Surat Pengantar Lomba vs Surat Dispen Siswa
   const [adminCategoryTab, setAdminCategoryTab] = useState('surat-tugas');
 
   // Form Pengajuan (Role Karyawan / Non-Super Admin)
@@ -263,6 +299,20 @@ export default function SuratKeluarPengajuanView({
   const [savingLomba, setSavingLomba] = useState(false);
   const [deleteLombaTarget, setDeleteLombaTarget] = useState(null);
   const [deletingLomba, setDeletingLomba] = useState(false);
+
+  // Pencarian, Filter & Modal ACC Surat Dispen Siswa (Role Super Admin)
+  const [dispenSearchQuery, setDispenSearchQuery] = useState('');
+  const [dispenStatusFilter, setDispenStatusFilter] = useState('ALL');
+  const [dispenTarget, setDispenTarget] = useState(null);
+  const [dispenStatus, setDispenStatus] = useState('Disetujui');
+  const [dispenNoUrut, setDispenNoUrut] = useState('');
+  const [dispenNomor, setDispenNomor] = useState('');
+  const [dispenKeterangan, setDispenKeterangan] = useState('');
+  const [dispenNote, setDispenNote] = useState('');
+  const [dispenSig, setDispenSig] = useState(() => createDefaultPenandatangan());
+  const [savingDispen, setSavingDispen] = useState(false);
+  const [deleteDispenTarget, setDeleteDispenTarget] = useState(null);
+  const [deletingDispen, setDeletingDispen] = useState(false);
 
   const pegawaiByNip = useMemo(() => {
     const map = {};
@@ -421,6 +471,63 @@ export default function SuratKeluarPengajuanView({
     });
   }, [sortedLombaList, lombaSearchQuery, lombaStatusFilter]);
 
+  // Daftar Surat Dispen Siswa (urut terbaru — khusus Super Admin pada menu Surat Keluar)
+  const sortedDispenList = useMemo(() => {
+    return [...(dispenSiswaList || [])].sort((a, b) => {
+      const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
+      if (timeDiff !== 0) return timeDiff;
+      return String(b.tgl_surat || '').localeCompare(String(a.tgl_surat || ''));
+    });
+  }, [dispenSiswaList]);
+
+  const dispenMetrics = useMemo(() => {
+    let menunggu = 0;
+    let disetujui = 0;
+    let ditolak = 0;
+    sortedDispenList.forEach((item) => {
+      const st = item.status_surat || 'Menunggu ACC';
+      if (st === 'Menunggu ACC') menunggu += 1;
+      else if (st === 'Disetujui' || st === 'Selesai') disetujui += 1;
+      else if (st === 'Ditolak') ditolak += 1;
+    });
+    return {
+      total: sortedDispenList.length,
+      menunggu,
+      disetujui,
+      ditolak,
+    };
+  }, [sortedDispenList]);
+
+  const filteredDispenList = useMemo(() => {
+    const q = dispenSearchQuery.trim().toLowerCase();
+    return sortedDispenList.filter((item) => {
+      const st = item.status_surat || 'Menunggu ACC';
+      if (dispenStatusFilter !== 'ALL') {
+        if (dispenStatusFilter === 'DISETUJUI_GROUP') {
+          if (st !== 'Disetujui' && st !== 'Selesai') return false;
+        } else if (st !== dispenStatusFilter) {
+          return false;
+        }
+      }
+      if (!q) return true;
+      const pesertaText = Array.isArray(item.daftar_peserta)
+        ? item.daftar_peserta.map((p) => `${p?.nama || ''} ${p?.kelas || ''} ${p?.nis || ''}`).join(' ')
+        : '';
+      return (
+        String(item.nama_pemohon || '').toLowerCase().includes(q) ||
+        String(item.nip_pemohon || '').toLowerCase().includes(q) ||
+        String(item.perihal || '').toLowerCase().includes(q) ||
+        String(item.penerima_tujuan || '').toLowerCase().includes(q) ||
+        String(item.nama_kegiatan || '').toLowerCase().includes(q) ||
+        String(item.penyelenggara || '').toLowerCase().includes(q) ||
+        String(item.tempat_kegiatan || '').toLowerCase().includes(q) ||
+        String(item.keterangan_kegiatan || '').toLowerCase().includes(q) ||
+        String(item.nomor_surat || '').toLowerCase().includes(q) ||
+        pesertaText.toLowerCase().includes(q)
+      );
+    });
+  }, [sortedDispenList, dispenSearchQuery, dispenStatusFilter]);
+
   const resolvePemohon = (item) => {
     const firstPetugas =
       Array.isArray(item.daftar_petugas) && item.daftar_petugas.length > 0
@@ -451,13 +558,15 @@ export default function SuratKeluarPengajuanView({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(tglKegiatan)) {
       nextErrors.tglKegiatan = 'Tanggal kegiatan wajib dipilih.';
     }
-    if (!/^\d{2}:\d{2}$/.test(jamMulai)) {
-      nextErrors.jamMulai = 'Jam mulai wajib diisi.';
+    const normMulai = normalizeTimeInput(jamMulai);
+    const normSelesai = normalizeTimeInput(jamSelesai);
+    if (!normMulai) {
+      nextErrors.jamMulai = 'Jam mulai wajib diisi (format HH:MM, mis. 08:00).';
     }
     if (!jamSampaiSelesai) {
-      if (!/^\d{2}:\d{2}$/.test(jamSelesai)) {
-        nextErrors.jamSelesai = 'Jam selesai wajib diisi atau pilih s.d. Selesai.';
-      } else if (/^\d{2}:\d{2}$/.test(jamMulai) && jamSelesai < jamMulai) {
+      if (!normSelesai) {
+        nextErrors.jamSelesai = 'Jam selesai wajib diisi (format HH:MM) atau pilih s.d. Selesai.';
+      } else if (normMulai && normSelesai < normMulai) {
         nextErrors.jamSelesai = 'Jam selesai tidak boleh lebih awal dari jam mulai.';
       }
     }
@@ -473,7 +582,7 @@ export default function SuratKeluarPengajuanView({
     setFormErrors({});
     setIsSubmittingForm(true);
     try {
-      const waktuFormatted = buildWaktuLabel(jamMulai, jamSelesai, jamSampaiSelesai);
+      const waktuFormatted = buildWaktuLabel(normMulai, normSelesai, jamSampaiSelesai);
       const cleanPetugas = normalizeDaftarPetugas(daftarPetugas, {
         nama: user?.nama || '',
         nip: user?.nip || '',
@@ -488,8 +597,8 @@ export default function SuratKeluarPengajuanView({
         tgl_kegiatan: tglKegiatan,
         tgl_surat: tglKegiatan,
         tgl_surat_masuk: getTodayIso(),
-        jam_mulai: jamMulai,
-        jam_selesai: jamSampaiSelesai ? 'selesai' : jamSelesai,
+        jam_mulai: normMulai,
+        jam_selesai: jamSampaiSelesai ? 'selesai' : normSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: tempat.trim(),
         ditujukan_kepada: tempat.trim(),
@@ -547,16 +656,18 @@ export default function SuratKeluarPengajuanView({
       setEditOwnError('Tanggal kegiatan wajib dipilih.');
       return;
     }
-    if (!/^\d{2}:\d{2}$/.test(editOwnJamMulai)) {
-      setEditOwnError('Jam mulai wajib diisi.');
+    const normOwnMulai = normalizeTimeInput(editOwnJamMulai);
+    const normOwnSelesai = normalizeTimeInput(editOwnJamSelesai);
+    if (!normOwnMulai) {
+      setEditOwnError('Jam mulai wajib diisi (format HH:MM, mis. 08:00).');
       return;
     }
     if (!editOwnSampaiSelesai) {
-      if (!/^\d{2}:\d{2}$/.test(editOwnJamSelesai)) {
-        setEditOwnError('Jam selesai wajib diisi atau centang s.d. Selesai.');
+      if (!normOwnSelesai) {
+        setEditOwnError('Jam selesai wajib diisi (format HH:MM) atau centang s.d. Selesai.');
         return;
       }
-      if (editOwnJamSelesai < editOwnJamMulai) {
+      if (normOwnSelesai < normOwnMulai) {
         setEditOwnError('Jam selesai tidak boleh lebih awal dari jam mulai.');
         return;
       }
@@ -575,8 +686,8 @@ export default function SuratKeluarPengajuanView({
     setIsSavingOwnEdit(true);
     try {
       const waktuFormatted = buildWaktuLabel(
-        editOwnJamMulai,
-        editOwnJamSelesai,
+        normOwnMulai,
+        normOwnSelesai,
         editOwnSampaiSelesai
       );
       await onProcessPengajuan(editOwnTarget, {
@@ -584,8 +695,8 @@ export default function SuratKeluarPengajuanView({
         perihal: editOwnPerihal.trim(),
         tgl_kegiatan: editOwnTgl,
         tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTarget.tgl_surat || editOwnTgl,
-        jam_mulai: editOwnJamMulai,
-        jam_selesai: editOwnSampaiSelesai ? 'selesai' : editOwnJamSelesai,
+        jam_mulai: normOwnMulai,
+        jam_selesai: editOwnSampaiSelesai ? 'selesai' : normOwnSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: editOwnTempat.trim(),
         ditujukan_kepada: editOwnTempat.trim(),
@@ -662,16 +773,18 @@ export default function SuratKeluarPengajuanView({
       setProcessError('Nomor surat resmi wajib diisi saat menyetujui atau menyelesaikan pengajuan.');
       return;
     }
-    if (!/^\d{2}:\d{2}$/.test(processJamMulai)) {
-      setProcessError('Jam mulai kegiatan wajib diisi.');
+    const normProcMulai = normalizeTimeInput(processJamMulai);
+    const normProcSelesai = normalizeTimeInput(processJamSelesai);
+    if (!normProcMulai) {
+      setProcessError('Jam mulai kegiatan wajib diisi (format HH:MM, mis. 08:00).');
       return;
     }
     if (!processJamSampaiSelesai) {
-      if (!/^\d{2}:\d{2}$/.test(processJamSelesai)) {
-        setProcessError('Jam selesai kegiatan wajib diisi atau pilih s.d. Selesai.');
+      if (!normProcSelesai) {
+        setProcessError('Jam selesai kegiatan wajib diisi (format HH:MM) atau pilih s.d. Selesai.');
         return;
       }
-      if (processJamSelesai < processJamMulai) {
+      if (normProcSelesai < normProcMulai) {
         setProcessError('Jam selesai tidak boleh lebih awal dari jam mulai.');
         return;
       }
@@ -681,8 +794,8 @@ export default function SuratKeluarPengajuanView({
     try {
       const cleanPetugas = normalizeDaftarPetugas(processDaftarPetugas);
       const waktuFormatted = buildWaktuLabel(
-        processJamMulai,
-        processJamSelesai,
+        normProcMulai,
+        normProcSelesai,
         processJamSampaiSelesai
       );
       const resolvedTglSurat =
@@ -699,8 +812,8 @@ export default function SuratKeluarPengajuanView({
         tgl_kegiatan: processTglKegiatan || processTarget.tgl_kegiatan || resolvedTglSurat,
         tgl_surat: resolvedTglSurat,
         tgl_penandatanganan: resolvedTglSurat,
-        jam_mulai: processJamMulai,
-        jam_selesai: processJamSampaiSelesai ? 'selesai' : processJamSelesai,
+        jam_mulai: normProcMulai,
+        jam_selesai: processJamSampaiSelesai ? 'selesai' : normProcSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: processTempat.trim() || processTarget.tempat || '',
         ditujukan_kepada: processTempat.trim() || processTarget.ditujukan_kepada || '',
@@ -726,7 +839,7 @@ export default function SuratKeluarPengajuanView({
   // ==================== PROSES / ACC PENGANTAR LOMBA (SUPER ADMIN) ====================
 
   const buildNextLombaPair = (item, tglSuratOverride) => {
-    const combinedExisting = [...suratKeluarList, ...pengantarLombaList];
+    const combinedExisting = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
     const tgl = tglSuratOverride || item?.tgl_surat || getTodayIso();
     const unit = UNIT_OPTIONS.includes(item?.unit_pengirim) ? item.unit_pengirim : 'Kesiswaan/SIS';
     return ensureUniqueSequentialSurat({
@@ -809,9 +922,102 @@ export default function SuratKeluarPengajuanView({
     : 'HH:mm - HH:mm WIB';
 
   const isAdminLombaTab = canManageCrud && adminCategoryTab === 'pengantar-lomba';
+  const isAdminDispenTab = canManageCrud && adminCategoryTab === 'dispen-siswa';
+
+  // ==================== PROSES / ACC SURAT DISPEN SISWA (SUPER ADMIN) ====================
+
+  const buildNextDispenPair = (item, tglSuratOverride) => {
+    const combinedExisting = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
+    const tgl = tglSuratOverride || item?.tgl_surat || getTodayIso();
+    const unit = UNIT_OPTIONS.includes(item?.unit_pengirim) ? item.unit_pengirim : 'Kesiswaan/SIS';
+    return ensureUniqueSequentialSurat({
+      mode: 'keluar',
+      unit,
+      tglSurat: tgl,
+      desiredNoUrut: item?.no_urut || '',
+      desiredNomorSurat: item?.nomor_surat || '',
+      existingList: combinedExisting,
+      excludeId: item?.id || null,
+    });
+  };
+
+  const openDispenModal = (item) => {
+    setDispenTarget(item);
+    const currentStatus = item.status_surat || 'Menunggu ACC';
+    setDispenStatus(currentStatus === 'Menunggu ACC' ? 'Disetujui' : currentStatus);
+    if (item.nomor_surat) {
+      setDispenNoUrut(item.no_urut || '');
+      setDispenNomor(item.nomor_surat || '');
+    } else {
+      const pair = buildNextDispenPair(item, item.tgl_surat);
+      setDispenNoUrut(pair.no_urut);
+      setDispenNomor(pair.nomor_surat);
+    }
+    setDispenKeterangan(
+      item.keterangan_kegiatan && item.keterangan_kegiatan !== '-'
+        ? item.keterangan_kegiatan
+        : item.keterangan_tambahan || ''
+    );
+    setDispenNote(item.catatan_admin || '');
+    setDispenSig(
+      createDefaultPenandatangan({
+        ...item,
+        tgl_penandatanganan: item.tgl_penandatanganan || item.tgl_surat,
+      })
+    );
+  };
+
+  const handleAutoNomorDispen = () => {
+    if (!dispenTarget) return;
+    const pair = buildNextDispenPair(
+      { ...dispenTarget, no_urut: '', nomor_surat: '' },
+      dispenSig.tanggal_surat || dispenTarget.tgl_surat
+    );
+    setDispenNoUrut(pair.no_urut);
+    setDispenNomor(pair.nomor_surat);
+  };
+
+  const handleSaveDispenAcc = async (e) => {
+    e.preventDefault();
+    if (!dispenTarget || !onProcessDispenSiswa || !canManageCrud) return;
+    setSavingDispen(true);
+    try {
+      await onProcessDispenSiswa(dispenTarget, {
+        status_surat: dispenStatus,
+        no_urut: dispenNoUrut.trim(),
+        nomor_surat: dispenNomor.trim(),
+        keterangan_kegiatan: dispenKeterangan.trim() || '-',
+        catatan_admin: dispenNote.trim(),
+        tgl_penandatanganan: dispenSig.tanggal_surat || dispenTarget.tgl_surat,
+        penandatangan_tipe: dispenSig.penandatangan_tipe,
+        jabatan_penandatangan: dispenSig.jabatan_penandatangan,
+        nama_penandatangan: dispenSig.nama_penandatangan,
+        nip_penandatangan: dispenSig.nip_penandatangan,
+      });
+      setDispenTarget(null);
+    } finally {
+      setSavingDispen(false);
+    }
+  };
+
+  const handleConfirmDeleteDispen = async () => {
+    if (!deleteDispenTarget || !onDeleteDispenSiswa) return;
+    setDeletingDispen(true);
+    try {
+      await onDeleteDispenSiswa(deleteDispenTarget);
+      setDeleteDispenTarget(null);
+    } finally {
+      setDeletingDispen(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
+      <datalist id="sk-time-presets">
+        {TIME_PRESET_OPTIONS.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
       {/* Baris Judul & Breadcrumb */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1 min-w-0">
@@ -832,12 +1038,12 @@ export default function SuratKeluarPengajuanView({
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             {canManageCrud
-              ? 'Kelola pengajuan Surat Tugas dan Surat Pengantar Lomba secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
+              ? 'Kelola pengajuan Surat Tugas, Surat Pengantar Lomba, dan Surat Dispen Siswa secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
               : 'Ajukan surat kegiatan secara langsung ke Tata Usaha (Super Admin) dan pantau status serta nomor surat yang diterbitkan.'}
           </p>
         </div>
 
-        {canManageCrud && !isAdminLombaTab && onOpenManualModal && (
+        {canManageCrud && !isAdminLombaTab && !isAdminDispenTab && onOpenManualModal && (
           <button
             type="button"
             onClick={() => onOpenManualModal('keluar')}
@@ -908,6 +1114,34 @@ export default function SuratKeluarPengajuanView({
             {lombaMetrics.menunggu > 0 && (
               <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
                 · {lombaMetrics.menunggu} menunggu ACC
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminCategoryTab === 'dispen-siswa'}
+            onClick={() => setAdminCategoryTab('dispen-siswa')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
+              adminCategoryTab === 'dispen-siswa'
+                ? 'bg-white text-zinc-950 shadow-xs'
+                : 'text-zinc-600 hover:text-zinc-950'
+            }`}
+          >
+            <ScrollText
+              className={`w-4 h-4 shrink-0 ${
+                adminCategoryTab === 'dispen-siswa' ? 'text-[#CD0B20]' : 'text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>Surat Dispen Siswa</span>
+            <span className="font-mono text-xs tabular-nums text-zinc-500">
+              {dispenMetrics.total}
+            </span>
+            {dispenMetrics.menunggu > 0 && (
+              <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
+                · {dispenMetrics.menunggu} menunggu ACC
               </span>
             )}
           </button>
@@ -1202,6 +1436,309 @@ export default function SuratKeluarPengajuanView({
             </div>
           </section>
         </>
+      ) : isAdminDispenTab ? (
+        <>
+          {/* Strip Metrik Ringkasan Surat Dispen Siswa */}
+          <section
+            aria-label="Ringkasan Surat Dispen Siswa"
+            className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
+          >
+            <div>
+              <p className="text-sm text-zinc-500">Total Dispen Siswa</p>
+              <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : dispenMetrics.total}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Pengajuan karyawan</p>
+            </div>
+
+            <div className="lg:pl-8">
+              <p className="text-sm text-zinc-500">Menunggu ACC</p>
+              <p className="font-display text-3xl font-semibold text-amber-600 tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : dispenMetrics.menunggu}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Perlu ACC &amp; nomor surat</p>
+            </div>
+
+            <div className="lg:pl-8">
+              <p className="text-sm text-zinc-500">Disetujui / Selesai</p>
+              <p className="font-display text-3xl font-semibold text-emerald-700 tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : dispenMetrics.disetujui}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Siap cetak PDF / Word</p>
+            </div>
+
+            <div className="lg:pl-8">
+              <p className="text-sm text-zinc-500">Ditolak / Revisi</p>
+              <p className="font-display text-3xl font-semibold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : dispenMetrics.ditolak}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Menunggu perbaikan pengaju</p>
+            </div>
+          </section>
+
+          {/* Tabel Pengajuan Surat Dispen Siswa */}
+          <section
+            aria-label="Tabel Surat Dispen Siswa"
+            className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-zinc-950">
+                  Daftar Surat Dispen Siswa
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Super Admin.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative min-w-[220px]">
+                  <Search
+                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={dispenSearchQuery}
+                    onChange={(e) => setDispenSearchQuery(e.target.value)}
+                    placeholder="Cari pengaju, perihal, kegiatan, siswa..."
+                    aria-label="Cari surat dispen siswa"
+                    className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/70 border border-zinc-200 rounded-lg focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  />
+                </div>
+
+                <div className="relative shrink-0">
+                  <select
+                    value={dispenStatusFilter}
+                    onChange={(e) => setDispenStatusFilter(e.target.value)}
+                    aria-label="Filter status surat dispen siswa"
+                    className="appearance-none h-9 pl-3 pr-8 text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                  >
+                    <option value="ALL">Semua Status</option>
+                    <option value="Menunggu ACC">Menunggu ACC</option>
+                    <option value="DISETUJUI_GROUP">Disetujui / Selesai</option>
+                    <option value="Ditolak">Ditolak</option>
+                  </select>
+                  <ChevronDown
+                    className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto lg:overflow-x-visible">
+              <table className="w-full lg:table-fixed text-left border-collapse">
+                <thead>
+                  <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
+                    <th className="py-3 px-3.5 lg:w-[20%]">Pengaju &amp; Tujuan</th>
+                    <th className="py-3 px-3.5 lg:w-[33%]">Perihal, Kegiatan &amp; Siswa</th>
+                    <th className="py-3 px-3.5 lg:w-[21%]">Tanggal &amp; Nomor Surat</th>
+                    <th className="py-3 px-3.5 lg:w-[11%]">Status</th>
+                    <th className="py-3 px-3.5 lg:w-[15%] text-right">Aksi</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-zinc-100 text-[13px] text-zinc-800">
+                  {loading ? (
+                    Array.from({ length: 3 }).map((_, idx) => (
+                      <tr key={`dispen-skel-${idx}`} className="animate-pulse">
+                        <td className="py-3.5 px-3.5"><div className="h-4 w-28 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-4 w-48 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-4 w-32 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-6 w-20 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-8 w-24 bg-zinc-200 rounded ml-auto" /></td>
+                      </tr>
+                    ))
+                  ) : filteredDispenList.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-14 px-6 text-center">
+                        <p className="font-display text-base font-bold text-zinc-900">
+                          {sortedDispenList.length === 0
+                            ? 'Belum Ada Pengajuan Surat Dispen Siswa'
+                            : 'Tidak Ada Data yang Sesuai Filter'}
+                        </p>
+                        <p className="text-sm text-zinc-500 mt-1 max-w-md mx-auto">
+                          {sortedDispenList.length === 0
+                            ? 'Pengajuan Surat Dispen Siswa yang dikirim karyawan lewat menu Persuratan akan otomatis muncul di sini.'
+                            : 'Ubah kata kunci pencarian atau pilih "Semua Status" untuk menampilkan seluruh pengajuan.'}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDispenList.map((item) => {
+                      const status = item.status_surat || 'Menunggu ACC';
+                      const isPending = status === 'Menunggu ACC';
+                      const isApproved = status === 'Disetujui' || status === 'Selesai';
+                      const isRejected = status === 'Ditolak';
+                      const pesertaCount = Array.isArray(item.daftar_peserta)
+                        ? item.daftar_peserta.length
+                        : 0;
+                      const hasNomor = Boolean(item.nomor_surat && String(item.nomor_surat).trim());
+                      const isCopied = copiedId === item.id;
+
+                      const badgeCls = isApproved
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : isRejected
+                        ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200';
+                      const dotCls = isApproved
+                        ? 'bg-emerald-500'
+                        : isRejected
+                        ? 'bg-[#CD0B20]'
+                        : 'bg-amber-500';
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className="hover:bg-zinc-50/80 transition-colors align-top group"
+                        >
+                          <td className="py-3.5 px-3.5 break-words">
+                            <p className="font-semibold text-zinc-900 leading-snug">
+                              {item.nama_pemohon || item.created_by || 'Karyawan'}
+                            </p>
+                            {item.nip_pemohon && (
+                              <p className="font-mono text-[11px] text-zinc-500 mt-0.5">
+                                NIP {item.nip_pemohon}
+                              </p>
+                            )}
+                            {item.penerima_tujuan ? (
+                              <p className="text-xs text-zinc-500 mt-1 leading-snug">
+                                Yth. {item.penerima_tujuan}
+                              </p>
+                            ) : item.unit_pengirim ? (
+                              <p className="text-xs text-zinc-500 mt-1 leading-snug">
+                                {item.unit_pengirim}
+                              </p>
+                            ) : null}
+                          </td>
+
+                          <td className="py-3.5 px-3.5 leading-snug break-words">
+                            <p className="font-medium text-zinc-900">{item.perihal || '-'}</p>
+                            <p className="text-xs text-zinc-600 mt-1">
+                              {[
+                                item.nama_kegiatan,
+                                item.penyelenggara,
+                                item.tanggal_kegiatan,
+                                item.waktu_kegiatan,
+                                item.tempat_kegiatan,
+                                item.keterangan_kegiatan && item.keterangan_kegiatan !== '-'
+                                  ? item.keterangan_kegiatan
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => openDispenModal(item)}
+                              className="mt-1.5 text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                            >
+                              Lihat {pesertaCount} siswa dispensasi
+                            </button>
+                            {item.catatan_admin && (
+                              <p className="text-[11px] text-zinc-500 mt-1.5 bg-zinc-50 border border-zinc-200/70 rounded-md px-2 py-1">
+                                <span className="font-semibold text-zinc-700">Catatan:</span>{' '}
+                                {item.catatan_admin}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="py-3.5 px-3.5 break-words">
+                            <p className="font-mono text-xs font-medium text-zinc-800 tabular-nums">
+                              {formatTanggalIndo(item.tgl_surat)}
+                            </p>
+                            <div className="mt-1.5">
+                              {hasNomor ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onCopyNomor?.(item)}
+                                  title="Klik untuk menyalin nomor surat"
+                                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-zinc-900 hover:text-[#CD0B20] transition-colors text-left break-all"
+                                >
+                                  <span>{item.nomor_surat}</span>
+                                  {isCopied ? (
+                                    <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                  ) : (
+                                    <Copy className="w-3 h-3 text-zinc-300 group-hover:text-zinc-500 shrink-0" />
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="text-[11px] italic text-zinc-400">
+                                  Belum bernomor
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3.5 px-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold leading-tight whitespace-nowrap ${badgeCls}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} aria-hidden="true" />
+                              <span>{status}</span>
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openDispenModal(item)}
+                                className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                                  isPending
+                                    ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
+                                    : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
+                                }`}
+                              >
+                                <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>{isPending ? 'ACC' : 'Ubah'}</span>
+                              </button>
+
+                              {onPrintDispenSiswa && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPrintDispenSiswa(item)}
+                                  title="Pratinjau & Cetak / Unduh Word"
+                                  aria-label={`Cetak ${item.perihal}`}
+                                  className="w-7 h-7 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 inline-flex items-center justify-center transition-colors"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+
+                              {onDeleteDispenSiswa && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteDispenTarget(item)}
+                                  title="Hapus surat dispen siswa"
+                                  aria-label={`Hapus ${item.perihal}`}
+                                  className="w-7 h-7 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+              <span className="tabular-nums">
+                Menampilkan <strong className="text-zinc-800">{filteredDispenList.length}</strong> dari{' '}
+                <strong className="text-zinc-800">{sortedDispenList.length}</strong> surat dispen siswa
+              </span>
+              <span className="font-mono text-zinc-500">
+                NIP {user?.nip} · {user?.nama}
+              </span>
+            </div>
+          </section>
+        </>
       ) : (
         <>
 
@@ -1335,47 +1872,94 @@ export default function SuratKeluarPengajuanView({
               )}
             </div>
 
-            {/* Baris 3: Tanggal Kegiatan & Waktu Kegiatan (Jam Mulai - Jam Selesai) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Baris 3: Tanggal Kegiatan, Jam Mulai & Jam Selesai (Sejajar & Bebas Diedit) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
               <div>
-                <label
-                  htmlFor="sk-tgl-kegiatan"
-                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
-                >
-                  Tanggal Kegiatan <span className="text-[#CD0B20]">*</span>
-                </label>
-                <div className="relative">
-                  <Calendar
-                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="sk-tgl-kegiatan"
-                    type="date"
-                    value={tglKegiatan}
-                    onChange={(e) => {
-                      setTglKegiatan(e.target.value);
-                      if (formErrors.tglKegiatan) {
-                        setFormErrors((p) => ({ ...p, tglKegiatan: undefined }));
-                      }
-                    }}
-                    className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                      formErrors.tglKegiatan
-                        ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                        : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
-                    }`}
-                  />
+                <div className="h-5 flex items-center mb-1.5">
+                  <label
+                    htmlFor="sk-tgl-kegiatan"
+                    className="text-xs font-semibold text-zinc-700"
+                  >
+                    Tanggal Kegiatan <span className="text-[#CD0B20]">*</span>
+                  </label>
                 </div>
+                <input
+                  id="sk-tgl-kegiatan"
+                  type="date"
+                  value={tglKegiatan}
+                  onChange={(e) => {
+                    setTglKegiatan(e.target.value);
+                    if (formErrors.tglKegiatan) {
+                      setFormErrors((p) => ({ ...p, tglKegiatan: undefined }));
+                    }
+                  }}
+                  className={`w-full h-10 px-3.5 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                    formErrors.tglKegiatan
+                      ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                      : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                  }`}
+                />
                 {formErrors.tglKegiatan && (
                   <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.tglKegiatan}</p>
                 )}
               </div>
 
-              <div className="md:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <span className="text-xs font-semibold text-zinc-700">
-                    Waktu Kegiatan <span className="text-[#CD0B20]">*</span>
-                  </span>
+              <div>
+                <div className="h-5 flex items-center mb-1.5">
+                  <label
+                    htmlFor="sk-jam-mulai"
+                    className="text-xs font-semibold text-zinc-700"
+                  >
+                    Jam Mulai <span className="text-[#CD0B20]">*</span>
+                  </label>
+                </div>
+                <div className="relative">
+                  <Clock
+                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="sk-jam-mulai"
+                    type="text"
+                    inputMode="numeric"
+                    list="sk-time-presets"
+                    maxLength={8}
+                    value={jamMulai}
+                    onChange={(e) => {
+                      setJamMulai(e.target.value);
+                      if (formErrors.jamMulai || formErrors.jamSelesai) {
+                        setFormErrors((p) => ({
+                          ...p,
+                          jamMulai: undefined,
+                          jamSelesai: undefined,
+                        }));
+                      }
+                    }}
+                    onBlur={() => {
+                      const norm = normalizeTimeInput(jamMulai);
+                      if (norm) setJamMulai(norm);
+                    }}
+                    placeholder="08:00"
+                    className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                      formErrors.jamMulai
+                        ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                        : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                    }`}
+                  />
+                </div>
+                {formErrors.jamMulai && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamMulai}</p>
+                )}
+              </div>
+
+              <div>
+                <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="sk-jam-selesai"
+                    className="text-xs font-semibold text-zinc-700"
+                  >
+                    Jam Selesai {!jamSampaiSelesai && <span className="text-[#CD0B20]">*</span>}
+                  </label>
                   <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -1393,80 +1977,51 @@ export default function SuratKeluarPengajuanView({
                     </span>
                   </label>
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      htmlFor="sk-jam-mulai"
-                      className="block text-[11px] font-semibold text-zinc-500 mb-1"
-                    >
-                      Jam Mulai
-                    </label>
+                {jamSampaiSelesai ? (
+                  <button
+                    type="button"
+                    onClick={() => setJamSampaiSelesai(false)}
+                    title="Klik untuk ganti ke jam spesifik"
+                    className="w-full h-10 px-3.5 text-sm font-semibold text-[#CD0B20] bg-red-50/60 border border-red-200 rounded-lg flex items-center justify-between transition-colors hover:bg-red-50"
+                  >
+                    <span>s.d. Selesai</span>
+                    <span className="text-[11px] font-normal text-zinc-500">Ubah jam</span>
+                  </button>
+                ) : (
+                  <div className="relative">
+                    <Clock
+                      className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
                     <input
-                      id="sk-jam-mulai"
-                      type="time"
-                      value={jamMulai}
+                      id="sk-jam-selesai"
+                      type="text"
+                      inputMode="numeric"
+                      list="sk-time-presets"
+                      maxLength={8}
+                      value={jamSelesai}
                       onChange={(e) => {
-                        setJamMulai(e.target.value);
-                        if (formErrors.jamMulai || formErrors.jamSelesai) {
-                          setFormErrors((p) => ({
-                            ...p,
-                            jamMulai: undefined,
-                            jamSelesai: undefined,
-                          }));
+                        setJamSelesai(e.target.value);
+                        if (formErrors.jamSelesai) {
+                          setFormErrors((p) => ({ ...p, jamSelesai: undefined }));
                         }
                       }}
-                      className={`w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                        formErrors.jamMulai
+                      onBlur={() => {
+                        const norm = normalizeTimeInput(jamSelesai);
+                        if (norm) setJamSelesai(norm);
+                      }}
+                      placeholder="12:00"
+                      className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                        formErrors.jamSelesai
                           ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
                           : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
                       }`}
                     />
-                    {formErrors.jamMulai && (
-                      <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamMulai}</p>
-                    )}
                   </div>
-
-                  <div>
-                    <label
-                      htmlFor="sk-jam-selesai"
-                      className="block text-[11px] font-semibold text-zinc-500 mb-1"
-                    >
-                      Jam Selesai
-                    </label>
-                    {jamSampaiSelesai ? (
-                      <button
-                        type="button"
-                        onClick={() => setJamSampaiSelesai(false)}
-                        title="Klik untuk ganti ke jam spesifik"
-                        className="w-full h-10 px-3.5 text-sm font-semibold text-[#CD0B20] bg-red-50/60 border border-red-200 rounded-lg flex items-center justify-between transition-colors hover:bg-red-50"
-                      >
-                        <span>s.d. Selesai</span>
-                        <span className="text-[11px] font-normal text-zinc-500">Ubah jam</span>
-                      </button>
-                    ) : (
-                      <input
-                        id="sk-jam-selesai"
-                        type="time"
-                        value={jamSelesai}
-                        onChange={(e) => {
-                          setJamSelesai(e.target.value);
-                          if (formErrors.jamSelesai) {
-                            setFormErrors((p) => ({ ...p, jamSelesai: undefined }));
-                          }
-                        }}
-                        className={`w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                          formErrors.jamSelesai
-                            ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                            : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
-                        }`}
-                      />
-                    )}
-                    {formErrors.jamSelesai && (
-                      <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamSelesai}</p>
-                    )}
-                  </div>
-                </div>
+                )}
+                {formErrors.jamSelesai && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamSelesai}</p>
+                )}
               </div>
             </div>
 
@@ -2071,12 +2626,20 @@ export default function SuratKeluarPengajuanView({
                     </label>
                     <input
                       id="proses-jam-mulai"
-                      type="time"
+                      type="text"
+                      inputMode="numeric"
+                      list="sk-time-presets"
+                      maxLength={8}
                       value={processJamMulai}
                       onChange={(e) => {
                         setProcessJamMulai(e.target.value);
                         if (processError) setProcessError('');
                       }}
+                      onBlur={() => {
+                        const norm = normalizeTimeInput(processJamMulai);
+                        if (norm) setProcessJamMulai(norm);
+                      }}
+                      placeholder="08:00"
                       className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -2100,12 +2663,20 @@ export default function SuratKeluarPengajuanView({
                     ) : (
                       <input
                         id="proses-jam-selesai"
-                        type="time"
+                        type="text"
+                        inputMode="numeric"
+                        list="sk-time-presets"
+                        maxLength={8}
                         value={processJamSelesai}
                         onChange={(e) => {
                           setProcessJamSelesai(e.target.value);
                           if (processError) setProcessError('');
                         }}
+                        onBlur={() => {
+                          const norm = normalizeTimeInput(processJamSelesai);
+                          if (norm) setProcessJamSelesai(norm);
+                        }}
+                        placeholder="12:00"
                         className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     )}
@@ -2321,9 +2892,17 @@ export default function SuratKeluarPengajuanView({
                     </label>
                     <input
                       id="edit-own-jam-mulai"
-                      type="time"
+                      type="text"
+                      inputMode="numeric"
+                      list="sk-time-presets"
+                      maxLength={8}
                       value={editOwnJamMulai}
                       onChange={(e) => setEditOwnJamMulai(e.target.value)}
+                      onBlur={() => {
+                        const norm = normalizeTimeInput(editOwnJamMulai);
+                        if (norm) setEditOwnJamMulai(norm);
+                      }}
+                      placeholder="08:00"
                       className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -2346,9 +2925,17 @@ export default function SuratKeluarPengajuanView({
                     ) : (
                       <input
                         id="edit-own-jam-selesai"
-                        type="time"
+                        type="text"
+                        inputMode="numeric"
+                        list="sk-time-presets"
+                        maxLength={8}
                         value={editOwnJamSelesai}
                         onChange={(e) => setEditOwnJamSelesai(e.target.value)}
+                        onBlur={() => {
+                          const norm = normalizeTimeInput(editOwnJamSelesai);
+                          if (norm) setEditOwnJamSelesai(norm);
+                        }}
+                        placeholder="12:00"
                         className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     )}
@@ -2688,6 +3275,300 @@ export default function SuratKeluarPengajuanView({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
               >
                 {deletingLomba && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Ya, Hapus</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ACC & PENOMORAN SURAT DISPEN SISWA (KHUSUS SUPER ADMIN) */}
+      {canManageCrud && dispenTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sk-dispen-acc-title"
+          onClick={() => !savingDispen && setDispenTarget(null)}
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-semibold text-[#CD0B20]">
+                  SURAT DISPEN SISWA · {dispenTarget.nama_pemohon || dispenTarget.created_by}
+                </p>
+                <h2
+                  id="sk-dispen-acc-title"
+                  className="font-display text-lg font-bold text-zinc-950 mt-0.5 leading-snug"
+                >
+                  {dispenTarget.perihal}
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  {dispenTarget.penerima_tujuan ? `Kepada Yth. ${dispenTarget.penerima_tujuan} · ` : ''}
+                  {dispenTarget.kota_surat || 'Purwokerto'}, {formatTanggalIndo(dispenTarget.tgl_surat)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDispen}
+                onClick={() => setDispenTarget(null)}
+                aria-label="Tutup modal ACC Surat Dispen Siswa"
+                className="w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-6 space-y-5">
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="text-zinc-400 block">Nama Kegiatan / Lomba</span>
+                    <span className="font-semibold text-zinc-900">{dispenTarget.nama_kegiatan}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Penyelenggara</span>
+                    <span className="font-semibold text-zinc-900">{dispenTarget.penyelenggara || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Hari / Tanggal</span>
+                    <span className="font-medium text-zinc-800">{dispenTarget.tanggal_kegiatan}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Waktu</span>
+                    <span className="font-medium text-zinc-800">{dispenTarget.waktu_kegiatan || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Tempat</span>
+                    <span className="font-medium text-zinc-800">{dispenTarget.tempat_kegiatan || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Keterangan</span>
+                    <span className="font-medium text-zinc-800">
+                      {dispenTarget.keterangan_kegiatan || dispenTarget.keterangan_tambahan || '-'}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-zinc-400 block">Lampiran &amp; Tujuan</span>
+                    <span className="font-medium text-zinc-800">
+                      Lamp: {dispenTarget.lampiran || '-'} · {dispenTarget.nama_sekolah || 'SMK Telkom Purwokerto'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="border border-zinc-200 rounded-lg overflow-hidden bg-white">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-600">
+                        <th className="py-2 px-3 w-10 text-center font-semibold">No</th>
+                        <th className="py-2 px-3 font-semibold">Nama</th>
+                        <th className="py-2 px-3 font-semibold">NIS</th>
+                        <th className="py-2 px-3 font-semibold">Kelas</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {(Array.isArray(dispenTarget.daftar_peserta) ? dispenTarget.daftar_peserta : []).map(
+                        (p, idx) => (
+                          <tr key={`peserta-dispen-acc-${idx}`}>
+                            <td className="py-2 px-3 text-center font-mono text-zinc-500">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2 px-3 font-medium text-zinc-900">{p.nama}</td>
+                            <td className="py-2 px-3 font-mono text-zinc-700 tabular-nums">{p.nis}</td>
+                            <td className="py-2 px-3 text-zinc-700">{p.kelas}</td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <form id="sk-dispen-acc-form" onSubmit={handleSaveDispenAcc} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-zinc-800">
+                    Keputusan ACC Super Admin
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {['Menunggu ACC', 'Disetujui', 'Selesai', 'Ditolak'].map((st) => {
+                      const selected = dispenStatus === st;
+                      const activeCls =
+                        st === 'Disetujui' || st === 'Selesai'
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500/30'
+                          : st === 'Ditolak'
+                          ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20] ring-1 ring-[#CD0B20]/30'
+                          : 'bg-amber-50 border-amber-500 text-amber-900 ring-1 ring-amber-500/30';
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setDispenStatus(st)}
+                          className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-all text-center whitespace-nowrap ${
+                            selected
+                              ? activeCls
+                              : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                          }`}
+                        >
+                          {st === 'Disetujui' ? 'Disetujui (ACC)' : st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="sk-dispen-nomor" className="text-xs font-semibold text-zinc-800">
+                      Nomor Surat Resmi
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAutoNomorDispen}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                    >
+                      <Sparkles className="w-3 h-3" aria-hidden="true" />
+                      <span>Isi Nomor Otomatis</span>
+                    </button>
+                  </div>
+                  <input
+                    id="sk-dispen-nomor"
+                    type="text"
+                    maxLength={120}
+                    value={dispenNomor}
+                    onChange={(e) => setDispenNomor(e.target.value)}
+                    placeholder="Contoh: SMKTel.016/SIS/DOY/KS-00/12/2026"
+                    className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="sk-dispen-keterangan" className="block text-xs font-semibold text-zinc-800">
+                    Keterangan (Kolom Tabel Waktu Kegiatan — Bisa Diedit)
+                  </label>
+                  <input
+                    id="sk-dispen-keterangan"
+                    type="text"
+                    maxLength={250}
+                    value={dispenKeterangan}
+                    onChange={(e) => setDispenKeterangan(e.target.value)}
+                    placeholder="Contoh: Latihan intensif / Pembinaan LKS (kosongkan untuk '-')"
+                    className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <PenandatanganFieldset
+                  value={dispenSig}
+                  onChange={setDispenSig}
+                  pegawaiList={pegawaiList}
+                  compact
+                />
+
+                <div className="space-y-1.5">
+                  <label htmlFor="sk-dispen-note" className="block text-xs font-semibold text-zinc-800">
+                    Catatan Super Admin untuk Pengaju (Opsional)
+                  </label>
+                  <textarea
+                    id="sk-dispen-note"
+                    rows={2}
+                    value={dispenNote}
+                    onChange={(e) => setDispenNote(e.target.value)}
+                    placeholder="Contoh: Surat dispen siswa telah di-ACC dan diberi nomor resmi."
+                    className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none resize-y"
+                  />
+                </div>
+              </form>
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-zinc-200/80 bg-zinc-50/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              {onPrintDispenSiswa ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPrintDispenSiswa({
+                      ...dispenTarget,
+                      nomor_surat: dispenNomor.trim() || dispenTarget.nomor_surat,
+                      keterangan_kegiatan:
+                        dispenKeterangan.trim() || dispenTarget.keterangan_kegiatan || '-',
+                      tgl_penandatanganan: dispenSig.tanggal_surat || dispenTarget.tgl_surat,
+                      penandatangan_tipe: dispenSig.penandatangan_tipe,
+                      jabatan_penandatangan: dispenSig.jabatan_penandatangan,
+                      nama_penandatangan: dispenSig.nama_penandatangan,
+                      nip_penandatangan: dispenSig.nip_penandatangan,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Pratinjau / Word</span>
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingDispen}
+                  onClick={() => setDispenTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  form="sk-dispen-acc-form"
+                  disabled={savingDispen}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
+                >
+                  {savingDispen && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Simpan Keputusan ACC</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KONFIRMASI HAPUS SURAT DISPEN SISWA */}
+      {canManageCrud && deleteDispenTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sk-delete-dispen-title"
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="space-y-1.5">
+              <h2 id="sk-delete-dispen-title" className="font-display text-base font-bold text-zinc-950">
+                Hapus Surat Dispen Siswa?
+              </h2>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Pengajuan <strong className="text-zinc-900">{deleteDispenTarget.perihal}</strong> oleh{' '}
+                <strong className="text-zinc-900">
+                  {deleteDispenTarget.nama_pemohon || deleteDispenTarget.created_by}
+                </strong>{' '}
+                akan dihapus permanen.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingDispen}
+                onClick={() => setDeleteDispenTarget(null)}
+                className="px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingDispen}
+                onClick={handleConfirmDeleteDispen}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
+              >
+                {deletingDispen && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Ya, Hapus</span>
               </button>
             </div>

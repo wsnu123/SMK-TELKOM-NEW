@@ -911,7 +911,6 @@ export default function SuratModal({
                   {(formData.kategori_surat_masuk === 'mahasiswa'
                     ? [
                         'Permintaan Surat Mahasiswa (Observasi / Penelitian / Magang)',
-                        'Pengambilan Surat Mahasiswa',
                       ]
                     : [
                         'Surat Keterangan Siswa Aktif',
@@ -1231,7 +1230,6 @@ export default function SuratModal({
                   <option value="Surat Tidak Ada UN / SKHUN">Surat Tidak Ada UN / SKHUN</option>
                   <option value="Surat SKKB">Surat SKKB (Kelakuan Baik)</option>
                   <option value="Permintaan Surat Mahasiswa">Permintaan Surat Mahasiswa</option>
-                  <option value="Pengambilan Surat Mahasiswa">Pengambilan Surat Mahasiswa</option>
                   <option value="Surat Rekomendasi DIGI UP">Surat Rekomendasi DIGI UP</option>
                   <option value="Surat Alumni">Surat Alumni</option>
                   <option value="Surat Keluar Lainnya">Surat Keluar Lainnya</option>

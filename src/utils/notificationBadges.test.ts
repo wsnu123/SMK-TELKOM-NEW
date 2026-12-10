@@ -211,4 +211,27 @@ test('computeRoleNotificationBadges counts pending pengantar_lomba for Super Adm
   assert.equal(staf.pengantarLomba, 1);
 });
 
+test('computeRoleNotificationBadges counts pending dispen_siswa for Super Admin and Staf Unit', () => {
+  const dispenSiswaList = [
+    { id: 'ds1', status_surat: 'Menunggu ACC', nip_pemohon: '20860016' },
+    { id: 'ds2', status_surat: 'Disetujui', nip_pemohon: '20860016' },
+    { id: 'ds3', status_surat: 'Menunggu ACC', nip_pemohon: '20900099' },
+  ];
+
+  const superAdmin = computeRoleNotificationBadges({
+    roleFlags: { isSuperAdmin: true, isAdminTU: true },
+    dispenSiswaList,
+  });
+  assert.equal(superAdmin.pendingDispenSiswaAdmin, 2);
+  assert.equal(superAdmin.suratKeluar, 2);
+
+  const staf = computeRoleNotificationBadges({
+    roleFlags: { isStafUnit: true },
+    userNip: '20860016',
+    dispenSiswaList,
+  });
+  assert.equal(staf.myPendingDispenSiswa, 1);
+  assert.equal(staf.dispenSiswa, 1);
+});
+
 

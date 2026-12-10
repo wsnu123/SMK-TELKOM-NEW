@@ -44,6 +44,7 @@ export function getResiCategoryFromCode(raw) {
  *   bookingList?: Array<Record<string, any>>,
  *   sertifikatList?: Array<Record<string, any>>,
  *   pengantarLombaList?: Array<Record<string, any>>,
+ *   dispenSiswaList?: Array<Record<string, any>>,
  * }} [params]
  */
 export function computeRoleNotificationBadges({
@@ -57,6 +58,7 @@ export function computeRoleNotificationBadges({
   bookingList = [],
   sertifikatList = [],
   pengantarLombaList = [],
+  dispenSiswaList = [],
 } = {}) {
   const {
     isSuperAdmin = false,
@@ -180,13 +182,29 @@ export function computeRoleNotificationBadges({
     );
   }).length;
 
+  const pendingDispenSiswaAdmin = dispenSiswaList.filter(
+    (item) => (item.status_surat || 'Menunggu ACC') === 'Menunggu ACC'
+  ).length;
+
+  const myPendingDispenSiswa = dispenSiswaList.filter((item) => {
+    if ((item.status_surat || 'Menunggu ACC') !== 'Menunggu ACC') return false;
+    if (!normalizedNip) return false;
+    return (
+      String(item.nip_pemohon || '').trim() === normalizedNip ||
+      String(item.created_by || '').trim() === normalizedNip
+    );
+  }).length;
+
   const receiverDisposisiUnitCount = pendingUnitDisposisi + pendingWakaSuratMasuk;
 
   // Map counts directly to sidebar menu keys
   const sidebarBadges = {
     'meja-kepsek': isKepsek ? pendingKepsek : 0,
     'masuk': isAdminTU || isSuperAdmin ? pendingSuratMasukAdmin : 0,
-    'keluar': isAdminTU || isSuperAdmin ? pendingSuratKeluarAdmin + pendingPengantarLombaAdmin : 0,
+    'keluar':
+      isAdminTU || isSuperAdmin
+        ? pendingSuratKeluarAdmin + pendingPengantarLombaAdmin + pendingDispenSiswaAdmin
+        : 0,
     'disposisi': isWaka || isKepalaTU
       ? pendingUnitDisposisi
       : isKepsek
@@ -205,6 +223,7 @@ export function computeRoleNotificationBadges({
     'tugas-unit': isStafUnit ? assignedToMeDisposisi : 0,
     'pengajuan-surat': isStafUnit ? myPendingSurat : 0,
     'pengantar-lomba': isStafUnit || isWaka ? myPendingPengantarLomba : 0,
+    'dispen-siswa': isStafUnit || isWaka ? myPendingDispenSiswa : 0,
   };
 
   let totalActionRequired = 0;
@@ -215,6 +234,7 @@ export function computeRoleNotificationBadges({
       pendingSuratKeluarAdmin +
       pendingGuestTickets +
       pendingPengantarLombaAdmin +
+      pendingDispenSiswaAdmin +
       pendingSertifikatAll;
   } else if (isSuperAdmin) {
     totalActionRequired =
@@ -222,6 +242,7 @@ export function computeRoleNotificationBadges({
       pendingSuratKeluarAdmin +
       pendingGuestTickets +
       pendingPengantarLombaAdmin +
+      pendingDispenSiswaAdmin +
       pendingSertifikatAll;
   } else if (isKepsek) {
     totalActionRequired = pendingKepsek + activeDisposisiAll;
@@ -234,6 +255,7 @@ export function computeRoleNotificationBadges({
       pendingSuratKeluarAdmin +
       pendingGuestTickets +
       pendingPengantarLombaAdmin +
+      pendingDispenSiswaAdmin +
       pendingSertifikatAll;
   } else if (isAdminTU) {
     totalActionRequired =
@@ -241,12 +263,14 @@ export function computeRoleNotificationBadges({
       pendingSuratKeluarAdmin +
       pendingGuestTickets +
       pendingPengantarLombaAdmin +
+      pendingDispenSiswaAdmin +
       pendingSertifikatAll;
   } else {
     totalActionRequired =
       assignedToMeDisposisi +
       myPendingSurat +
       myPendingPengantarLomba +
+      myPendingDispenSiswa +
       myRevisionOrPendingSertifikat;
   }
 
@@ -261,8 +285,10 @@ export function computeRoleNotificationBadges({
     assignedToMeDisposisi,
     pendingGuestTickets,
     pendingPengantarLombaAdmin,
+    pendingDispenSiswaAdmin,
     myPendingSurat,
     myPendingPengantarLomba,
+    myPendingDispenSiswa,
     waitingBookings,
     pendingSertifikatAll,
     myRevisionOrPendingSertifikat,
@@ -275,6 +301,7 @@ export function computeRoleNotificationBadges({
     permohonanTamu: sidebarBadges['tamu'],
     sertifikat: sidebarBadges['sertifikat'],
     pengantarLomba: sidebarBadges['pengantar-lomba'],
+    dispenSiswa: sidebarBadges['dispen-siswa'],
     sidebarBadges,
     totalActionRequired,
   };

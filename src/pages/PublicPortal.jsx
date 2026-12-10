@@ -835,7 +835,7 @@ export default function PublicPortal({
               {
                 id: 'mahasiswa',
                 title: 'Mahasiswa',
-                desc: 'Surat observasi, riset & ambil surat',
+                desc: 'Surat observasi, penelitian & magang',
                 Icon: BookOpen,
               },
               {

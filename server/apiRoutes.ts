@@ -116,7 +116,12 @@ function filterCollectionForUser(
     return rows.filter((row) => isRecordOwnedByUser(user, row));
   }
 
-  if (col === 'permohonan_tamu' || col === 'sertifikat_guru' || col === 'pengantar_lomba') {
+  if (
+    col === 'permohonan_tamu' ||
+    col === 'sertifikat_guru' ||
+    col === 'pengantar_lomba' ||
+    col === 'dispen_siswa'
+  ) {
     const userNip = String(user.nip || '').trim().toLowerCase();
     return rows.filter(
       (row) =>
@@ -206,7 +211,8 @@ function canMutateCollectionRecord(
       return false;
     }
 
-    case 'pengantar_lomba': {
+    case 'pengantar_lomba':
+    case 'dispen_siswa': {
       if (isServerKepsek(user)) return false;
       if (action === 'create') {
         return user.role === 'Staf Unit' || user.role === 'Waka';
@@ -457,6 +463,11 @@ export function createApiRouter() {
           'pengantar_lomba',
           getCollection('pengantar_lomba')
         ),
+        dispen_siswa: filterCollectionForUser(
+          user,
+          'dispen_siswa',
+          getCollection('dispen_siswa')
+        ),
         sertifikat_guru: filterCollectionForUser(
           user,
           'sertifikat_guru',
@@ -567,7 +578,7 @@ export function createApiRouter() {
         record.status_surat = 'Menunggu Diproses';
         record.nomor_surat = '';
       }
-      if (col === 'pengantar_lomba' && !isServerCrudAdmin(user)) {
+      if ((col === 'pengantar_lomba' || col === 'dispen_siswa') && !isServerCrudAdmin(user)) {
         record.nip_pemohon = user.nip;
         record.nama_pemohon = user.nama;
         record.status_surat = 'Menunggu ACC';
@@ -681,7 +692,7 @@ export function createApiRouter() {
           created_by: existing.created_by,
           created_at: existing.created_at,
         };
-      } else if (col === 'pengantar_lomba' && !isServerCrudAdmin(user)) {
+      } else if ((col === 'pengantar_lomba' || col === 'dispen_siswa') && !isServerCrudAdmin(user)) {
         // Employees can edit manual fields on their own Pengantar Lomba; Super Admin controls ACC & letter numbering.
         const nextStatusForEmployee =
           existing.status_surat === 'Ditolak' ? 'Menunggu ACC' : existing.status_surat;
