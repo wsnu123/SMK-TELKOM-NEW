@@ -113,6 +113,10 @@ export default function PrintPreviewModal({
   if (!open) return null;
 
   const canEditSignatory = Boolean(suratContext?.surat && suratContext?.mode !== 'masuk');
+  const isPengantarLombaTemplate = Boolean(
+    suratContext?.mode === 'pengantar_lomba' ||
+      suratContext?.surat?.jenis_template === 'pengantar_lomba'
+  );
 
   const handlePrint = () => {
     try {
@@ -177,7 +181,7 @@ export default function PrintPreviewModal({
                 }`}
               >
                 <UserCheck className="w-4 h-4" aria-hidden="true" />
-                <span>Judul &amp; Penandatangan</span>
+                <span>{isPengantarLombaTemplate ? 'Kop & Penandatangan' : 'Judul & Penandatangan'}</span>
               </button>
             )}
             <button
@@ -212,45 +216,51 @@ export default function PrintPreviewModal({
           <div className="px-5 sm:px-6 py-3 border-b border-zinc-200 bg-zinc-50 space-y-2.5 max-h-[38vh] overflow-y-auto">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
               {/* Pengubah Judul Surat Live */}
-              <div className="lg:col-span-8 rounded-xl border border-zinc-200 bg-white p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="preview-judul-surat"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
-                  >
-                    <Type className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
-                    <span>Judul Surat (Bisa Diganti Langsung)</span>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {JUDUL_SURAT_PRESETS.slice(0, 4).map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setJudulSurat(preset)}
-                        className={`px-2 py-0.5 text-[10px] font-semibold rounded border transition-colors ${
-                          judulSurat.toUpperCase() === preset
-                            ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
-                            : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
+              {!isPengantarLombaTemplate && (
+                <div className="lg:col-span-8 rounded-xl border border-zinc-200 bg-white p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="preview-judul-surat"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
+                    >
+                      <Type className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                      <span>Judul Surat (Bisa Diganti Langsung)</span>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {JUDUL_SURAT_PRESETS.slice(0, 4).map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setJudulSurat(preset)}
+                          className={`px-2 py-0.5 text-[10px] font-semibold rounded border transition-colors ${
+                            judulSurat.toUpperCase() === preset
+                              ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  <input
+                    id="preview-judul-surat"
+                    type="text"
+                    maxLength={120}
+                    value={judulSurat}
+                    onChange={(e) => setJudulSurat(e.target.value)}
+                    placeholder="Ketik judul surat, mis. SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR"
+                    className="w-full h-9 px-3 text-xs font-semibold uppercase tracking-wide bg-zinc-50/70 focus:bg-white border border-zinc-200 focus:border-[#CD0B20] rounded-lg text-zinc-900 outline-none"
+                  />
                 </div>
-                <input
-                  id="preview-judul-surat"
-                  type="text"
-                  maxLength={120}
-                  value={judulSurat}
-                  onChange={(e) => setJudulSurat(e.target.value)}
-                  placeholder="Ketik judul surat, mis. SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR"
-                  className="w-full h-9 px-3 text-xs font-semibold uppercase tracking-wide bg-zinc-50/70 focus:bg-white border border-zinc-200 focus:border-[#CD0B20] rounded-lg text-zinc-900 outline-none"
-                />
-              </div>
+              )}
 
               {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
-              <div className="lg:col-span-4 rounded-xl border border-zinc-200 bg-white p-3 flex flex-col justify-between gap-2">
+              <div
+                className={`${
+                  isPengantarLombaTemplate ? 'lg:col-span-12' : 'lg:col-span-4'
+                } rounded-xl border border-zinc-200 bg-white p-3 flex flex-col justify-between gap-2`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
                     <ArrowDownToLine className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />

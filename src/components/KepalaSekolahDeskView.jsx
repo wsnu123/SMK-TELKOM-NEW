@@ -23,6 +23,7 @@ import {
 import {
   formatPejabatPenerimaLabel,
   getPejabatPenerimaByUnit,
+  isSuratMasukVisibleToKepsek,
   SIFAT_SURAT_OPTIONS,
   UNIT_OPTIONS,
 } from '../firebase';
@@ -90,11 +91,11 @@ export default function KepalaSekolahDeskView({
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Surat masuk yang diteruskan Admin TU ke Kepala Sekolah
+  // Surat masuk yang diteruskan ke Kepala Sekolah, POH KS, atau KS & Waka
   const pendingForKepsek = useMemo(() => {
     const priority = { Segera: 0, Rahasia: 1, Penting: 2, Biasa: 3 };
     return suratMasukList
-      .filter((s) => s.status_surat === 'Diteruskan ke Kepsek')
+      .filter((s) => isSuratMasukVisibleToKepsek(s))
       .sort((a, b) => {
         const pDiff = (priority[a.sifat_surat] ?? 3) - (priority[b.sifat_surat] ?? 3);
         if (pDiff !== 0) return pDiff;
@@ -209,9 +210,8 @@ export default function KepalaSekolahDeskView({
               Selamat datang, {user?.nama}
             </h1>
             <p className="text-xs sm:text-sm text-red-50/90 leading-relaxed">
-              Hanya Kepala Sekolah yang berwenang memberikan ACC &amp; menerbitkan disposisi surat
-              masuk. Arahan yang Anda ACC langsung diteruskan ke Waka / Kepala TU terkait untuk
-              menunjuk guru atau karyawan pelaksana.
+              Kepala Sekolah (serta POH Kepala Sekolah / Waka sesuai tujuan surat) dapat memberikan
+              ACC &amp; menerbitkan disposisi surat masuk untuk ditindaklanjuti unit kerja terkait.
             </p>
           </div>
 
@@ -365,7 +365,11 @@ export default function KepalaSekolahDeskView({
                       </span>
                       <span className="text-zinc-300">·</span>
                       <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                        Diteruskan Admin TU
+                        {surat.status_surat === 'Diteruskan ke POH KS'
+                          ? `POH KS${surat.tujuan_poh_jabatan ? ` · ${surat.tujuan_poh_jabatan}` : ''}`
+                          : surat.tujuan_disposisi_role === 'kepsek_waka'
+                          ? 'Untuk Kepala Sekolah & Waka'
+                          : 'Diteruskan Admin TU'}
                       </span>
                     </div>
 
@@ -440,7 +444,7 @@ export default function KepalaSekolahDeskView({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                         <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-                        ACC KS
+                        ACC {d.dari_pimpinan || 'Kepala Sekolah'}
                       </span>
                       <span className="text-xs font-bold text-[#CD0B20] bg-red-50 border border-red-200/80 px-2 py-0.5 rounded-md">
                         {d.pejabat_penerima || formatPejabatPenerimaLabel(d.tujuan_unit)}
@@ -458,7 +462,9 @@ export default function KepalaSekolahDeskView({
                     <p className="text-xs font-bold text-zinc-900">{d.asal_surat}</p>
                     <p className="text-xs text-zinc-600">{d.perihal}</p>
                     <p className="text-xs text-zinc-800 bg-zinc-50 border border-zinc-200/70 rounded-lg px-3 py-2 mt-1">
-                      <span className="font-semibold text-zinc-500">Arahan KS: </span>
+                      <span className="font-semibold text-zinc-500">
+                        Arahan {d.dari_pimpinan || 'Pimpinan'}:{' '}
+                      </span>
                       {d.instruksi}
                     </p>
 

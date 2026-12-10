@@ -8,6 +8,7 @@ import {
   generateAutoNomorSurat,
   generateAutoNomorSuratMasuk,
   generateResiCode,
+  getDefaultForwardStatusForSurat,
   getDisposisiUnitsForUser,
   isAuthorizedCrudAdmin,
   isDisposisiReceiver,
@@ -35,7 +36,7 @@ import AttachmentPreviewModal from '../components/AttachmentPreviewModal';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import PrintPreviewModal from '../components/PrintPreviewModal';
 import TutorialVideoModal from '../components/TutorialVideoModal';
-import BookingFasilitasView, { timesOverlap } from '../components/BookingFasilitasView';
+import { timesOverlap } from '../components/BookingFasilitasView';
 import DisposisiView from '../components/DisposisiView';
 import PermohonanTamuAdminView from '../components/PermohonanTamuAdminView';
 import KelolaAdminView from '../components/KelolaAdminView';
@@ -44,6 +45,7 @@ import StafUnitInboxView from '../components/StafUnitInboxView';
 import DataSiswaView from '../components/DataSiswaView';
 import DataGuruView from '../components/DataGuruView';
 import PengajuanSuratGuruView from '../components/PengajuanSuratGuruView';
+import PengantarLombaView from '../components/PengantarLombaView';
 import SertifikatGuruTpaView from '../components/SertifikatGuruTpaView';
 import RekapitulasiView from '../components/RekapitulasiView';
 import { computeRoleNotificationBadges } from '../utils/notificationBadges';
@@ -99,6 +101,8 @@ function getStatusSuratBadgeClass(status) {
     case 'Selesai':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
     case 'Diteruskan ke Kepsek':
+    case 'Diteruskan ke POH KS':
+    case 'Diteruskan ke Waka':
       return 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100';
     case 'Menunggu TTD':
     case 'Didisposisi':
@@ -205,7 +209,7 @@ export default function Dashboard({
   const isReceiver = isDisposisiReceiver(user);
   const isStafUnit = user?.role === 'Staf Unit' && !isWaka;
   const isAdminTU = !isKepsek && !isStafUnit && !isWaka;
-  const canApproveDisposisi = isKepsek;
+  const canApproveDisposisi = isKepsek || isWaka || isKepalaTU;
   const canManageCrud = !isKepsek && !isStafUnit && !isWaka && isAuthorizedCrudAdmin(user);
   const canCreateSurat = canManageCrud || isStafUnit || isWaka;
   const canEditSurat = (surat) =>
@@ -221,21 +225,38 @@ export default function Dashboard({
     : 'dashboard';
 
   const KEPSEK_ALLOWED_VIEWS = useMemo(
-    () => ['meja-kepsek', 'disposisi', 'booking-fasilitas', 'data-siswa', 'data-guru'],
+    () => ['meja-kepsek', 'disposisi', 'data-siswa', 'data-guru'],
     []
   );
 
   const sanitizeViewForRole = useCallback(
     (candidate) => {
       if (!candidate) return defaultHomeView;
+      if (candidate === 'booking-fasilitas') return defaultHomeView;
       if (candidate === 'kelola-admin' && !canManageAdmin) return defaultHomeView;
+      if (candidate === 'meja-kepsek' && !isKepsek) return defaultHomeView;
+      if (candidate === 'disposisi' && !isKepsek && !isWaka) {
+        return isKepalaTU ? 'disposisi-unit' : defaultHomeView;
+      }
+      if (candidate === 'disposisi-unit' && !isWaka && !isKepalaTU && !isStafUnit) {
+        return defaultHomeView;
+      }
       if (candidate === 'permohonan-tamu') return canManageCrud ? 'permintaan-surat' : defaultHomeView;
       if (candidate === 'permintaan-surat' && !canManageCrud) return defaultHomeView;
       if (isKepsek && !KEPSEK_ALLOWED_VIEWS.includes(candidate)) return 'meja-kepsek';
       if (isStafUnit && (candidate === 'agenda-masuk' || candidate === 'rekapitulasi')) return 'agenda-keluar';
       return candidate;
     },
-    [defaultHomeView, canManageAdmin, canManageCrud, isKepsek, isStafUnit, KEPSEK_ALLOWED_VIEWS]
+    [
+      defaultHomeView,
+      canManageAdmin,
+      canManageCrud,
+      isKepsek,
+      isWaka,
+      isKepalaTU,
+      isStafUnit,
+      KEPSEK_ALLOWED_VIEWS,
+    ]
   );
 
   const resolvedInitialView = sanitizeViewForRole(urlView);
@@ -269,6 +290,7 @@ export default function Dashboard({
   const [dataSiswaIndividuList, setDataSiswaIndividuList] = useState([]);
   const [dataGuruList, setDataGuruList] = useState([]);
   const [sertifikatList, setSertifikatList] = useState([]);
+  const [pengantarLombaList, setPengantarLombaList] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Pencarian & Filter
@@ -328,6 +350,9 @@ export default function Dashboard({
         break;
       case 'sertifikat_guru':
         setSertifikatList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
+        break;
+      case 'pengantar_lomba':
+        setPengantarLombaList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
         break;
       case 'data_siswa':
         setDataSiswaList(safeRows);
@@ -562,6 +587,7 @@ export default function Dashboard({
         permohonanTamuList: guestTickets,
         bookingList,
         sertifikatList,
+        pengantarLombaList,
       }),
     [
       user,
@@ -576,6 +602,7 @@ export default function Dashboard({
       guestTickets,
       bookingList,
       sertifikatList,
+      pengantarLombaList,
     ]
   );
 
@@ -612,10 +639,30 @@ export default function Dashboard({
       setMobileNavOpen(false);
       return;
     }
+    if (view === 'meja-kepsek' && !isKepsek) {
+      navigateToView(defaultHomeView);
+      setMobileNavOpen(false);
+      return;
+    }
+    if (view === 'disposisi' && !isKepsek && !isWaka) {
+      navigateToView(isKepalaTU ? 'disposisi-unit' : defaultHomeView);
+      setMobileNavOpen(false);
+      return;
+    }
+    if (view === 'disposisi-unit' && !isWaka && !isKepalaTU && !isStafUnit) {
+      navigateToView(defaultHomeView);
+      setMobileNavOpen(false);
+      return;
+    }
+    if (view === 'booking-fasilitas') {
+      navigateToView(defaultHomeView);
+      setMobileNavOpen(false);
+      return;
+    }
     if (isKepsek && !KEPSEK_ALLOWED_VIEWS.includes(view)) {
       showToast(
         'error',
-        'Akses Kepala Sekolah difokuskan khusus untuk Meja Disposisi, Booking Fasilitas, dan Data Induk.'
+        'Akses Kepala Sekolah difokuskan khusus untuk Meja Disposisi dan Data Induk.'
       );
       navigateToView('meja-kepsek');
       return;
@@ -739,6 +786,10 @@ export default function Dashboard({
             ? `Permintaan surat ${payload.nomor_surat} berhasil dicatat.`
             : isMasuk && payload.status_surat === 'Diteruskan ke Kepsek'
             ? `Surat masuk ${payload.nomor_surat} berhasil dibuat & langsung dikirim ke Meja Kepala Sekolah.`
+            : isMasuk && payload.status_surat === 'Diteruskan ke POH KS'
+            ? `Surat masuk ${payload.nomor_surat} berhasil dibuat & dikirim ke POH Kepala Sekolah.`
+            : isMasuk && payload.status_surat === 'Diteruskan ke Waka'
+            ? `Surat masuk ${payload.nomor_surat} berhasil dibuat & dikirim ke menu ACC Waka.`
             : `${isMasuk ? 'Surat masuk' : 'Surat keluar'} ${payload.nomor_surat} berhasil dicatat.`
         );
       }
@@ -806,7 +857,9 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        `Pengajuan "${item.perihal}" diperbarui menjadi ${updates.status_surat}.`
+        updates.status_surat && updates.status_surat !== item.status_surat
+          ? `Pengajuan "${updates.perihal || item.perihal}" diperbarui menjadi ${updates.status_surat}.`
+          : `Perubahan jadwal & rincian pengajuan "${updates.perihal || item.perihal}" berhasil disimpan.`
       );
       return saved;
     } catch (error) {
@@ -837,31 +890,51 @@ export default function Dashboard({
   };
 
   const handleForwardToKepsek = async (surat) => {
+    const nextStatus = getDefaultForwardStatusForSurat(surat);
+    const destLabel =
+      nextStatus === 'Diteruskan ke POH KS'
+        ? surat?.tujuan_poh_nama
+          ? `POH Kepala Sekolah (${surat.tujuan_poh_nama})`
+          : 'POH Kepala Sekolah'
+        : nextStatus === 'Diteruskan ke Waka'
+        ? 'Menu ACC Waka'
+        : 'Meja Kepala Sekolah';
     try {
       const saved = await updateCollectionItem('surat_masuk', surat.id, {
-        status_surat: 'Diteruskan ke Kepsek',
+        status_surat: nextStatus,
       });
       if (saved) {
         setSuratMasukList((prev) =>
           sortSuratList(prev.map((item) => (item.id === saved.id ? saved : item)))
         );
       }
-      showToast('success', `Surat ${surat.nomor_surat} diteruskan ke Meja Kepala Sekolah.`);
+      showToast('success', `Surat ${surat.nomor_surat} diteruskan ke ${destLabel}.`);
     } catch (error) {
-      console.error('Gagal meneruskan surat ke Kepala Sekolah:', error);
-      showToast('error', error?.message || 'Gagal meneruskan surat ke Kepala Sekolah.');
+      console.error('Gagal meneruskan surat ke pimpinan:', error);
+      showToast('error', error?.message || 'Gagal meneruskan surat ke pimpinan.');
     }
   };
 
   // ==================== CRUD DISPOSISI ====================
 
+  const resolveApproverCapacity = () => {
+    return isKepsek ? 'Kepala Sekolah' : 'POH Kepala Sekolah';
+  };
+
   const handleSubmitMultiDisposisi = async (surat, payload) => {
     if (!canApproveDisposisi) {
-      showToast('error', 'Hanya Kepala Sekolah yang berwenang ACC dan menerbitkan disposisi.');
+      showToast(
+        'error',
+        'Hanya Kepala Sekolah, POH KS, atau Waka/Kepala TU yang berwenang ACC dan menerbitkan disposisi.'
+      );
       return;
     }
     const units = Array.isArray(payload?.tujuan_units) ? payload.tujuan_units : [];
     if (units.length === 0) return;
+
+    const dariPimpinan = resolveApproverCapacity(payload?.dari_pimpinan);
+    const approverNama = user?.nama || dariPimpinan;
+    const approverNip = user?.nip || '';
 
     try {
       const nowIso = new Date().toISOString();
@@ -872,9 +945,10 @@ export default function Dashboard({
           nomor_surat: surat.nomor_surat,
           asal_surat: surat.asal_surat,
           perihal: surat.perihal,
-          dari_pimpinan: 'Kepala Sekolah',
+          dari_pimpinan: dariPimpinan,
           acc_kepsek: true,
-          acc_kepsek_oleh: user?.nama || 'Kepala Sekolah',
+          acc_kepsek_oleh: approverNama,
+          acc_kepsek_nip: approverNip,
           tujuan_unit: unit,
           pejabat_penerima: formatPejabatPenerimaLabel(unit),
           instruksi: payload.instruksi,
@@ -887,7 +961,7 @@ export default function Dashboard({
           berkas_nama: surat.berkas_nama || null,
           berkas_tipe: surat.berkas_tipe || null,
           berkas_url: surat.berkas_url || null,
-          created_by: user?.nip || '07790022',
+          created_by: approverNip || '07790022',
           created_at: nowIso,
         });
         if (saved) createdEntries.push(saved);
@@ -906,7 +980,10 @@ export default function Dashboard({
         }
       }
 
-      showToast('success', `Disposisi di-ACC & dikirim ke ${units.length} Waka / Kepala TU.`);
+      showToast(
+        'success',
+        `Disposisi di-ACC (${dariPimpinan}) & dikirim ke ${units.length} Waka / Kepala TU.`
+      );
     } catch (error) {
       console.error('Gagal membuat multi-disposisi:', error);
       showToast('error', error?.message || 'Gagal menerbitkan disposisi multi-unit.');
@@ -916,21 +993,29 @@ export default function Dashboard({
 
   const handleCreateDisposisi = async (payload) => {
     if (!canApproveDisposisi) {
-      showToast('error', 'Hanya Kepala Sekolah yang berwenang ACC dan menerbitkan disposisi.');
+      showToast(
+        'error',
+        'Hanya Kepala Sekolah, POH KS, atau Waka/Kepala TU yang berwenang ACC dan menerbitkan disposisi.'
+      );
       return;
     }
+    const dariPimpinan = resolveApproverCapacity(payload?.dari_pimpinan);
+    const approverNama = user?.nama || dariPimpinan;
+    const approverNip = user?.nip || '';
+
     try {
       const cleanPayload = {
         ...payload,
-        dari_pimpinan: 'Kepala Sekolah',
+        dari_pimpinan: dariPimpinan,
         acc_kepsek: true,
-        acc_kepsek_oleh: user?.nama || 'Kepala Sekolah',
+        acc_kepsek_oleh: approverNama,
+        acc_kepsek_nip: approverNip,
         pejabat_penerima: formatPejabatPenerimaLabel(payload.tujuan_unit),
         ditugaskan_kepada_nips: [],
         ditugaskan_kepada_nama: [],
         catatan_waka: '',
         surat_masuk_id: payload.surat_masuk_id || null,
-        created_by: user?.nip || '07790022',
+        created_by: approverNip || '07790022',
       };
 
       const saved = await createCollectionItem('disposisi', cleanPayload);
@@ -949,7 +1034,10 @@ export default function Dashboard({
         }
       }
 
-      showToast('success', `Disposisi di-ACC & diteruskan ke ${cleanPayload.pejabat_penerima}.`);
+      showToast(
+        'success',
+        `Disposisi di-ACC (${dariPimpinan}) & diteruskan ke ${cleanPayload.pejabat_penerima}.`
+      );
     } catch (error) {
       console.error('Gagal membuat disposisi:', error);
       showToast('error', error?.message || 'Gagal menyimpan disposisi surat.');
@@ -1352,6 +1440,24 @@ export default function Dashboard({
       existingList: suratMasukList,
     });
 
+    const targetRole = updates?.tujuan_disposisi_role === 'waka' ? 'waka' : 'kepsek';
+    const wakaUnits =
+      targetRole === 'waka' && Array.isArray(updates?.tujuan_waka_units) && updates.tujuan_waka_units.length > 0
+        ? updates.tujuan_waka_units
+        : targetRole === 'waka'
+        ? ['ALL']
+        : [];
+    const nextStatus = targetRole === 'waka' ? 'Diteruskan ke Waka' : 'Diteruskan ke Kepsek';
+    const wakaSingleLabel =
+      wakaUnits.length === 1 && wakaUnits[0] !== 'ALL'
+        ? formatPejabatPenerimaLabel(wakaUnits[0])
+        : 'Semua Waka (Wakil Kepala Sekolah)';
+    const penerimaUtama =
+      targetRole === 'waka'
+        ? wakaSingleLabel
+        : 'Kepala Sekolah (Aris Puji Santoso, S.Kom., M.M)';
+    const destLabel = targetRole === 'waka' ? wakaSingleLabel : 'Meja Kepala Sekolah';
+
     try {
       const savedMasuk = await createCollectionItem('surat_masuk', {
         no_urut: uniquePair.no_urut,
@@ -1360,12 +1466,14 @@ export default function Dashboard({
         unit_pengirim: ticket.unit_tujuan || UNIT_OPTIONS[0],
         nomor_surat: uniquePair.nomor_surat,
         asal_surat: `${ticket.instansi || 'Tamu'} (${ticket.nama_pengirim})`.slice(0, 150),
-        ditujukan_kepada_utama: 'Kepala Sekolah & Super Admin',
+        ditujukan_kepada_utama: penerimaUtama,
+        tujuan_disposisi_role: targetRole,
+        tujuan_waka_units: wakaUnits,
         kategori_rekap: 'Surat Masuk',
         lampiran: `Resi ${ticket.kode_tiket}`,
         perihal: `${ticket.jenis_layanan} — ${ticket.perihal || ''}`.trim().slice(0, 240),
         sifat_surat: 'Penting',
-        status_surat: 'Diteruskan ke Kepsek',
+        status_surat: nextStatus,
         berkas_nama: ticket.berkas_nama || null,
         berkas_tipe: ticket.berkas_tipe || null,
         berkas_url: ticket.berkas_url || null,
@@ -1380,15 +1488,15 @@ export default function Dashboard({
         nomor_registrasi: updates?.nomor_registrasi || uniquePair.nomor_surat,
         catatan_admin:
           updates?.catatan_admin ||
-          `Surat diteruskan oleh Tata Usaha ke Meja Kepala Sekolah untuk arahan/disposisi (${uniquePair.nomor_surat}).`,
+          `Surat diteruskan oleh Tata Usaha ke ${destLabel} untuk arahan/disposisi (${uniquePair.nomor_surat}).`,
       });
       showToast(
         'success',
-        `Surat ${ticket.kode_tiket} berhasil dikirim ke Meja Kepala Sekolah (${uniquePair.nomor_surat}).`
+        `Surat ${ticket.kode_tiket} berhasil dikirim ke ${destLabel} (${uniquePair.nomor_surat}).`
       );
     } catch (error) {
-      console.error('Gagal meneruskan tiket ke Meja Kepala Sekolah:', error);
-      showToast('error', error?.message || 'Gagal meneruskan surat ke Kepala Sekolah.');
+      console.error('Gagal meneruskan tiket ke meja pimpinan:', error);
+      showToast('error', error?.message || 'Gagal meneruskan surat ke pimpinan.');
     }
   };
 
@@ -1890,9 +1998,104 @@ export default function Dashboard({
     }
   };
 
+  // ==================== PENGANTAR LOMBA (KARYAWAN -> ACC SUPER ADMIN) ====================
+
+  const handleCreatePengantarLomba = async (payload) => {
+    try {
+      const saved = await createCollectionItem('pengantar_lomba', {
+        ...payload,
+        nip_pemohon: user?.nip || '',
+        nama_pemohon: user?.nama || '',
+        status_surat: 'Menunggu ACC',
+        nomor_surat: '',
+        no_urut: '',
+        created_by: user?.nip || '',
+      });
+      if (saved) {
+        setPengantarLombaList((prev) => [saved, ...prev.filter((i) => i.id !== saved.id)]);
+      }
+      showToast(
+        'success',
+        'Pengajuan Surat Pengantar Lomba berhasil dikirim dan menunggu ACC Super Admin.'
+      );
+      return saved;
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal mengirim pengajuan pengantar lomba.');
+      throw error;
+    }
+  };
+
+  const handleUpdatePengantarLomba = async (item, payload) => {
+    try {
+      const saved = await updateCollectionItem('pengantar_lomba', item.id, payload);
+      if (saved) {
+        setPengantarLombaList((prev) => prev.map((row) => (row.id === saved.id ? saved : row)));
+      }
+      showToast('success', 'Data Surat Pengantar Lomba berhasil diperbarui.');
+      return saved;
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal memperbarui pengantar lomba.');
+      throw error;
+    }
+  };
+
+  const handleProcessPengantarLomba = async (item, updates) => {
+    try {
+      const saved = await updateCollectionItem('pengantar_lomba', item.id, {
+        ...updates,
+        diproses_oleh: user?.nama || 'Super Admin',
+        diproses_pada: new Date().toISOString(),
+      });
+      if (saved) {
+        setPengantarLombaList((prev) => prev.map((row) => (row.id === saved.id ? saved : row)));
+      }
+      showToast(
+        'success',
+        `Pengantar Lomba "${item.perihal}" diperbarui menjadi "${updates.status_surat}".`
+      );
+      return saved;
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal memproses ACC Pengantar Lomba.');
+      throw error;
+    }
+  };
+
+  const handleDeletePengantarLomba = async (target) => {
+    try {
+      await deleteCollectionItem('pengantar_lomba', target.id);
+      setPengantarLombaList((prev) => prev.filter((item) => item.id !== target.id));
+      showToast('success', `Pengajuan Pengantar Lomba "${target.perihal}" telah dihapus.`);
+    } catch (error) {
+      showToast('error', error?.message || 'Gagal menghapus pengantar lomba.');
+    }
+  };
+
+  const handlePrintPengantarLomba = useCallback(async (item) => {
+    const contextSurat = { ...item, jenis_template: 'pengantar_lomba' };
+    const payload = `SMKTEL-PWT|PENGANTAR_LOMBA|NO:${item.nomor_surat || '-'}|KEGIATAN:${item.nama_kegiatan || '-'}|TGL:${item.tgl_surat || '-'}`;
+    const qrSvg = await generateQrSvg(payload, 84);
+    const html = buildSuratResmiPrintHtml({
+      surat: contextSurat,
+      mode: 'pengantar_lomba',
+      qrSvg,
+    });
+    setPrintPreview({
+      open: true,
+      title: `Surat Pengantar Lomba — ${item.nomor_surat || item.perihal || ''}`,
+      subtitle: 'Template Resmi Surat Pengantar Lomba · Atur Jarak Kop Fisik & Penandatangan',
+      html,
+      suratContext: { surat: contextSurat, mode: 'pengantar_lomba', qrSvg },
+    });
+  }, []);
+
   // ==================== CETAK & DISPOSISI PREFILL ====================
 
   const handleOpenDisposisiFromSurat = (surat) => {
+    if (!isKepsek && !isWaka && isKepalaTU) {
+      navigateToView('disposisi-unit');
+      setMobileNavOpen(false);
+      return;
+    }
     setDisposisiPrefill(surat);
     navigateToView('disposisi');
     setMobileNavOpen(false);
@@ -1948,11 +2151,13 @@ export default function Dashboard({
       ? 'Meja Kepala Sekolah'
       : activeView === 'pengajuan-surat'
       ? 'Pengajuan Surat'
+      : activeView === 'pengantar-lomba'
+      ? 'Pengantar Lomba'
       : activeView === 'sertifikat-guru-tpa'
       ? 'Sertifikat Guru & TPA'
       : activeView === 'disposisi-unit'
       ? isReceiver
-        ? `Disposisi dari KS (${user?.jabatan || user?.unit})`
+        ? `ACC & Disposisi (${user?.jabatan || user?.unit})`
         : 'Tugas & Disposisi'
       : activeView === 'dashboard'
       ? 'Ringkasan'
@@ -1962,8 +2167,6 @@ export default function Dashboard({
       ? 'Surat Keluar'
       : activeView === 'disposisi'
       ? 'Disposisi'
-      : activeView === 'booking-fasilitas'
-      ? 'Booking Fasilitas'
       : activeView === 'permintaan-surat' || activeView === 'permohonan-tamu'
       ? 'Permintaan Surat'
       : activeView === 'rekapitulasi'
@@ -2088,6 +2291,18 @@ export default function Dashboard({
                 onOpenPublicPortal={onGoToPublic}
                 onOpenSertifikat={() => handleNavigate('sertifikat-guru-tpa')}
               />
+            ) : activeView === 'pengantar-lomba' ? (
+              <PengantarLombaView
+                user={user}
+                pengantarLombaList={pengantarLombaList}
+                loading={loading}
+                onCreatePengantarLomba={handleCreatePengantarLomba}
+                onUpdatePengantarLomba={handleUpdatePengantarLomba}
+                onDeletePengantarLomba={handleDeletePengantarLomba}
+                onPrintPengantarLomba={handlePrintPengantarLomba}
+                onNavigateDashboard={() => handleNavigate(defaultHomeView)}
+                showToast={showToast}
+              />
             ) : activeView === 'sertifikat-guru-tpa' ? (
               <SertifikatGuruTpaView
                 user={user}
@@ -2110,6 +2325,7 @@ export default function Dashboard({
                 guruList={dataGuruList}
                 pegawaiList={adminList}
                 loading={loading}
+                onSubmitMultiDisposisi={handleSubmitMultiDisposisi}
                 onUpdateDisposisiStatus={handleUpdateDisposisiStatus}
                 onAssignDisposisi={handleAssignDisposisi}
                 onPreviewAttachment={setPreviewAttachment}
@@ -2127,7 +2343,6 @@ export default function Dashboard({
                 setDashboardBookTab={setDashboardBookTab}
                 suratMasukList={suratMasukList}
                 suratKeluarList={suratKeluarList}
-                disposisiList={disposisiList}
                 dashboardUnitFolders={dashboardUnitFolders}
                 dashboardCategorySearch={dashboardCategorySearch}
                 setDashboardCategorySearch={setDashboardCategorySearch}
@@ -2165,19 +2380,6 @@ export default function Dashboard({
                 showToast={showToast}
                 canCrud={canManageCrud}
                 canApproveDisposisi={canApproveDisposisi}
-              />
-            ) : activeView === 'booking-fasilitas' ? (
-              <BookingFasilitasView
-                bookingList={bookingList}
-                loading={loading}
-                onCreateBooking={handleCreateBooking}
-                onUpdateBookingStatus={handleUpdateBookingStatus}
-                onDeleteBooking={handleDeleteBooking}
-                onNavigateDashboard={() => handleNavigate(defaultHomeView)}
-                showToast={showToast}
-                canCrud={canManageCrud}
-                canSubmitBooking={!isKepsek}
-                isKepsek={isKepsek}
               />
             ) : activeView === 'data-siswa' ? (
               <DataSiswaView
@@ -2245,6 +2447,7 @@ export default function Dashboard({
                 isWaka={isWaka}
                 defaultHomeView={defaultHomeView}
                 suratKeluarList={suratKeluarList}
+                pengantarLombaList={pengantarLombaList}
                 pegawaiList={adminList}
                 suggestedNoUrutKeluar={suggestedNoUrutKeluar}
                 copiedId={copiedId}
@@ -2252,6 +2455,9 @@ export default function Dashboard({
                 onNavigate={handleNavigate}
                 onSubmitPengajuan={handleSubmitPengajuanSuratKeluar}
                 onProcessPengajuan={handleProcessPengajuanSuratKeluar}
+                onProcessPengantarLomba={handleProcessPengantarLomba}
+                onDeletePengantarLomba={handleDeletePengantarLomba}
+                onPrintPengantarLomba={handlePrintPengantarLomba}
                 onOpenManualModal={handleOpenAdd}
                 onDeleteRequest={setDeleteTarget}
                 onCopyNomor={handleCopyNomor}
@@ -2270,8 +2476,6 @@ export default function Dashboard({
                 onDeleteTicket={handleDeleteGuestTicket}
                 onOpenAddSuratMasuk={() => handleOpenAdd('masuk', 'siswa-alumni')}
                 onEditSuratMasuk={(surat) => handleOpenEdit('masuk', surat)}
-                onForwardToKepsek={handleForwardToKepsek}
-                onForwardTicketToKepsek={handleForwardTicketToKepsek}
                 onPrintSuratMasuk={(surat) => handlePrintSurat('masuk', surat)}
                 onDeleteSuratMasuk={async (surat) => {
                   try {

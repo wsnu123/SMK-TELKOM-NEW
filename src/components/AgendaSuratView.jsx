@@ -13,7 +13,12 @@ import {
   SendHorizontal,
   Trash2,
 } from 'lucide-react';
-import { SIFAT_SURAT_OPTIONS } from '../firebase';
+import {
+  getDefaultForwardLabelForSurat,
+  isSuratMasukForWaka,
+  isSuratMasukVisibleToKepsek,
+  SIFAT_SURAT_OPTIONS,
+} from '../firebase';
 import ReportExportBar from './ReportExportBar';
 
 export default function AgendaSuratView({
@@ -73,7 +78,7 @@ export default function AgendaSuratView({
               {isKepsek
                 ? 'Meja Kepala Sekolah'
                 : isWaka
-                ? 'Disposisi dari KS'
+                ? 'ACC & Disposisi'
                 : isStafUnit
                 ? 'Pengajuan Surat'
                 : 'Ringkasan'}
@@ -95,7 +100,7 @@ export default function AgendaSuratView({
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             {isMasukView
-              ? 'Registrasi naskah dinas masuk, teruskan ke Kepala Sekolah, export laporan, dan cetak lembar resmi.'
+              ? 'Registrasi naskah dinas masuk, teruskan ke Kepala Sekolah / POH / Waka, export laporan, dan cetak lembar resmi.'
               : 'Buku agenda keluar dengan penomoran otomatis SMK Telkom Purwokerto, export laporan, dan cetak surat resmi.'}
           </p>
         </div>
@@ -407,24 +412,30 @@ export default function AgendaSuratView({
                             <button
                               type="button"
                               onClick={() => onForwardToKepsek(surat)}
-                              title="Teruskan ke Kepala Sekolah untuk didisposisikan"
+                              title="Teruskan ke Pimpinan Tujuan untuk ACC & disposisi"
                               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-colors whitespace-nowrap shrink-0"
                             >
                               <SendHorizontal className="w-3.5 h-3.5 shrink-0" />
-                              <span>Ke Kepsek</span>
+                              <span>{getDefaultForwardLabelForSurat(surat)}</span>
                             </button>
                           )}
-                          {isMasukView && isKepsek && status === 'Diteruskan ke Kepsek' && (
-                            <button
-                              type="button"
-                              onClick={() => onNavigate('meja-kepsek')}
-                              title="Buka di Meja Kepala Sekolah untuk beri disposisi"
-                              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold bg-red-50 text-[#CD0B20] border border-red-200 hover:bg-[#CD0B20] hover:text-white transition-colors whitespace-nowrap shrink-0"
-                            >
-                              <Award className="w-3.5 h-3.5 shrink-0" />
-                              <span>Beri Arahan</span>
-                            </button>
-                          )}
+                          {isMasukView &&
+                            ((isKepsek && isSuratMasukVisibleToKepsek(surat)) ||
+                              (!isKepsek && canApproveDisposisi && isSuratMasukForWaka(surat, user))) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  isKepsek
+                                    ? onNavigate('meja-kepsek')
+                                    : onOpenDisposisiFromSurat(surat)
+                                }
+                                title="ACC & Beri Disposisi"
+                                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold bg-red-50 text-[#CD0B20] border border-red-200 hover:bg-[#CD0B20] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                              >
+                                <Award className="w-3.5 h-3.5 shrink-0" />
+                                <span>ACC &amp; Disposisi</span>
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() =>
@@ -459,7 +470,7 @@ export default function AgendaSuratView({
                               type="button"
                               onClick={() => onOpenDisposisiFromSurat(surat)}
                               aria-label={`ACC & Disposisi surat ${surat.nomor_surat}`}
-                              title="ACC & Buat Disposisi (Kepala Sekolah)"
+                              title="ACC & Buat Disposisi"
                               className="w-8 h-8 rounded-lg text-zinc-500 hover:text-amber-700 hover:bg-amber-50 inline-flex items-center justify-center transition-colors shrink-0"
                             >
                               <FileCheck2 className="w-4 h-4" />

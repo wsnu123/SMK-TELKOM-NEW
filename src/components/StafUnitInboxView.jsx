@@ -1,17 +1,23 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
+  Building2,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
   Download,
   Eye,
   FileCheck2,
+  Inbox,
   Loader2,
   Paperclip,
   Plus,
   Printer,
   Search,
+  Send,
+  ShieldCheck,
   UserCheck,
   UserPlus,
   X,
@@ -19,15 +25,29 @@ import {
 import {
   formatPejabatPenerimaLabel,
   getDisposisiUnitsForUser,
+  getPejabatPenerimaByUnit,
   isDisposisiReceiver,
   isKepalaTuAccount,
+  isSuratMasukForWaka,
+  SIFAT_SURAT_OPTIONS,
+  UNIT_OPTIONS,
 } from '../firebase';
+import { getSifatBadgeClass } from './DisposisiView';
+import InstruksiMemoryInput, { saveInstruksiToHistory } from './InstruksiMemoryInput';
 
 function formatTanggalIndo(isoDate) {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '-';
   const [year, month, day] = isoDate.split('-');
   const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   return `${day} ${bulan[Number(month) - 1] || month} ${year}`;
+}
+
+function getDefaultDeadline() {
+  const d = new Date();
+  d.setDate(d.getDate() + 3);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
 }
 
 export default function StafUnitInboxView({
@@ -39,6 +59,7 @@ export default function StafUnitInboxView({
   loading = false,
   onUpdateDisposisiStatus,
   onAssignDisposisi,
+  onSubmitMultiDisposisi,
   onPreviewAttachment,
   onPrintDisposisi,
 }) {
@@ -46,6 +67,7 @@ export default function StafUnitInboxView({
   const isKepalaTU = isKepalaTuAccount(user);
   const receiverUnits = useMemo(() => getDisposisiUnitsForUser(user), [user]);
 
+  const [receiverTab, setReceiverTab] = useState('masuk'); // 'masuk' | 'disposisi'
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -58,6 +80,16 @@ export default function StafUnitInboxView({
   const [catatanWaka, setCatatanWaka] = useState('');
   const [assignError, setAssignError] = useState('');
   const [isSavingAssign, setIsSavingAssign] = useState(false);
+
+  // Modal ACC & Beri Disposisi Surat Masuk (untuk Waka & POH KS)
+  const [selectedSuratMasuk, setSelectedSuratMasuk] = useState(null);
+  const [dispUnits, setDispUnits] = useState([]);
+  const [dispRoleLabel, setDispRoleLabel] = useState('');
+  const [dispInstruksi, setDispInstruksi] = useState('');
+  const [dispSifat, setDispSifat] = useState('Penting');
+  const [dispTenggat, setDispTenggat] = useState(getDefaultDeadline());
+  const [dispError, setDispError] = useState('');
+  const [isSavingDisp, setIsSavingDisp] = useState(false);
 
   const suratMasukById = useMemo(() => {
     const map = new Map();
@@ -146,6 +178,30 @@ export default function StafUnitInboxView({
     return assignedToMeList;
   }, [isReceiver, assignedToMeList, unitScopedList]);
 
+  const incomingSuratMasukForMe = useMemo(() => {
+    if (!isReceiver) return [];
+    const priority = { Segera: 0, Rahasia: 1, Penting: 2, Biasa: 3 };
+    return suratMasukList
+      .filter((s) => isSuratMasukForWaka(s, user))
+      .sort((a, b) => {
+        const pDiff = (priority[a.sifat_surat] ?? 3) - (priority[b.sifat_surat] ?? 3);
+        if (pDiff !== 0) return pDiff;
+        return String(b.tgl_surat || '').localeCompare(String(a.tgl_surat || ''));
+      });
+  }, [isReceiver, suratMasukList, user]);
+
+  const filteredIncomingMasuk = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return incomingSuratMasukForMe;
+    return incomingSuratMasukForMe.filter(
+      (s) =>
+        String(s.nomor_surat || '').toLowerCase().includes(q) ||
+        String(s.asal_surat || '').toLowerCase().includes(q) ||
+        String(s.perihal || '').toLowerCase().includes(q) ||
+        String(s.ditujukan_kepada_utama || '').toLowerCase().includes(q)
+    );
+  }, [incomingSuratMasukForMe, searchQuery]);
+
   const stats = useMemo(() => {
     const belumDitugaskan = activeSourceList.filter(
       (d) =>
@@ -158,13 +214,14 @@ export default function StafUnitInboxView({
     const selesai = activeSourceList.filter((d) => d.status_disposisi === 'Selesai').length;
     return {
       total: activeSourceList.length,
+      perluAccMasuk: incomingSuratMasukForMe.length,
       belumDitugaskan,
       menunggu,
       diterima,
       diproses,
       selesai,
     };
-  }, [activeSourceList]);
+  }, [activeSourceList, incomingSuratMasukForMe.length]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -302,17 +359,76 @@ export default function StafUnitInboxView({
 
   const pejabatTitle = user?.jabatan || (isKepalaTU ? 'Kepala Tata Usaha' : 'Wakil Kepala Sekolah');
 
+  const openAccDisposisiModal = (surat) => {
+    const defaultUnit =
+      receiverUnits.length > 0 && UNIT_OPTIONS.includes(receiverUnits[0])
+        ? receiverUnits[0]
+        : UNIT_OPTIONS.includes(surat.unit_pengirim)
+        ? surat.unit_pengirim
+        : UNIT_OPTIONS[0];
+    setSelectedSuratMasuk(surat);
+    setDispUnits([defaultUnit]);
+    setDispRoleLabel('POH Kepala Sekolah');
+    setDispInstruksi('');
+    setDispSifat(surat.sifat_surat || 'Penting');
+    setDispTenggat(getDefaultDeadline());
+    setDispError('');
+  };
+
+  const toggleDispUnit = (unit) => {
+    setDispUnits((prev) =>
+      prev.includes(unit) ? prev.filter((u) => u !== unit) : [...prev, unit]
+    );
+  };
+
+  const handleConfirmWakaDisposisi = async (e) => {
+    e.preventDefault();
+    setDispError('');
+    if (!onSubmitMultiDisposisi) return;
+    if (dispUnits.length === 0) {
+      setDispError('Pilih minimal 1 unit tujuan disposisi.');
+      return;
+    }
+    if (dispInstruksi.trim().length < 3) {
+      setDispError('Tuliskan arahan / instruksi disposisi (minimal 3 karakter).');
+      return;
+    }
+    if (!dispTenggat) {
+      setDispError('Pilih tenggat waktu tindak lanjut.');
+      return;
+    }
+
+    setIsSavingDisp(true);
+    try {
+      await onSubmitMultiDisposisi(selectedSuratMasuk, {
+        tujuan_units: dispUnits,
+        instruksi: dispInstruksi.trim(),
+        sifat_disposisi: dispSifat,
+        tenggat_waktu: dispTenggat,
+        dari_pimpinan: dispRoleLabel || 'POH Kepala Sekolah',
+      });
+      saveInstruksiToHistory(dispInstruksi.trim());
+      setSelectedSuratMasuk(null);
+    } catch {
+      setDispError('Gagal menyimpan ACC & disposisi. Silakan coba lagi.');
+    } finally {
+      setIsSavingDisp(false);
+    }
+  };
+
+  const showMasukTab = isReceiver && receiverTab === 'masuk';
+
   return (
     <div className="space-y-8">
       {/* Header Bersih & Lega */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
-            {isReceiver ? `Disposisi ${pejabatTitle}` : 'Disposisi Saya'}
+            {isReceiver ? `ACC & Disposisi ${pejabatTitle}` : 'Disposisi Saya'}
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             {isReceiver
-              ? 'Disposisi dari Kepala Sekolah untuk ditugaskan ke guru atau staf pelaksana.'
+              ? 'ACC & disposisikan surat masuk yang ditujukan kepada Anda/POH, atau tugaskan guru/staf pada disposisi masuk.'
               : 'Daftar disposisi yang ditugaskan khusus kepada Anda.'}
           </p>
         </div>
@@ -320,8 +436,20 @@ export default function StafUnitInboxView({
         {/* Ringkasan Angka Sederhana Tanpa Kotak Warna-Warni */}
         <div className="inline-flex items-center bg-white border border-zinc-200/90 rounded-xl divide-x divide-zinc-200/80 self-start sm:self-auto">
           {isReceiver && (
-            <div className="px-4 py-2.5 text-center">
+            <button
+              type="button"
+              onClick={() => setReceiverTab('masuk')}
+              className="px-4 py-2.5 text-center hover:bg-red-50/40 transition-colors rounded-l-xl"
+            >
               <p className="font-display text-lg font-bold text-[#CD0B20] tabular-nums leading-none">
+                {loading ? '—' : stats.perluAccMasuk}
+              </p>
+              <p className="text-[11px] text-zinc-500 mt-1 whitespace-nowrap">Perlu ACC</p>
+            </button>
+          )}
+          {isReceiver && (
+            <div className="px-4 py-2.5 text-center">
+              <p className="font-display text-lg font-bold text-amber-600 tabular-nums leading-none">
                 {loading ? '—' : stats.belumDitugaskan}
               </p>
               <p className="text-[11px] text-zinc-500 mt-1 whitespace-nowrap">Belum Ditugaskan</p>
@@ -334,12 +462,6 @@ export default function StafUnitInboxView({
             <p className="text-[11px] text-zinc-500 mt-1">Diterima</p>
           </div>
           <div className="px-4 py-2.5 text-center">
-            <p className="font-display text-lg font-bold text-amber-600 tabular-nums leading-none">
-              {loading ? '—' : stats.diproses}
-            </p>
-            <p className="text-[11px] text-zinc-500 mt-1">Diproses</p>
-          </div>
-          <div className="px-4 py-2.5 text-center">
             <p className="font-display text-lg font-bold text-emerald-600 tabular-nums leading-none">
               {loading ? '—' : stats.selesai}
             </p>
@@ -348,33 +470,102 @@ export default function StafUnitInboxView({
         </div>
       </div>
 
-      {/* Satu Baris Kontrol: Label Ringkas + Filter Status + Pencarian */}
+      {/* Banner pengingat bila ada surat masuk menunggu ACC Waka / POH */}
+      {isReceiver && stats.perluAccMasuk > 0 && receiverTab !== 'masuk' && (
+        <div className="rounded-2xl bg-red-50/80 border border-red-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm text-zinc-800">
+            <Inbox className="w-4 h-4 text-[#CD0B20] shrink-0" aria-hidden="true" />
+            <span>
+              Ada <strong className="text-[#CD0B20]">{stats.perluAccMasuk} surat masuk</strong>{' '}
+              yang ditujukan kepada Anda / POH Kepala Sekolah untuk segera di-ACC dan didisposisikan.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReceiverTab('masuk')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
+          >
+            <span>Lihat &amp; ACC Surat Masuk</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Satu Baris Kontrol: Tab Mode (khusus Receiver) + Filter Status + Pencarian */}
       <div className="border-b border-zinc-200 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3">
-        <p className="text-sm font-semibold text-zinc-800">
-          {isReceiver
-            ? `Bidang ${receiverUnits.join(' · ')}`
-            : `Tugas Khusus Anda (${assignedToMeList.length})`}
-        </p>
+        {isReceiver ? (
+          <div
+            role="tablist"
+            aria-label="Tab Meja Waka"
+            className="inline-flex items-center p-1 bg-zinc-200/75 rounded-xl self-start"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={receiverTab === 'masuk'}
+              onClick={() => setReceiverTab('masuk')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${
+                receiverTab === 'masuk'
+                  ? 'bg-white text-zinc-950 shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <Inbox className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+              <span>Surat Masuk (ACC &amp; Disposisi)</span>
+              <span
+                className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md ${
+                  stats.perluAccMasuk > 0
+                    ? 'bg-red-50 text-[#CD0B20] font-bold'
+                    : 'bg-zinc-100 text-zinc-500'
+                }`}
+              >
+                {stats.perluAccMasuk}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={receiverTab === 'disposisi'}
+              onClick={() => setReceiverTab('disposisi')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${
+                receiverTab === 'disposisi'
+                  ? 'bg-white text-zinc-950 shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <FileCheck2 className="w-3.5 h-3.5 text-zinc-600" aria-hidden="true" />
+              <span>Disposisi Masuk (Tunjuk Pelaksana)</span>
+              <span className="font-mono text-[11px] text-zinc-500">{stats.total}</span>
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm font-semibold text-zinc-800">
+            {`Tugas Khusus Anda (${assignedToMeList.length})`}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter status disposisi"
-              className="appearance-none h-9 pl-3 pr-8 text-xs font-medium text-zinc-700 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
-            >
-              <option value="ALL">Semua Status ({stats.total})</option>
-              {isReceiver && (
-                <option value="BELUM_TUGAS">Belum Ditugaskan ({stats.belumDitugaskan})</option>
-              )}
-              <option value="Menunggu">Menunggu</option>
-              <option value="Diterima">Diterima</option>
-              <option value="Diproses">Diproses</option>
-              <option value="Selesai">Selesai</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-zinc-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+          {!showMasukTab && (
+            <div className="relative">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter status disposisi"
+                className="appearance-none h-9 pl-3 pr-8 text-xs font-medium text-zinc-700 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+              >
+                <option value="ALL">Semua Status ({stats.total})</option>
+                {isReceiver && (
+                  <option value="BELUM_TUGAS">Belum Ditugaskan ({stats.belumDitugaskan})</option>
+                )}
+                <option value="Menunggu">Menunggu</option>
+                <option value="Diterima">Diterima</option>
+                <option value="Diproses">Diproses</option>
+                <option value="Selesai">Selesai</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          )}
 
           <div className="relative flex-1 sm:flex-none sm:w-60">
             <Search
@@ -391,6 +582,118 @@ export default function StafUnitInboxView({
           </div>
         </div>
       </div>
+
+      {/* TAB MASUK (KHUSUS WAKA & POH KS): ACC & DISPOSISI SURAT MASUK */}
+      {showMasukTab ? (
+        loading ? (
+          <div className="bg-white rounded-2xl border border-zinc-200 p-12 text-center text-sm text-zinc-500 flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-[#CD0B20]" aria-hidden="true" />
+            <span>Memuat surat masuk...</span>
+          </div>
+        ) : filteredIncomingMasuk.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-zinc-200 p-12 text-center space-y-2">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <p className="font-display text-base font-bold text-zinc-900">
+              Tidak Ada Surat Masuk Menunggu ACC
+            </p>
+            <p className="text-xs text-zinc-500 max-w-md mx-auto">
+              Surat masuk yang dikirim Super Admin / Admin TU kepada Anda, POH Kepala Sekolah, atau
+              Kepala Sekolah &amp; Waka akan tampil di sini untuk Anda ACC dan disposisikan.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3.5">
+            {filteredIncomingMasuk.map((surat) => (
+              <article
+                key={surat.id}
+                className="bg-white rounded-2xl border border-zinc-200/90 hover:border-[#CD0B20]/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all overflow-hidden"
+              >
+                <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-2.5 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${getSifatBadgeClass(
+                          surat.sifat_surat || 'Biasa'
+                        )}`}
+                      >
+                        {surat.sifat_surat || 'Biasa'}
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-zinc-800">
+                        {surat.nomor_surat}
+                      </span>
+                      <span className="text-zinc-300">·</span>
+                      <span className="text-xs text-zinc-500">
+                        {formatTanggalIndo(surat.tgl_surat)}
+                      </span>
+                      <span className="text-zinc-300">·</span>
+                      <span className="text-[11px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
+                        {surat.status_surat === 'Diteruskan ke POH KS'
+                          ? 'POH Kepala Sekolah'
+                          : surat.tujuan_disposisi_role === 'kepsek_waka'
+                          ? 'Kepala Sekolah & Waka'
+                          : 'Diteruskan ke Waka'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className="text-sm sm:text-base font-bold text-zinc-950 flex items-center gap-1.5">
+                        <Building2 className="w-4 h-4 text-[#CD0B20] shrink-0" aria-hidden="true" />
+                        <span className="truncate">{surat.asal_surat}</span>
+                      </p>
+                      <p className="text-xs sm:text-[13px] text-zinc-600 leading-relaxed mt-1">
+                        {surat.perihal}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
+                      <span>Ditujukan: {surat.ditujukan_kepada_utama || pejabatTitle}</span>
+                      <span>·</span>
+                      <span>Lampiran: {surat.lampiran || '-'}</span>
+                      {surat.berkas_url && onPreviewAttachment && (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewAttachment(surat)}
+                          className="inline-flex items-center gap-1 font-semibold text-[#CD0B20] hover:underline"
+                        >
+                          <Paperclip className="w-3 h-3" aria-hidden="true" />
+                          <span>Lihat Scan Surat</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-zinc-100">
+                    {surat.berkas_url && onPreviewAttachment && (
+                      <button
+                        type="button"
+                        onClick={() => onPreviewAttachment(surat)}
+                        className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors whitespace-nowrap"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Pratinjau</span>
+                      </button>
+                    )}
+
+                    {onSubmitMultiDisposisi && (
+                      <button
+                        type="button"
+                        onClick={() => openAccDisposisiModal(surat)}
+                        className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors whitespace-nowrap"
+                      >
+                        <span>ACC &amp; Beri Disposisi</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
+      ) : (
+        <>
 
       {/* Daftar Disposisi — Tenang, Rapi, Mudah Dibaca */}
       {loading ? (
@@ -471,10 +774,12 @@ export default function StafUnitInboxView({
                   </div>
                 </div>
 
-                {/* Baris 2: Arahan Kepala Sekolah & Catatan Waka (Bersih Tanpa Kotak Warna-Warni) */}
+                {/* Baris 2: Arahan Pimpinan & Catatan Waka */}
                 <div className="border-l-2 border-[#CD0B20] pl-4 space-y-3">
                   <div>
-                    <p className="text-xs font-semibold text-zinc-500">Arahan Kepala Sekolah</p>
+                    <p className="text-xs font-semibold text-zinc-500">
+                      Arahan {item.dari_pimpinan || 'Kepala Sekolah'}
+                    </p>
                     <p className="text-sm text-zinc-900 mt-0.5 leading-relaxed">{item.instruksi}</p>
                   </div>
 
@@ -499,7 +804,9 @@ export default function StafUnitInboxView({
                 {/* Baris 3: Ringkasan Alur & Lampiran dalam 1 Garis Tenang */}
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-500 pt-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-emerald-700 font-medium">✓ ACC Kepala Sekolah</span>
+                    <span className="text-emerald-700 font-medium">
+                      ✓ ACC {item.dari_pimpinan || 'Kepala Sekolah'}
+                    </span>
                     <span className="text-zinc-300">→</span>
                     <span>{item.pejabat_penerima || formatPejabatPenerimaLabel(item.tujuan_unit)}</span>
                     <span className="text-zinc-300">→</span>
@@ -618,6 +925,225 @@ export default function StafUnitInboxView({
               </article>
             );
           })}
+        </div>
+      )}
+        </>
+      )}
+
+      {/* MODAL ACC & DISPOSISI SURAT MASUK OLEH WAKA / POH KS */}
+      {selectedSuratMasuk && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="waka-acc-disp-modal-title"
+          onClick={() => {
+            if (!isSavingDisp) setSelectedSuratMasuk(null);
+          }}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#CD0B20]">
+                  Lembar ACC &amp; Disposisi {pejabatTitle}
+                </p>
+                <h2
+                  id="waka-acc-disp-modal-title"
+                  className="font-display text-lg font-bold text-zinc-950"
+                >
+                  ACC Surat Masuk &amp; Teruskan Disposisi
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingDisp}
+                onClick={() => setSelectedSuratMasuk(null)}
+                aria-label="Tutup lembar disposisi"
+                className="w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleConfirmWakaDisposisi}
+              noValidate
+              className="flex-1 overflow-y-auto p-6 space-y-5"
+            >
+              <div className="rounded-xl bg-[#FAFAFB] border border-zinc-200 p-4 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-zinc-900">
+                    {selectedSuratMasuk.nomor_surat}
+                  </span>
+                  <span className="text-[11px] text-zinc-500">
+                    {formatTanggalIndo(selectedSuratMasuk.tgl_surat)}
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-zinc-950">{selectedSuratMasuk.asal_surat}</p>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  {selectedSuratMasuk.perihal}
+                </p>
+              </div>
+
+              {dispError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#CD0B20] flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{dispError}</span>
+                </div>
+              )}
+
+              {/* Kapasitas ACC Pimpinan (khusus non-KS hanya POH Kepala Sekolah) */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-zinc-900">
+                  ACC Atas Nama / Kapasitas Pimpinan
+                </label>
+                <div className="px-3.5 py-2.5 rounded-xl border bg-emerald-50 border-emerald-500 text-emerald-900 ring-1 ring-emerald-500/30 text-xs font-semibold flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
+                    <span>POH Kepala Sekolah</span>
+                  </span>
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    {pejabatTitle}
+                  </span>
+                </div>
+              </div>
+
+              {/* Pilih Satu atau Beberapa Unit Tujuan */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-zinc-900">
+                    Disposisikan Kepada Waka / Kepala TU (Bisa pilih lebih dari 1) *
+                  </label>
+                  <span className="text-[11px] font-semibold text-[#CD0B20]">
+                    {dispUnits.length} unit dipilih
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {UNIT_OPTIONS.map((unit) => {
+                    const [name, code] = unit.split('/');
+                    const pejabat = getPejabatPenerimaByUnit(unit);
+                    const checked = dispUnits.includes(unit);
+                    return (
+                      <button
+                        key={unit}
+                        type="button"
+                        onClick={() => toggleDispUnit(unit)}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-all flex items-start justify-between gap-2 ${
+                          checked
+                            ? 'bg-red-50/70 border-[#CD0B20] text-zinc-950 ring-1 ring-[#CD0B20]/30'
+                            : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-bold truncate">
+                            {pejabat ? pejabat.jabatan : name}{' '}
+                            <span className="font-mono text-[10px] font-normal text-zinc-400">
+                              ({code})
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-zinc-600 truncate">
+                            {pejabat ? pejabat.nama : unit}
+                          </p>
+                        </div>
+                        <span
+                          className={`w-4 h-4 mt-0.5 rounded-md border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? 'bg-[#CD0B20] border-[#CD0B20] text-white'
+                              : 'border-zinc-300 bg-white'
+                          }`}
+                        >
+                          {checked && <Check className="w-3 h-3" aria-hidden="true" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <InstruksiMemoryInput
+                id="waka-disp-instruksi"
+                label="Isi Arahan / Instruksi Disposisi"
+                value={dispInstruksi}
+                onChange={setDispInstruksi}
+                disposisiList={disposisiList}
+                rows={3}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="waka-disp-sifat"
+                    className="block text-xs font-bold text-zinc-900 mb-1.5"
+                  >
+                    Sifat Disposisi
+                  </label>
+                  <select
+                    id="waka-disp-sifat"
+                    value={dispSifat}
+                    onChange={(e) => setDispSifat(e.target.value)}
+                    className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] outline-none"
+                  >
+                    {SIFAT_SURAT_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="waka-disp-tenggat"
+                    className="block text-xs font-bold text-zinc-900 mb-1.5"
+                  >
+                    Tenggat Tindak Lanjut *
+                  </label>
+                  <input
+                    id="waka-disp-tenggat"
+                    type="date"
+                    value={dispTenggat}
+                    onChange={(e) => setDispTenggat(e.target.value)}
+                    className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSavingDisp}
+                  onClick={() => setSelectedSuratMasuk(null)}
+                  className="px-4 py-2.5 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingDisp}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60 whitespace-nowrap"
+                >
+                  {isSavingDisp ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>Mengirim Disposisi...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      <span>ACC &amp; Kirim Disposisi ({dispUnits.length} Unit)</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

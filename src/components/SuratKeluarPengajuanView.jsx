@@ -17,12 +17,13 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Trophy,
   User,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
-import { generateAutoNomorSurat, UNIT_OPTIONS } from '../firebase';
+import { ensureUniqueSequentialSurat, generateAutoNomorSurat, UNIT_OPTIONS } from '../firebase';
 import { resolveJudulSurat } from '../utils/exportAndPrint';
 import ReportExportBar from './ReportExportBar';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
@@ -160,6 +161,7 @@ export default function SuratKeluarPengajuanView({
   isWaka = false,
   defaultHomeView = 'dashboard',
   suratKeluarList = [],
+  pengantarLombaList = [],
   pegawaiList = [],
   suggestedNoUrutKeluar = '001',
   copiedId = null,
@@ -167,6 +169,9 @@ export default function SuratKeluarPengajuanView({
   onNavigate,
   onSubmitPengajuan,
   onProcessPengajuan,
+  onProcessPengantarLomba,
+  onDeletePengantarLomba,
+  onPrintPengantarLomba,
   onOpenManualModal,
   onDeleteRequest,
   onCopyNomor,
@@ -174,6 +179,9 @@ export default function SuratKeluarPengajuanView({
   onOpenPrintPreview,
   onShowToast,
 }) {
+  // Pemilah tab kategori untuk Super Admin: Surat Tugas vs Surat Pengantar Lomba
+  const [adminCategoryTab, setAdminCategoryTab] = useState('surat-tugas');
+
   // Form Pengajuan (Role Karyawan / Non-Super Admin)
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
   const [perihal, setPerihal] = useState('');
@@ -190,14 +198,16 @@ export default function SuratKeluarPengajuanView({
   const [formErrors, setFormErrors] = useState({});
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
 
-  // Modal Edit Pengajuan Sendiri (Role Karyawan saat status masih Menunggu Diproses)
+  // Modal Edit Pengajuan Sendiri (Role Karyawan)
   const [editOwnTarget, setEditOwnTarget] = useState(null);
+  const [editOwnJudulSurat, setEditOwnJudulSurat] = useState('SURAT TUGAS');
   const [editOwnPerihal, setEditOwnPerihal] = useState('');
   const [editOwnTgl, setEditOwnTgl] = useState(getTodayIso());
   const [editOwnJamMulai, setEditOwnJamMulai] = useState('08:00');
   const [editOwnJamSelesai, setEditOwnJamSelesai] = useState('12:00');
   const [editOwnSampaiSelesai, setEditOwnSampaiSelesai] = useState(false);
   const [editOwnTempat, setEditOwnTempat] = useState('');
+  const [editOwnDaftarPetugas, setEditOwnDaftarPetugas] = useState([]);
   const [editOwnError, setEditOwnError] = useState('');
   const [isSavingOwnEdit, setIsSavingOwnEdit] = useState(false);
 
@@ -240,6 +250,19 @@ export default function SuratKeluarPengajuanView({
   );
   const [processError, setProcessError] = useState('');
   const [isSavingProcess, setIsSavingProcess] = useState(false);
+
+  // Pencarian, Filter & Modal ACC Surat Pengantar Lomba (Role Super Admin)
+  const [lombaSearchQuery, setLombaSearchQuery] = useState('');
+  const [lombaStatusFilter, setLombaStatusFilter] = useState('ALL');
+  const [lombaTarget, setLombaTarget] = useState(null);
+  const [lombaStatus, setLombaStatus] = useState('Disetujui');
+  const [lombaNoUrut, setLombaNoUrut] = useState('');
+  const [lombaNomor, setLombaNomor] = useState('');
+  const [lombaNote, setLombaNote] = useState('');
+  const [lombaSig, setLombaSig] = useState(() => createDefaultPenandatangan());
+  const [savingLomba, setSavingLomba] = useState(false);
+  const [deleteLombaTarget, setDeleteLombaTarget] = useState(null);
+  const [deletingLomba, setDeletingLomba] = useState(false);
 
   const pegawaiByNip = useMemo(() => {
     const map = {};
@@ -342,6 +365,61 @@ export default function SuratKeluarPengajuanView({
       );
     });
   }, [scopedList, searchQuery, statusFilter, pegawaiByNip]);
+
+  // Daftar Surat Pengantar Lomba (urut terbaru — khusus Super Admin pada menu Surat Keluar)
+  const sortedLombaList = useMemo(() => {
+    return [...(pengantarLombaList || [])].sort((a, b) => {
+      const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
+      if (timeDiff !== 0) return timeDiff;
+      return String(b.tgl_surat || '').localeCompare(String(a.tgl_surat || ''));
+    });
+  }, [pengantarLombaList]);
+
+  const lombaMetrics = useMemo(() => {
+    let menunggu = 0;
+    let disetujui = 0;
+    let ditolak = 0;
+    sortedLombaList.forEach((item) => {
+      const st = item.status_surat || 'Menunggu ACC';
+      if (st === 'Menunggu ACC') menunggu += 1;
+      else if (st === 'Disetujui' || st === 'Selesai') disetujui += 1;
+      else if (st === 'Ditolak') ditolak += 1;
+    });
+    return {
+      total: sortedLombaList.length,
+      menunggu,
+      disetujui,
+      ditolak,
+    };
+  }, [sortedLombaList]);
+
+  const filteredLombaList = useMemo(() => {
+    const q = lombaSearchQuery.trim().toLowerCase();
+    return sortedLombaList.filter((item) => {
+      const st = item.status_surat || 'Menunggu ACC';
+      if (lombaStatusFilter !== 'ALL') {
+        if (lombaStatusFilter === 'DISETUJUI_GROUP') {
+          if (st !== 'Disetujui' && st !== 'Selesai') return false;
+        } else if (st !== lombaStatusFilter) {
+          return false;
+        }
+      }
+      if (!q) return true;
+      const pesertaText = Array.isArray(item.daftar_peserta)
+        ? item.daftar_peserta.map((p) => `${p?.nama || ''} ${p?.kelas || ''} ${p?.nis || ''}`).join(' ')
+        : '';
+      return (
+        String(item.nama_pemohon || '').toLowerCase().includes(q) ||
+        String(item.nip_pemohon || '').toLowerCase().includes(q) ||
+        String(item.perihal || '').toLowerCase().includes(q) ||
+        String(item.nama_kegiatan || '').toLowerCase().includes(q) ||
+        String(item.penerima_tujuan || '').toLowerCase().includes(q) ||
+        String(item.lokasi_1 || '').toLowerCase().includes(q) ||
+        String(item.nomor_surat || '').toLowerCase().includes(q) ||
+        pesertaText.toLowerCase().includes(q)
+      );
+    });
+  }, [sortedLombaList, lombaSearchQuery, lombaStatusFilter]);
 
   const resolvePemohon = (item) => {
     const firstPetugas =
@@ -447,12 +525,14 @@ export default function SuratKeluarPengajuanView({
   const openEditOwnModal = (item) => {
     const parsedWaktu = parseWaktuFields(item);
     setEditOwnTarget(item);
+    setEditOwnJudulSurat(resolveJudulSurat(item));
     setEditOwnPerihal(item.perihal || '');
     setEditOwnTgl(item.tgl_kegiatan || item.tgl_surat || getTodayIso());
     setEditOwnJamMulai(parsedWaktu.jamMulai);
     setEditOwnJamSelesai(parsedWaktu.jamSelesai);
     setEditOwnSampaiSelesai(parsedWaktu.sampaiSelesai);
     setEditOwnTempat(item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || '');
+    setEditOwnDaftarPetugas(buildInitialPetugasFromRecord(item, pegawaiByNip));
     setEditOwnError('');
   };
 
@@ -485,6 +565,11 @@ export default function SuratKeluarPengajuanView({
       setEditOwnError('Tempat kegiatan wajib diisi.');
       return;
     }
+    const cleanPetugas = normalizeDaftarPetugas(editOwnDaftarPetugas);
+    if (cleanPetugas.length === 0) {
+      setEditOwnError('Minimal 1 pegawai yang ditugaskan wajib diisi.');
+      return;
+    }
 
     setEditOwnError('');
     setIsSavingOwnEdit(true);
@@ -495,14 +580,18 @@ export default function SuratKeluarPengajuanView({
         editOwnSampaiSelesai
       );
       await onProcessPengajuan(editOwnTarget, {
+        judul_surat: editOwnJudulSurat.trim().toUpperCase() || 'SURAT TUGAS',
         perihal: editOwnPerihal.trim(),
         tgl_kegiatan: editOwnTgl,
-        tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTgl,
+        tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTarget.tgl_surat || editOwnTgl,
         jam_mulai: editOwnJamMulai,
         jam_selesai: editOwnSampaiSelesai ? 'selesai' : editOwnJamSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: editOwnTempat.trim(),
         ditujukan_kepada: editOwnTempat.trim(),
+        keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
+        daftar_petugas: cleanPetugas,
+        peserta_tambahan: '',
         status_surat: editOwnTarget.status_surat || 'Menunggu Diproses',
       });
       setEditOwnTarget(null);
@@ -634,9 +723,92 @@ export default function SuratKeluarPengajuanView({
     }
   };
 
+  // ==================== PROSES / ACC PENGANTAR LOMBA (SUPER ADMIN) ====================
+
+  const buildNextLombaPair = (item, tglSuratOverride) => {
+    const combinedExisting = [...suratKeluarList, ...pengantarLombaList];
+    const tgl = tglSuratOverride || item?.tgl_surat || getTodayIso();
+    const unit = UNIT_OPTIONS.includes(item?.unit_pengirim) ? item.unit_pengirim : 'Kesiswaan/SIS';
+    return ensureUniqueSequentialSurat({
+      mode: 'keluar',
+      unit,
+      tglSurat: tgl,
+      desiredNoUrut: item?.no_urut || '',
+      desiredNomorSurat: item?.nomor_surat || '',
+      existingList: combinedExisting,
+      excludeId: item?.id || null,
+    });
+  };
+
+  const openLombaModal = (item) => {
+    setLombaTarget(item);
+    const currentStatus = item.status_surat || 'Menunggu ACC';
+    setLombaStatus(currentStatus === 'Menunggu ACC' ? 'Disetujui' : currentStatus);
+    if (item.nomor_surat) {
+      setLombaNoUrut(item.no_urut || '');
+      setLombaNomor(item.nomor_surat || '');
+    } else {
+      const pair = buildNextLombaPair(item, item.tgl_surat);
+      setLombaNoUrut(pair.no_urut);
+      setLombaNomor(pair.nomor_surat);
+    }
+    setLombaNote(item.catatan_admin || '');
+    setLombaSig(
+      createDefaultPenandatangan({
+        ...item,
+        tgl_penandatanganan: item.tgl_penandatanganan || item.tgl_surat,
+      })
+    );
+  };
+
+  const handleAutoNomorLomba = () => {
+    if (!lombaTarget) return;
+    const pair = buildNextLombaPair(
+      { ...lombaTarget, no_urut: '', nomor_surat: '' },
+      lombaSig.tanggal_surat || lombaTarget.tgl_surat
+    );
+    setLombaNoUrut(pair.no_urut);
+    setLombaNomor(pair.nomor_surat);
+  };
+
+  const handleSaveLombaAcc = async (e) => {
+    e.preventDefault();
+    if (!lombaTarget || !onProcessPengantarLomba || !canManageCrud) return;
+    setSavingLomba(true);
+    try {
+      await onProcessPengantarLomba(lombaTarget, {
+        status_surat: lombaStatus,
+        no_urut: lombaNoUrut.trim(),
+        nomor_surat: lombaNomor.trim(),
+        catatan_admin: lombaNote.trim(),
+        tgl_penandatanganan: lombaSig.tanggal_surat || lombaTarget.tgl_surat,
+        penandatangan_tipe: lombaSig.penandatangan_tipe,
+        jabatan_penandatangan: lombaSig.jabatan_penandatangan,
+        nama_penandatangan: lombaSig.nama_penandatangan,
+        nip_penandatangan: lombaSig.nip_penandatangan,
+      });
+      setLombaTarget(null);
+    } finally {
+      setSavingLomba(false);
+    }
+  };
+
+  const handleConfirmDeleteLomba = async () => {
+    if (!deleteLombaTarget || !onDeletePengantarLomba) return;
+    setDeletingLomba(true);
+    try {
+      await onDeletePengantarLomba(deleteLombaTarget);
+      setDeleteLombaTarget(null);
+    } finally {
+      setDeletingLomba(false);
+    }
+  };
+
   const waktuPreview = jamMulai
     ? buildWaktuLabel(jamMulai, jamSelesai, jamSampaiSelesai)
     : 'HH:mm - HH:mm WIB';
+
+  const isAdminLombaTab = canManageCrud && adminCategoryTab === 'pengantar-lomba';
 
   return (
     <div className="space-y-8">
@@ -656,26 +828,382 @@ export default function SuratKeluarPengajuanView({
           </div>
 
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
-            {canManageCrud ? 'Pengajuan Surat Keluar Karyawan' : 'Pengajuan Surat Keluar'}
+            {canManageCrud ? 'Surat Keluar' : 'Pengajuan Surat Keluar'}
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             {canManageCrud
-              ? 'Kelola seluruh pengajuan surat kegiatan dari guru dan karyawan secara real-time, terbitkan nomor surat resmi, dan perbarui status persetujuan.'
+              ? 'Kelola pengajuan Surat Tugas dan Surat Pengantar Lomba secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
               : 'Ajukan surat kegiatan secara langsung ke Tata Usaha (Super Admin) dan pantau status serta nomor surat yang diterbitkan.'}
           </p>
         </div>
 
-        {canManageCrud && onOpenManualModal && (
+        {canManageCrud && !isAdminLombaTab && onOpenManualModal && (
           <button
             type="button"
             onClick={() => onOpenManualModal('keluar')}
             className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Catat Surat Keluar Manual</span>
+            <span>Catat Surat Tugas Manual</span>
           </button>
         )}
       </div>
+
+      {/* PEMILAH JENIS SURAT KELUAR (KHUSUS SUPER ADMIN: SURAT TUGAS vs SURAT PENGANTAR LOMBA) */}
+      {canManageCrud && (
+        <div
+          role="tablist"
+          aria-label="Pilah jenis Surat Keluar"
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-100 border border-zinc-200/80 rounded-xl"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminCategoryTab === 'surat-tugas'}
+            onClick={() => setAdminCategoryTab('surat-tugas')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
+              adminCategoryTab === 'surat-tugas'
+                ? 'bg-white text-zinc-950 shadow-xs'
+                : 'text-zinc-600 hover:text-zinc-950'
+            }`}
+          >
+            <FileCheck2
+              className={`w-4 h-4 shrink-0 ${
+                adminCategoryTab === 'surat-tugas' ? 'text-[#CD0B20]' : 'text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>Surat Tugas</span>
+            <span className="font-mono text-xs tabular-nums text-zinc-500">
+              {metrics.total}
+            </span>
+            {metrics.menunggu > 0 && (
+              <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
+                · {metrics.menunggu} menunggu
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminCategoryTab === 'pengantar-lomba'}
+            onClick={() => setAdminCategoryTab('pengantar-lomba')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
+              adminCategoryTab === 'pengantar-lomba'
+                ? 'bg-white text-zinc-950 shadow-xs'
+                : 'text-zinc-600 hover:text-zinc-950'
+            }`}
+          >
+            <Trophy
+              className={`w-4 h-4 shrink-0 ${
+                adminCategoryTab === 'pengantar-lomba' ? 'text-[#CD0B20]' : 'text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>Surat Pengantar Lomba</span>
+            <span className="font-mono text-xs tabular-nums text-zinc-500">
+              {lombaMetrics.total}
+            </span>
+            {lombaMetrics.menunggu > 0 && (
+              <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
+                · {lombaMetrics.menunggu} menunggu ACC
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {isAdminLombaTab ? (
+        <>
+          {/* Strip Metrik Ringkasan Pengantar Lomba */}
+          <section
+            aria-label="Ringkasan Surat Pengantar Lomba"
+            className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
+          >
+            <div>
+              <p className="text-sm text-zinc-500">Total Pengantar Lomba</p>
+              <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : lombaMetrics.total}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Pengajuan karyawan</p>
+            </div>
+
+            <div className="lg:pl-8">
+              <p className="text-sm text-zinc-500">Menunggu ACC</p>
+              <p className="font-display text-3xl font-semibold text-amber-600 tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : lombaMetrics.menunggu}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Perlu ACC &amp; nomor surat</p>
+            </div>
+
+            <div className="lg:pl-8">
+              <p className="text-sm text-zinc-500">Disetujui / Selesai</p>
+              <p className="font-display text-3xl font-semibold text-emerald-700 tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : lombaMetrics.disetujui}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Siap cetak PDF / Word</p>
+            </div>
+
+            <div className="lg:pl-8">
+              <p className="text-sm text-zinc-500">Ditolak / Revisi</p>
+              <p className="font-display text-3xl font-semibold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
+                {loading ? '—' : lombaMetrics.ditolak}
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">Menunggu perbaikan pengaju</p>
+            </div>
+          </section>
+
+          {/* Tabel Pengajuan Surat Pengantar Lomba */}
+          <section
+            aria-label="Tabel Surat Pengantar Lomba"
+            className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-zinc-950">
+                  Daftar Surat Pengantar Lomba
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Super Admin.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative min-w-[220px]">
+                  <Search
+                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={lombaSearchQuery}
+                    onChange={(e) => setLombaSearchQuery(e.target.value)}
+                    placeholder="Cari pengaju, perihal, lomba, peserta..."
+                    aria-label="Cari surat pengantar lomba"
+                    className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/70 border border-zinc-200 rounded-lg focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  />
+                </div>
+
+                <div className="relative shrink-0">
+                  <select
+                    value={lombaStatusFilter}
+                    onChange={(e) => setLombaStatusFilter(e.target.value)}
+                    aria-label="Filter status pengantar lomba"
+                    className="appearance-none h-9 pl-3 pr-8 text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                  >
+                    <option value="ALL">Semua Status</option>
+                    <option value="Menunggu ACC">Menunggu ACC</option>
+                    <option value="DISETUJUI_GROUP">Disetujui / Selesai</option>
+                    <option value="Ditolak">Ditolak</option>
+                  </select>
+                  <ChevronDown
+                    className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto lg:overflow-x-visible">
+              <table className="w-full lg:table-fixed text-left border-collapse">
+                <thead>
+                  <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
+                    <th className="py-3 px-3.5 lg:w-[20%]">Pengaju &amp; Tujuan</th>
+                    <th className="py-3 px-3.5 lg:w-[33%]">Perihal, Kegiatan &amp; Peserta</th>
+                    <th className="py-3 px-3.5 lg:w-[21%]">Tanggal &amp; Nomor Surat</th>
+                    <th className="py-3 px-3.5 lg:w-[11%]">Status</th>
+                    <th className="py-3 px-3.5 lg:w-[15%] text-right">Aksi</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-zinc-100 text-[13px] text-zinc-800">
+                  {loading ? (
+                    Array.from({ length: 3 }).map((_, idx) => (
+                      <tr key={`lomba-skel-${idx}`} className="animate-pulse">
+                        <td className="py-3.5 px-3.5"><div className="h-4 w-28 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-4 w-48 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-4 w-32 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-6 w-20 bg-zinc-200 rounded" /></td>
+                        <td className="py-3.5 px-3.5"><div className="h-8 w-24 bg-zinc-200 rounded ml-auto" /></td>
+                      </tr>
+                    ))
+                  ) : filteredLombaList.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-14 px-6 text-center">
+                        <p className="font-display text-base font-bold text-zinc-900">
+                          {sortedLombaList.length === 0
+                            ? 'Belum Ada Pengajuan Pengantar Lomba'
+                            : 'Tidak Ada Data yang Sesuai Filter'}
+                        </p>
+                        <p className="text-sm text-zinc-500 mt-1 max-w-md mx-auto">
+                          {sortedLombaList.length === 0
+                            ? 'Pengajuan Surat Pengantar Lomba yang dikirim karyawan lewat menu Persuratan akan otomatis muncul di sini.'
+                            : 'Ubah kata kunci pencarian atau pilih "Semua Status" untuk menampilkan seluruh pengajuan.'}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredLombaList.map((item) => {
+                      const status = item.status_surat || 'Menunggu ACC';
+                      const isPending = status === 'Menunggu ACC';
+                      const isApproved = status === 'Disetujui' || status === 'Selesai';
+                      const isRejected = status === 'Ditolak';
+                      const pesertaCount = Array.isArray(item.daftar_peserta)
+                        ? item.daftar_peserta.length
+                        : 0;
+                      const hasNomor = Boolean(item.nomor_surat && String(item.nomor_surat).trim());
+                      const isCopied = copiedId === item.id;
+
+                      const badgeCls = isApproved
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : isRejected
+                        ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200';
+                      const dotCls = isApproved
+                        ? 'bg-emerald-500'
+                        : isRejected
+                        ? 'bg-[#CD0B20]'
+                        : 'bg-amber-500';
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className="hover:bg-zinc-50/80 transition-colors align-top group"
+                        >
+                          <td className="py-3.5 px-3.5 break-words">
+                            <p className="font-semibold text-zinc-900 leading-snug">
+                              {item.nama_pemohon || item.created_by || 'Karyawan'}
+                            </p>
+                            {item.nip_pemohon && (
+                              <p className="font-mono text-[11px] text-zinc-500 mt-0.5">
+                                NIP {item.nip_pemohon}
+                              </p>
+                            )}
+                            <p className="text-xs text-zinc-500 mt-1 leading-snug">
+                              Yth. {item.penerima_tujuan || '-'}
+                            </p>
+                          </td>
+
+                          <td className="py-3.5 px-3.5 leading-snug break-words">
+                            <p className="font-medium text-zinc-900">{item.perihal || '-'}</p>
+                            <p className="text-xs text-zinc-600 mt-1">
+                              {[item.nama_kegiatan, item.tanggal_kegiatan, item.lokasi_1]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => openLombaModal(item)}
+                              className="mt-1.5 text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                            >
+                              Lihat {pesertaCount} peserta siswa
+                            </button>
+                            {item.catatan_admin && (
+                              <p className="text-[11px] text-zinc-500 mt-1.5 bg-zinc-50 border border-zinc-200/70 rounded-md px-2 py-1">
+                                <span className="font-semibold text-zinc-700">Catatan:</span>{' '}
+                                {item.catatan_admin}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="py-3.5 px-3.5 break-words">
+                            <p className="font-mono text-xs font-medium text-zinc-800 tabular-nums">
+                              {formatTanggalIndo(item.tgl_surat)}
+                            </p>
+                            <div className="mt-1.5">
+                              {hasNomor ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onCopyNomor?.(item)}
+                                  title="Klik untuk menyalin nomor surat"
+                                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-zinc-900 hover:text-[#CD0B20] transition-colors text-left break-all"
+                                >
+                                  <span>{item.nomor_surat}</span>
+                                  {isCopied ? (
+                                    <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                  ) : (
+                                    <Copy className="w-3 h-3 text-zinc-300 group-hover:text-zinc-500 shrink-0" />
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="text-[11px] italic text-zinc-400">
+                                  Belum bernomor
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3.5 px-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold leading-tight whitespace-nowrap ${badgeCls}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} aria-hidden="true" />
+                              <span>{status}</span>
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openLombaModal(item)}
+                                className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                                  isPending
+                                    ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
+                                    : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
+                                }`}
+                              >
+                                <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>{isPending ? 'ACC' : 'Ubah'}</span>
+                              </button>
+
+                              {onPrintPengantarLomba && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPrintPengantarLomba(item)}
+                                  title="Pratinjau & Cetak / Unduh Word"
+                                  aria-label={`Cetak ${item.perihal}`}
+                                  className="w-7 h-7 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 inline-flex items-center justify-center transition-colors"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+
+                              {onDeletePengantarLomba && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteLombaTarget(item)}
+                                  title="Hapus pengantar lomba"
+                                  aria-label={`Hapus ${item.perihal}`}
+                                  className="w-7 h-7 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+              <span className="tabular-nums">
+                Menampilkan <strong className="text-zinc-800">{filteredLombaList.length}</strong> dari{' '}
+                <strong className="text-zinc-800">{sortedLombaList.length}</strong> surat pengantar lomba
+              </span>
+              <span className="font-mono text-zinc-500">
+                NIP {user?.nip} · {user?.nama}
+              </span>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
 
       {/* Strip Metrik Ringkasan */}
       <section
@@ -868,41 +1396,42 @@ export default function SuratKeluarPengajuanView({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="sk-jam-mulai" className="sr-only">
+                    <label
+                      htmlFor="sk-jam-mulai"
+                      className="block text-[11px] font-semibold text-zinc-500 mb-1"
+                    >
                       Jam Mulai
                     </label>
-                    <div className="relative">
-                      <span className="text-[11px] font-semibold text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                        Mulai
-                      </span>
-                      <input
-                        id="sk-jam-mulai"
-                        type="time"
-                        value={jamMulai}
-                        onChange={(e) => {
-                          setJamMulai(e.target.value);
-                          if (formErrors.jamMulai || formErrors.jamSelesai) {
-                            setFormErrors((p) => ({
-                              ...p,
-                              jamMulai: undefined,
-                              jamSelesai: undefined,
-                            }));
-                          }
-                        }}
-                        className={`w-full h-10 pl-14 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                          formErrors.jamMulai
-                            ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                            : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
-                        }`}
-                      />
-                    </div>
+                    <input
+                      id="sk-jam-mulai"
+                      type="time"
+                      value={jamMulai}
+                      onChange={(e) => {
+                        setJamMulai(e.target.value);
+                        if (formErrors.jamMulai || formErrors.jamSelesai) {
+                          setFormErrors((p) => ({
+                            ...p,
+                            jamMulai: undefined,
+                            jamSelesai: undefined,
+                          }));
+                        }
+                      }}
+                      className={`w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                        formErrors.jamMulai
+                          ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                          : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                      }`}
+                    />
                     {formErrors.jamMulai && (
                       <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamMulai}</p>
                     )}
                   </div>
 
                   <div>
-                    <label htmlFor="sk-jam-selesai" className="sr-only">
+                    <label
+                      htmlFor="sk-jam-selesai"
+                      className="block text-[11px] font-semibold text-zinc-500 mb-1"
+                    >
                       Jam Selesai
                     </label>
                     {jamSampaiSelesai ? (
@@ -916,27 +1445,22 @@ export default function SuratKeluarPengajuanView({
                         <span className="text-[11px] font-normal text-zinc-500">Ubah jam</span>
                       </button>
                     ) : (
-                      <div className="relative">
-                        <span className="text-[11px] font-semibold text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                          Selesai
-                        </span>
-                        <input
-                          id="sk-jam-selesai"
-                          type="time"
-                          value={jamSelesai}
-                          onChange={(e) => {
-                            setJamSelesai(e.target.value);
-                            if (formErrors.jamSelesai) {
-                              setFormErrors((p) => ({ ...p, jamSelesai: undefined }));
-                            }
-                          }}
-                          className={`w-full h-10 pl-16 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                            formErrors.jamSelesai
-                              ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                              : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
-                          }`}
-                        />
-                      </div>
+                      <input
+                        id="sk-jam-selesai"
+                        type="time"
+                        value={jamSelesai}
+                        onChange={(e) => {
+                          setJamSelesai(e.target.value);
+                          if (formErrors.jamSelesai) {
+                            setFormErrors((p) => ({ ...p, jamSelesai: undefined }));
+                          }
+                        }}
+                        className={`w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                          formErrors.jamSelesai
+                            ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                            : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                        }`}
+                      />
                     )}
                     {formErrors.jamSelesai && (
                       <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.jamSelesai}</p>
@@ -1280,11 +1804,11 @@ export default function SuratKeluarPengajuanView({
                             </button>
                           )}
 
-                          {!canManageCrud && isPending && (
+                          {!canManageCrud && normStatus !== 'Ditolak' && (
                             <button
                               type="button"
                               onClick={() => openEditOwnModal(item)}
-                              title="Edit tanggal & jam pengajuan"
+                              title="Edit tanggal, jam, tempat, judul & daftar pegawai"
                               className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200 transition-colors whitespace-nowrap"
                             >
                               <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1335,6 +1859,8 @@ export default function SuratKeluarPengajuanView({
           </span>
         </div>
       </section>
+        </>
+      )}
 
       {/* MODAL PROSES / SETUJUI PENGAJUAN (KHUSUS SUPER ADMIN) */}
       {canManageCrud && processTarget && (
@@ -1690,7 +2216,7 @@ export default function SuratKeluarPengajuanView({
           </div>
         </div>
       )}
-      {/* MODAL EDIT PENGAJUAN SENDIRI (KARYAWAN — SAAT STATUS MASIH MENUNGGU DIPROSES) */}
+      {/* MODAL EDIT PENGAJUAN SENDIRI (KARYAWAN — TANGGAL, JAM, TEMPAT, JUDUL & DAFTAR PEGAWAI) */}
       {!canManageCrud && editOwnTarget && (
         <div
           role="dialog"
@@ -1701,15 +2227,17 @@ export default function SuratKeluarPengajuanView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden"
+            className="w-full max-w-2xl bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
           >
-            <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h2 id="edit-own-sk-title" className="font-display text-base font-bold text-zinc-950">
-                  Edit Jadwal &amp; Rincian Pengajuan
+                  Edit Jadwal, Jam &amp; Daftar Pegawai
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Perbarui tanggal, jam kegiatan, atau lokasi sebelum diproses Super Admin.
+                  {normalizeStatusPengajuan(editOwnTarget.status_surat) === 'Menunggu Diproses'
+                    ? 'Perbarui tanggal, jam kegiatan, tempat, judul surat, dan daftar pegawai pengajuan Anda.'
+                    : 'Perbarui tanggal, jam kegiatan, tempat, judul surat, dan daftar pegawai (nomor & status surat tetap terjaga).'}
                 </p>
               </div>
               <button
@@ -1723,7 +2251,7 @@ export default function SuratKeluarPengajuanView({
               </button>
             </div>
 
-            <form onSubmit={handleSaveOwnEdit} className="p-6 space-y-4">
+            <form onSubmit={handleSaveOwnEdit} className="p-6 space-y-4 overflow-y-auto">
               {editOwnError && (
                 <div
                   role="alert"
@@ -1734,10 +2262,14 @@ export default function SuratKeluarPengajuanView({
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                <label
+                  htmlFor="edit-own-perihal"
+                  className="block text-xs font-semibold text-zinc-700 mb-1"
+                >
                   Perihal / Nama Kegiatan
                 </label>
                 <input
+                  id="edit-own-perihal"
                   type="text"
                   maxLength={250}
                   value={editOwnPerihal}
@@ -1746,11 +2278,11 @@ export default function SuratKeluarPengajuanView({
                 />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-zinc-700">
-                    Tanggal &amp; Jam Kegiatan
-                  </label>
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-zinc-800">
+                    Tanggal, Jam &amp; Tempat Kegiatan (Bisa Diedit)
+                  </p>
                   <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -1766,60 +2298,111 @@ export default function SuratKeluarPengajuanView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <span className="block text-[11px] text-zinc-500 mb-1">Tanggal</span>
+                    <label
+                      htmlFor="edit-own-tgl"
+                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                    >
+                      Tanggal Kegiatan
+                    </label>
                     <input
+                      id="edit-own-tgl"
                       type="date"
                       value={editOwnTgl}
                       onChange={(e) => setEditOwnTgl(e.target.value)}
-                      className="w-full h-10 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
                   <div>
-                    <span className="block text-[11px] text-zinc-500 mb-1">Mulai</span>
+                    <label
+                      htmlFor="edit-own-jam-mulai"
+                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                    >
+                      Jam Mulai
+                    </label>
                     <input
+                      id="edit-own-jam-mulai"
                       type="time"
                       value={editOwnJamMulai}
                       onChange={(e) => setEditOwnJamMulai(e.target.value)}
-                      className="w-full h-10 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
                   <div>
-                    <span className="block text-[11px] text-zinc-500 mb-1">Selesai</span>
+                    <label
+                      htmlFor="edit-own-jam-selesai"
+                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                    >
+                      Jam Selesai
+                    </label>
                     {editOwnSampaiSelesai ? (
                       <button
                         type="button"
                         onClick={() => setEditOwnSampaiSelesai(false)}
-                        className="w-full h-10 px-3 text-xs font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200 rounded-lg flex items-center justify-between hover:bg-red-50"
+                        className="w-full h-9 px-3 text-xs font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200 rounded-lg flex items-center justify-between hover:bg-red-50"
                       >
                         <span>s.d. Selesai</span>
                         <span className="text-[10px] font-normal text-zinc-500">Ubah</span>
                       </button>
                     ) : (
                       <input
+                        id="edit-own-jam-selesai"
                         type="time"
                         value={editOwnJamSelesai}
                         onChange={(e) => setEditOwnJamSelesai(e.target.value)}
-                        className="w-full h-10 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     )}
                   </div>
                 </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-own-tempat"
+                    className="block text-[11px] font-semibold text-zinc-600 mb-1"
+                  >
+                    Tempat Pelaksanaan
+                  </label>
+                  <input
+                    id="edit-own-tempat"
+                    type="text"
+                    maxLength={200}
+                    value={editOwnTempat}
+                    onChange={(e) => setEditOwnTempat(e.target.value)}
+                    placeholder="Tempat pelaksanaan kegiatan"
+                    className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  Tempat Pelaksanaan
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-own-judul-surat"
+                  className="block text-xs font-semibold text-zinc-700"
+                >
+                  Judul Surat pada Dokumen Resmi (Bisa Diganti)
                 </label>
                 <input
+                  id="edit-own-judul-surat"
                   type="text"
-                  maxLength={200}
-                  value={editOwnTempat}
-                  onChange={(e) => setEditOwnTempat(e.target.value)}
-                  className="w-full h-10 px-3 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                  maxLength={120}
+                  value={editOwnJudulSurat}
+                  onChange={(e) => setEditOwnJudulSurat(e.target.value)}
+                  placeholder="Contoh: SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR"
+                  className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                 />
               </div>
 
-              <div className="pt-2 border-t border-zinc-100 flex items-center justify-end gap-2">
+              <DaftarPetugasEditor
+                value={editOwnDaftarPetugas}
+                onChange={setEditOwnDaftarPetugas}
+                pegawaiList={pegawaiList}
+                lockFirstRow={false}
+                max={10}
+                compact
+                label="Daftar Pegawai Ditugaskan (Maks. 10 Orang)"
+              />
+
+              <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   disabled={isSavingOwnEdit}
@@ -1838,6 +2421,276 @@ export default function SuratKeluarPengajuanView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ACC & PENOMORAN SURAT PENGANTAR LOMBA (KHUSUS SUPER ADMIN) */}
+      {canManageCrud && lombaTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sk-lomba-acc-title"
+          onClick={() => !savingLomba && setLombaTarget(null)}
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-semibold text-[#CD0B20]">
+                  PENGANTAR LOMBA · {lombaTarget.nama_pemohon || lombaTarget.created_by}
+                </p>
+                <h2
+                  id="sk-lomba-acc-title"
+                  className="font-display text-lg font-bold text-zinc-950 mt-0.5 leading-snug"
+                >
+                  {lombaTarget.perihal}
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Kepada Yth. {lombaTarget.penerima_tujuan} · {lombaTarget.kota_surat || 'Purwokerto'},{' '}
+                  {formatTanggalIndo(lombaTarget.tgl_surat)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingLomba}
+                onClick={() => setLombaTarget(null)}
+                aria-label="Tutup modal ACC Pengantar Lomba"
+                className="w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-6 space-y-5">
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="text-zinc-400 block">Nama Kegiatan / Kompetisi</span>
+                    <span className="font-semibold text-zinc-900">{lombaTarget.nama_kegiatan}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Tanggal Kegiatan</span>
+                    <span className="font-semibold text-zinc-900">{lombaTarget.tanggal_kegiatan}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Lokasi Kegiatan 1</span>
+                    <span className="font-medium text-zinc-800">{lombaTarget.lokasi_1}</span>
+                  </div>
+                  {lombaTarget.lokasi_2 && (
+                    <div>
+                      <span className="text-zinc-400 block">Lokasi Kegiatan 2</span>
+                      <span className="font-medium text-zinc-800">{lombaTarget.lokasi_2}</span>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-zinc-400 block">Sekolah &amp; Tahun Pelajaran</span>
+                    <span className="font-medium text-zinc-800">
+                      {lombaTarget.nama_sekolah || 'SMK Telkom Purwokerto'} ·{' '}
+                      {lombaTarget.tahun_pelajaran || '-'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="border border-zinc-200 rounded-lg overflow-hidden bg-white">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-600">
+                        <th className="py-2 px-3 w-10 text-center font-semibold">No.</th>
+                        <th className="py-2 px-3 font-semibold">Nama</th>
+                        <th className="py-2 px-3 font-semibold">Kelas</th>
+                        <th className="py-2 px-3 font-semibold">NIS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {(Array.isArray(lombaTarget.daftar_peserta) ? lombaTarget.daftar_peserta : []).map(
+                        (p, idx) => (
+                          <tr key={`peserta-sk-acc-${idx}`}>
+                            <td className="py-2 px-3 text-center font-mono text-zinc-500">
+                              {idx + 1}.
+                            </td>
+                            <td className="py-2 px-3 font-medium text-zinc-900">{p.nama}</td>
+                            <td className="py-2 px-3 text-zinc-700">{p.kelas}</td>
+                            <td className="py-2 px-3 font-mono text-zinc-700 tabular-nums">{p.nis}</td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <form id="sk-lomba-acc-form" onSubmit={handleSaveLombaAcc} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-zinc-800">
+                    Keputusan ACC Super Admin
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {['Menunggu ACC', 'Disetujui', 'Selesai', 'Ditolak'].map((st) => {
+                      const selected = lombaStatus === st;
+                      const activeCls =
+                        st === 'Disetujui' || st === 'Selesai'
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500/30'
+                          : st === 'Ditolak'
+                          ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20] ring-1 ring-[#CD0B20]/30'
+                          : 'bg-amber-50 border-amber-500 text-amber-900 ring-1 ring-amber-500/30';
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setLombaStatus(st)}
+                          className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-all text-center whitespace-nowrap ${
+                            selected
+                              ? activeCls
+                              : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                          }`}
+                        >
+                          {st === 'Disetujui' ? 'Disetujui (ACC)' : st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="sk-lomba-nomor" className="text-xs font-semibold text-zinc-800">
+                      Nomor Surat Resmi
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAutoNomorLomba}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                    >
+                      <Sparkles className="w-3 h-3" aria-hidden="true" />
+                      <span>Isi Nomor Otomatis</span>
+                    </button>
+                  </div>
+                  <input
+                    id="sk-lomba-nomor"
+                    type="text"
+                    maxLength={120}
+                    value={lombaNomor}
+                    onChange={(e) => setLombaNomor(e.target.value)}
+                    placeholder="Contoh: SMKTel.015/SIS/DOY/KS-00/12/2026"
+                    className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <PenandatanganFieldset
+                  value={lombaSig}
+                  onChange={setLombaSig}
+                  pegawaiList={pegawaiList}
+                  compact
+                />
+
+                <div className="space-y-1.5">
+                  <label htmlFor="sk-lomba-note" className="block text-xs font-semibold text-zinc-800">
+                    Catatan Super Admin untuk Pengaju (Opsional)
+                  </label>
+                  <textarea
+                    id="sk-lomba-note"
+                    rows={2}
+                    value={lombaNote}
+                    onChange={(e) => setLombaNote(e.target.value)}
+                    placeholder="Contoh: Surat pengantar lomba telah di-ACC dan diberi nomor resmi."
+                    className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none resize-y"
+                  />
+                </div>
+              </form>
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-zinc-200/80 bg-zinc-50/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              {onPrintPengantarLomba ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPrintPengantarLomba({
+                      ...lombaTarget,
+                      nomor_surat: lombaNomor.trim() || lombaTarget.nomor_surat,
+                      tgl_penandatanganan: lombaSig.tanggal_surat || lombaTarget.tgl_surat,
+                      penandatangan_tipe: lombaSig.penandatangan_tipe,
+                      jabatan_penandatangan: lombaSig.jabatan_penandatangan,
+                      nama_penandatangan: lombaSig.nama_penandatangan,
+                      nip_penandatangan: lombaSig.nip_penandatangan,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Pratinjau / Word</span>
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingLomba}
+                  onClick={() => setLombaTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  form="sk-lomba-acc-form"
+                  disabled={savingLomba}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
+                >
+                  {savingLomba && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Simpan Keputusan ACC</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KONFIRMASI HAPUS PENGANTAR LOMBA */}
+      {canManageCrud && deleteLombaTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sk-delete-lomba-title"
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="space-y-1.5">
+              <h2 id="sk-delete-lomba-title" className="font-display text-base font-bold text-zinc-950">
+                Hapus Pengantar Lomba?
+              </h2>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Pengajuan <strong className="text-zinc-900">{deleteLombaTarget.perihal}</strong> oleh{' '}
+                <strong className="text-zinc-900">
+                  {deleteLombaTarget.nama_pemohon || deleteLombaTarget.created_by}
+                </strong>{' '}
+                akan dihapus permanen.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingLomba}
+                onClick={() => setDeleteLombaTarget(null)}
+                className="px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingLomba}
+                onClick={handleConfirmDeleteLomba}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
+              >
+                {deletingLomba && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Ya, Hapus</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

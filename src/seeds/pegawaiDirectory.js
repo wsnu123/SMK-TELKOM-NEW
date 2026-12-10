@@ -98,6 +98,90 @@ export function isAuthorizedCrudAdmin(user) {
   return user.role === "Super Admin";
 }
 
+export const POH_PEJABAT_OPTIONS = [
+  ...Object.values(WAKA_PEJABAT_CONFIG).map((p) => ({
+    nip: p.nip,
+    nama: p.nama,
+    jabatan: p.jabatan,
+    unit: p.unit,
+  })),
+  {
+    nip: KEPALA_TU_CONFIG.nip,
+    nama: KEPALA_TU_CONFIG.nama,
+    jabatan: KEPALA_TU_CONFIG.jabatan,
+    unit: KEPALA_TU_CONFIG.unit,
+  },
+];
+
+export function isPendingSuratMasukStatus(status) {
+  return (
+    status === "Diteruskan ke Kepsek" ||
+    status === "Diteruskan ke POH KS" ||
+    status === "Diteruskan ke Waka"
+  );
+}
+
+export function isSuratMasukVisibleToKepsek(surat) {
+  if (!surat) return false;
+  const status = surat.status_surat || "Diterima";
+  if (status === "Diteruskan ke Kepsek" || status === "Diteruskan ke POH KS") {
+    return true;
+  }
+  return (
+    surat.tujuan_disposisi_role === "kepsek_waka" && isPendingSuratMasukStatus(status)
+  );
+}
+
+export function isSuratMasukForWaka(surat, user) {
+  if (!surat || !user) return false;
+  const status = surat.status_surat || "Diterima";
+  const roleTarget = surat.tujuan_disposisi_role || "";
+  const isWakaOrPohRoute =
+    status === "Diteruskan ke Waka" ||
+    status === "Diteruskan ke POH KS" ||
+    (status === "Diteruskan ke Kepsek" && roleTarget === "kepsek_waka");
+
+  if (!isWakaOrPohRoute) return false;
+
+  const isWaka = isWakaAccount(user);
+  const isKtu = isKepalaTuAccount(user);
+  if (!isWaka && !isKtu) return false;
+
+  const userNip = String(user.nip || "").trim().toLowerCase();
+  const userUnits = getDisposisiUnitsForUser(user);
+
+  if (status === "Diteruskan ke POH KS" || roleTarget === "poh") {
+    const pohNip = String(surat.tujuan_poh_nip || "").trim().toLowerCase();
+    if (pohNip) {
+      return Boolean(userNip && userNip === pohNip);
+    }
+    return isWaka || isKtu;
+  }
+
+  const targetUnits = Array.isArray(surat.tujuan_waka_units)
+    ? surat.tujuan_waka_units.filter(Boolean)
+    : [];
+  if (targetUnits.length === 0 || targetUnits.includes("ALL")) {
+    return isWaka || isKtu;
+  }
+  return userUnits.some((u) => targetUnits.includes(u));
+}
+
+export function getDefaultForwardStatusForSurat(surat) {
+  if (!surat) return "Diteruskan ke Kepsek";
+  if (surat.tujuan_disposisi_role === "waka") return "Diteruskan ke Waka";
+  if (surat.tujuan_disposisi_role === "poh") return "Diteruskan ke POH KS";
+  return "Diteruskan ke Kepsek";
+}
+
+export function getDefaultForwardLabelForSurat(surat) {
+  const target = getDefaultForwardStatusForSurat(surat);
+  if (target === "Diteruskan ke Waka") return "Kirim Waka";
+  if (target === "Diteruskan ke POH KS") return "Kirim POH";
+  return "Kirim KS";
+}
+
+
 export const DEFAULT_PEGAWAI_DIRECTORY = [
   {
     "id": "pegawai-dev-wisnu",

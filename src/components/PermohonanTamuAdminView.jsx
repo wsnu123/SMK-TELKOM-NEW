@@ -16,7 +16,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { generateAutoNomorSurat, STATUS_TIKET_TAMU_OPTIONS, UNIT_OPTIONS } from '../firebase';
+import {
+  generateAutoNomorSurat,
+  getDefaultForwardLabelForSurat,
+  isPendingSuratMasukStatus,
+  KEPALA_TU_CONFIG,
+  STATUS_TIKET_TAMU_OPTIONS,
+  UNIT_OPTIONS,
+  WAKA_PEJABAT_CONFIG,
+} from '../firebase';
 import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSchemas';
 
 const BULAN_SHORT = [
@@ -49,6 +57,16 @@ function getUnifiedStatusStyle(status) {
         wrap: 'bg-red-50 text-[#CD0B20] border-red-200/80',
         label: 'Ke Kepsek',
       };
+    case 'Diteruskan ke POH KS':
+      return {
+        wrap: 'bg-amber-50 text-amber-800 border-amber-200/80',
+        label: 'Ke POH KS',
+      };
+    case 'Diteruskan ke Waka':
+      return {
+        wrap: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+        label: 'Ke Waka',
+      };
     case 'Didisposisi':
       return {
         wrap: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
@@ -73,6 +91,11 @@ function getUnifiedStatusStyle(status) {
       return {
         wrap: 'bg-red-50 text-[#CD0B20] border-red-200/80',
         label: 'Ditolak',
+      };
+    case 'Menunggu ACC':
+      return {
+        wrap: 'bg-amber-50 text-amber-800 border-amber-200/80',
+        label: 'Menunggu ACC',
       };
     case 'Diterima':
       return {
@@ -118,6 +141,8 @@ export default function PermohonanTamuAdminView({
   const [replyNomor, setReplyNomor] = useState('');
   const [replyNote, setReplyNote] = useState('');
   const [forwardToKepsekChecked, setForwardToKepsekChecked] = useState(false);
+  const [forwardTargetRole, setForwardTargetRole] = useState('kepsek');
+  const [forwardWakaUnit, setForwardWakaUnit] = useState('ALL');
   const [savingReply, setSavingReply] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -216,9 +241,14 @@ export default function PermohonanTamuAdminView({
   }, [isSuratMasukMode, suratMasukList, tickets]);
 
   const summary = useMemo(() => {
-    const keKepsek = unifiedItems.filter((item) => item.status === 'Diteruskan ke Kepsek').length;
+    const keKepsek = unifiedItems.filter((item) =>
+      isPendingSuratMasukStatus(item.status)
+    ).length;
     const menungguProses = unifiedItems.filter(
-      (item) => item.status === 'Diajukan' || item.status === 'Diproses' || item.status === 'Diterima'
+      (item) =>
+        item.status === 'Diajukan' ||
+        item.status === 'Diproses' ||
+        item.status === 'Diterima'
     ).length;
     const selesaiDisetujui = unifiedItems.filter(
       (item) =>
@@ -305,6 +335,8 @@ export default function PermohonanTamuAdminView({
     );
     setReplyNote(ticket.catatan_admin || '');
     setForwardToKepsekChecked(false);
+    setForwardTargetRole('kepsek');
+    setForwardWakaUnit('ALL');
   };
 
   const handleAutoNomorTiket = () => {
@@ -326,6 +358,8 @@ export default function PermohonanTamuAdminView({
         status_tiket: replyStatus,
         nomor_registrasi: replyNomor.trim() || null,
         catatan_admin: replyNote.trim() || null,
+        tujuan_disposisi_role: forwardTargetRole,
+        tujuan_waka_units: forwardTargetRole === 'waka' ? [forwardWakaUnit || 'ALL'] : [],
       };
       if (forwardToKepsekChecked && onForwardTicketToKepsek) {
         await onForwardTicketToKepsek(replyTarget, payload);
@@ -365,17 +399,24 @@ export default function PermohonanTamuAdminView({
   ];
 
   const statusFilterOptions = isSuratMasukMode
-    ? ['Diteruskan ke Kepsek', 'Diterima', 'Didisposisi', 'Selesai']
-    : ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Diteruskan ke Kepsek', 'Didisposisi'];
+    ? [
+        'Diteruskan ke Kepsek',
+        'Diteruskan ke POH KS',
+        'Diteruskan ke Waka',
+        'Diterima',
+        'Didisposisi',
+        'Selesai',
+      ]
+    : ['Diajukan', 'Diproses', 'Disetujui', 'Selesai', 'Ditolak'];
 
   const pageTitle = isSuratMasukMode ? 'Surat Masuk' : 'Permintaan Surat';
   const pageSubtitle = isSuratMasukMode
-    ? 'Catat surat masuk dinas untuk diteruskan ke Meja Kepala Sekolah dan pantau status disposisinya.'
-    : 'Kelola permintaan surat dari Siswa & Alumni serta Mahasiswa secara terpisah dari agenda surat masuk dinas.';
+    ? 'Catat surat masuk dinas untuk dikirim ke Kepala Sekolah, POH, atau Waka dan pantau status disposisinya.'
+    : 'Kelola & ACC langsung permintaan surat Siswa & Alumni serta Mahasiswa oleh Super Admin tanpa perlu ACC Kepala Sekolah / Waka.';
   const tableTitle = isSuratMasukMode ? 'Daftar Surat Masuk' : 'Daftar Permintaan Surat';
   const tableSubtitle = isSuratMasukMode
-    ? 'Surat yang dibuat Super Admin otomatis masuk ke Meja Kepala Sekolah untuk disposisi.'
-    : 'Permintaan dari Portal Layanan (Siswa & Alumni, Mahasiswa) serta pencatatan langsung TU.';
+    ? 'Surat masuk dapat dikirim ke Kepala Sekolah, POH Kepala Sekolah, maupun Waka untuk ACC & disposisi.'
+    : 'Seluruh permintaan surat Siswa & Alumni serta Mahasiswa di-ACC langsung oleh Super Admin Tata Usaha.';
 
   return (
     <div className={embedded ? 'space-y-6' : 'space-y-8'}>
@@ -442,11 +483,11 @@ export default function PermohonanTamuAdminView({
             </div>
 
             <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Di Meja Kepala Sekolah</p>
+              <p className="text-sm text-zinc-500">Di Meja Pimpinan</p>
               <p className="font-display text-3xl font-semibold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
                 {loading ? '—' : summary.keKepsek}
               </p>
-              <p className="text-xs text-zinc-500 mt-2">Menunggu disposisi KS</p>
+              <p className="text-xs text-zinc-500 mt-2">Menunggu ACC KS / POH / Waka</p>
             </div>
 
             <div className="lg:pl-8">
@@ -473,7 +514,7 @@ export default function PermohonanTamuAdminView({
                 {loading ? '—' : summary.total}
               </p>
               <p className="text-xs text-zinc-500 mt-2 tabular-nums">
-                Siswa/Alumni {summary.siswaAlumni} · Mahasiswa {summary.mahasiswa}
+                Siswa &amp; Alumni {summary.siswaAlumni} · Mahasiswa {summary.mahasiswa}
               </p>
             </div>
 
@@ -605,7 +646,7 @@ export default function PermohonanTamuAdminView({
             <p className="text-sm text-zinc-500 max-w-md mx-auto">
               {isSuratMasukMode ? (
                 <>
-                  Klik <strong className="text-zinc-700">Buat Surat Masuk</strong> di kanan atas untuk mencatat surat dinas dan mengirimkannya ke Kepala Sekolah.
+                  Klik <strong className="text-zinc-700">Buat Surat Masuk</strong> di kanan atas untuk mencatat surat dinas dan mengirimkannya ke Kepala Sekolah, POH, atau Waka.
                 </>
               ) : (
                 <>
@@ -774,7 +815,7 @@ export default function PermohonanTamuAdminView({
                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
                                   >
                                     <Send className="w-3 h-3" aria-hidden="true" />
-                                    <span>Kirim KS</span>
+                                    <span>{getDefaultForwardLabelForSurat(item.raw)}</span>
                                   </button>
                                 ) : (
                                   onEditSuratMasuk && (
@@ -899,7 +940,7 @@ export default function PermohonanTamuAdminView({
                                 onClick={() => onForwardToKepsek(item.raw)}
                                 className="px-3 py-1.5 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
                               >
-                                Kirim KS
+                                {getDefaultForwardLabelForSurat(item.raw)}
                               </button>
                             ) : (
                               onEditSuratMasuk && (
@@ -942,10 +983,13 @@ export default function PermohonanTamuAdminView({
             <div className="px-5 py-3 border-t border-zinc-100 bg-zinc-50/40 flex items-center justify-between text-xs text-zinc-500">
               <span>
                 Menampilkan <strong className="text-zinc-800">{filteredItems.length}</strong> dari{' '}
-                <strong className="text-zinc-800">{unifiedItems.length}</strong> surat masuk
+                <strong className="text-zinc-800">{unifiedItems.length}</strong>{' '}
+                {isSuratMasukMode ? 'surat masuk' : 'permintaan surat'}
               </span>
               <span className="hidden sm:inline text-zinc-400">
-                Terhubung langsung ke Meja Kepala Sekolah &amp; Lacak Resi Tamu
+                {isSuratMasukMode
+                  ? 'Terhubung langsung ke Meja Kepala Sekolah, Waka & Lacak Resi Tamu'
+                  : 'Diproses & di-ACC langsung oleh Super Admin · Terhubung ke Lacak Resi'}
               </span>
             </div>
           </>
@@ -1161,21 +1205,56 @@ export default function PermohonanTamuAdminView({
                     />
                   </div>
 
-                  {onForwardTicketToKepsek && (
-                    <label className="flex items-start gap-2.5 p-3 rounded-lg bg-zinc-50 border border-zinc-200/80 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={forwardToKepsekChecked}
-                        onChange={(e) => setForwardToKepsekChecked(e.target.checked)}
-                        className="mt-0.5 w-4 h-4 accent-[#CD0B20] rounded cursor-pointer"
-                      />
-                      <span className="text-xs text-zinc-700 leading-relaxed">
-                        <strong className="text-zinc-950 block">
-                          Teruskan juga ke Meja Kepala Sekolah
-                        </strong>
-                        Kirim surat ini ke akun Kepala Sekolah agar dapat segera diberi arahan atau disposisi ke Waka / unit terkait.
-                      </span>
-                    </label>
+                  {isSuratMasukMode && onForwardTicketToKepsek && (
+                    <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-200/80 space-y-2.5">
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={forwardToKepsekChecked}
+                          onChange={(e) => setForwardToKepsekChecked(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 accent-[#CD0B20] rounded cursor-pointer"
+                        />
+                        <span className="text-xs text-zinc-700 leading-relaxed">
+                          <strong className="text-zinc-950 block">
+                            Teruskan ke Meja Pimpinan (ACC &amp; Disposisi)
+                          </strong>
+                          Kirim ke Kepala Sekolah atau Waka untuk segera diberi arahan/disposisi.
+                        </span>
+                      </label>
+
+                      {forwardToKepsekChecked && (
+                        <div className="pl-6 space-y-2">
+                          <select
+                            value={forwardTargetRole}
+                            onChange={(e) => setForwardTargetRole(e.target.value)}
+                            aria-label="Pilih tujuan pimpinan"
+                            className="w-full h-9 px-2.5 text-xs font-semibold bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                          >
+                            <option value="kepsek">Kepala Sekolah (Aris Puji Santoso, S.Kom., M.M)</option>
+                            <option value="waka">Waka (Wakil Kepala Sekolah)</option>
+                          </select>
+
+                          {forwardTargetRole === 'waka' && (
+                            <select
+                              value={forwardWakaUnit}
+                              onChange={(e) => setForwardWakaUnit(e.target.value)}
+                              aria-label="Pilih nama Waka penerima"
+                              className="w-full h-9 px-2.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                            >
+                              <option value="ALL">Semua Waka &amp; Kepala TU (5 Pejabat)</option>
+                              {Object.values(WAKA_PEJABAT_CONFIG).map((w) => (
+                                <option key={w.nip} value={w.unit}>
+                                  {w.nama} — {w.jabatan}
+                                </option>
+                              ))}
+                              <option value={KEPALA_TU_CONFIG.unit}>
+                                {KEPALA_TU_CONFIG.nama} — {KEPALA_TU_CONFIG.jabatan}
+                              </option>
+                            </select>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </form>
               ) : (
@@ -1206,7 +1285,11 @@ export default function PermohonanTamuAdminView({
                 >
                   {savingReply && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
-                    {forwardToKepsekChecked ? 'Simpan & Kirim ke Kepsek' : 'Simpan & Kirim ke Resi'}
+                    {forwardToKepsekChecked
+                      ? 'Simpan & Kirim Pimpinan'
+                      : isSuratMasukMode
+                      ? 'Simpan & Kirim ke Resi'
+                      : 'Simpan Keputusan ACC'}
                   </span>
                 </button>
               )}
@@ -1226,7 +1309,7 @@ export default function PermohonanTamuAdminView({
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
             <div className="space-y-1.5">
               <h2 id="delete-ticket-title" className="font-display text-base font-bold text-zinc-950">
-                Hapus Surat Masuk?
+                {isSuratMasukMode ? 'Hapus Surat Masuk?' : 'Hapus Permintaan Surat?'}
               </h2>
               <p className="text-xs text-zinc-600 leading-relaxed">
                 Data <strong className="font-mono text-zinc-900">{deleteTarget.code}</strong> dari{' '}

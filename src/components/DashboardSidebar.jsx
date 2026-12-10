@@ -1,6 +1,5 @@
 import {
   Award,
-  CalendarDays,
   ClipboardCheck,
   FileCheck2,
   FilePlus2,
@@ -13,6 +12,7 @@ import {
   LogOut,
   Send,
   ShieldCheck,
+  Trophy,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -132,18 +132,6 @@ export default function DashboardSidebar({
                   </span>
                   {renderPendingBadge(notifBadges.disposisi)}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('booking-fasilitas')}
-                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
-                  className={navItemClass(activeView === 'booking-fasilitas')}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
-                    <span className="truncate">Booking Fasilitas</span>
-                  </span>
-                </button>
               </nav>
             </section>
 
@@ -185,15 +173,41 @@ export default function DashboardSidebar({
 
                 <button
                   type="button"
+                  onClick={() => onNavigate('pengantar-lomba')}
+                  aria-current={activeView === 'pengantar-lomba' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'pengantar-lomba')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Trophy className={navIconClass(activeView === 'pengantar-lomba')} aria-hidden="true" />
+                    <span className="truncate">Pengantar Lomba</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.pengantarLomba)}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => onNavigate('disposisi-unit')}
                   aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
                   className={navItemClass(activeView === 'disposisi-unit')}
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <ClipboardCheck className={navIconClass(activeView === 'disposisi-unit')} aria-hidden="true" />
-                    <span className="truncate">Disposisi dari KS</span>
+                    <span className="truncate">ACC &amp; Disposisi</span>
                   </span>
                   {renderPendingBadge(notifBadges.disposisiUnit)}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disposisi')}
+                  aria-current={activeView === 'disposisi' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'disposisi')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FileCheck2 className={navIconClass(activeView === 'disposisi')} aria-hidden="true" />
+                    <span className="truncate">Pantau Disposisi</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.disposisi)}
                 </button>
 
                 <button
@@ -218,18 +232,6 @@ export default function DashboardSidebar({
                   <span className="flex items-center gap-3 min-w-0">
                     <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
                     <span className="truncate">Sertifikat</span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('booking-fasilitas')}
-                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
-                  className={navItemClass(activeView === 'booking-fasilitas')}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
-                    <span className="truncate">Booking Fasilitas</span>
                   </span>
                 </button>
               </nav>
@@ -283,6 +285,19 @@ export default function DashboardSidebar({
 
                 <button
                   type="button"
+                  onClick={() => onNavigate('pengantar-lomba')}
+                  aria-current={activeView === 'pengantar-lomba' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'pengantar-lomba')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Trophy className={navIconClass(activeView === 'pengantar-lomba')} aria-hidden="true" />
+                    <span className="truncate">Pengantar Lomba</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.pengantarLomba)}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => onNavigate('disposisi-unit')}
                   aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
                   className={navItemClass(activeView === 'disposisi-unit')}
@@ -320,17 +335,6 @@ export default function DashboardSidebar({
                   <span className="flex items-center gap-3 min-w-0">
                     <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
                     <span className="truncate">Sertifikat</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('booking-fasilitas')}
-                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
-                  className={navItemClass(activeView === 'booking-fasilitas')}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
-                    <span className="truncate">Booking Fasilitas</span>
                   </span>
                 </button>
                 <button
@@ -379,19 +383,6 @@ export default function DashboardSidebar({
                   {renderPendingBadge(notifBadges.permohonanTamu)}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onNavigate('disposisi')}
-                  aria-current={activeView === 'disposisi' ? 'page' : undefined}
-                  className={navItemClass(activeView === 'disposisi')}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <FileCheck2 className={navIconClass(activeView === 'disposisi')} aria-hidden="true" />
-                    <span className="truncate">Disposisi</span>
-                  </span>
-                  {renderPendingBadge(notifBadges.disposisi)}
-                </button>
-
                 {isKepalaTU && (
                   <button
                     type="button"
@@ -404,24 +395,11 @@ export default function DashboardSidebar({
                         className={navIconClass(activeView === 'disposisi-unit', 'indigo')}
                         aria-hidden="true"
                       />
-                      <span className="truncate">Disposisi KS ke TU</span>
+                      <span className="truncate">ACC &amp; Disposisi</span>
                     </span>
                     {renderPendingBadge(notifBadges.disposisiUnit)}
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('booking-fasilitas')}
-                  aria-current={activeView === 'booking-fasilitas' ? 'page' : undefined}
-                  className={navItemClass(activeView === 'booking-fasilitas')}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <CalendarDays className={navIconClass(activeView === 'booking-fasilitas')} aria-hidden="true" />
-                    <span className="truncate">Booking Fasilitas</span>
-                  </span>
-                  {renderPendingBadge(notifBadges.bookingFasilitas)}
-                </button>
 
                 <button
                   type="button"

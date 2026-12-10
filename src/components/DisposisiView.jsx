@@ -107,7 +107,12 @@ export default function DisposisiView({
     status_disposisi: 'Menunggu',
   });
 
-  // Otomatis buka modal ketika dipicu oleh Kepala Sekolah dari tabel Agenda Masuk
+  const defaultPimpinanRole = useMemo(() => {
+    if (user?.role === 'Kepala Sekolah') return 'Kepala Sekolah';
+    return 'POH Kepala Sekolah';
+  }, [user]);
+
+  // Otomatis buka modal ketika dipicu dari tabel Agenda Masuk (oleh Kepala Sekolah / POH / Waka)
   useEffect(() => {
     if (!prefillSurat || !canApproveDisposisi) return;
     setForm({
@@ -115,7 +120,7 @@ export default function DisposisiView({
       nomor_surat: prefillSurat.nomor_surat || '',
       asal_surat: prefillSurat.asal_surat || '',
       perihal: prefillSurat.perihal || '',
-      dari_pimpinan: 'Kepala Sekolah',
+      dari_pimpinan: defaultPimpinanRole,
       tujuan_unit: UNIT_OPTIONS.includes(prefillSurat.unit_pengirim)
         ? prefillSurat.unit_pengirim
         : UNIT_OPTIONS[0],
@@ -126,7 +131,7 @@ export default function DisposisiView({
     });
     setFormError('');
     setModalOpen(true);
-  }, [prefillSurat, canApproveDisposisi]);
+  }, [prefillSurat, canApproveDisposisi, defaultPimpinanRole]);
 
   const stats = useMemo(() => {
     const menunggu = disposisiList.filter((d) => d.status_disposisi === 'Menunggu').length;
@@ -159,7 +164,7 @@ export default function DisposisiView({
       nomor_surat: firstSurat?.nomor_surat || '',
       asal_surat: firstSurat?.asal_surat || '',
       perihal: firstSurat?.perihal || '',
-      dari_pimpinan: 'Kepala Sekolah',
+      dari_pimpinan: defaultPimpinanRole,
       tujuan_unit: firstSurat?.unit_pengirim || UNIT_OPTIONS[0],
       instruksi: '',
       sifat_disposisi: firstSurat?.sifat_surat || 'Penting',
@@ -259,7 +264,7 @@ export default function DisposisiView({
             Lembar Disposisi Surat Masuk
           </h1>
           <p className="text-sm text-zinc-500">
-            Arahan resmi Kepala Sekolah ke Waka, Kepala TU, dan unit kerja lengkap dengan cetak lembar disposisi berkop &amp; QR verifikasi.
+            Arahan resmi Kepala Sekolah, POH Kepala Sekolah, dan Waka ke unit kerja lengkap dengan cetak lembar disposisi berkop &amp; QR verifikasi.
           </p>
         </div>
 
@@ -292,10 +297,10 @@ export default function DisposisiView({
         <div className="flex items-center gap-2.5 min-w-0">
           <ShieldCheck className="w-4 h-4 text-[#CD0B20] shrink-0" aria-hidden="true" />
           <span>
-            <strong className="text-zinc-900">Kewenangan Disposisi:</strong> Hanya{' '}
-            <strong className="text-zinc-900">Kepala Sekolah</strong> yang berwenang ACC &amp;
-            menerbitkan disposisi. <strong className="text-zinc-900">Waka &amp; Kepala TU</strong>{' '}
-            menerima disposisi untuk menunjuk guru/karyawan pelaksana.
+            <strong className="text-zinc-900">Kewenangan Disposisi:</strong>{' '}
+            <strong className="text-zinc-900">Kepala Sekolah, POH Kepala Sekolah, dan Waka</strong>{' '}
+            berwenang ACC &amp; menerbitkan disposisi surat masuk, serta menunjuk guru/karyawan
+            pelaksana pada unit terkait.
           </span>
         </div>
       </div>
@@ -551,7 +556,7 @@ export default function DisposisiView({
                               Tunjuk
                             </button>
                           )}
-                          {(canCrud || canApproveDisposisi) ? (
+                          {canApproveDisposisi ? (
                             <>
                               {disp.status_disposisi === 'Menunggu' && (
                                 <button
@@ -703,7 +708,11 @@ export default function DisposisiView({
                   <input
                     type="text"
                     readOnly
-                    value="Kepala Sekolah (ACC Resmi)"
+                    value={
+                      user?.role === 'Kepala Sekolah'
+                        ? 'Kepala Sekolah (ACC Resmi)'
+                        : 'POH Kepala Sekolah (ACC Resmi)'
+                    }
                     className="w-full px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl outline-none"
                   />
                 </div>

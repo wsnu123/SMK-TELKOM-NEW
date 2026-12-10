@@ -14,10 +14,12 @@ import {
   ensureUniqueSequentialSurat,
   generateAutoNomorSurat,
   generateAutoNomorSuratMasuk,
+  KEPALA_TU_CONFIG,
   SIFAT_SURAT_OPTIONS,
   STATUS_KELUAR_OPTIONS,
   STATUS_MASUK_OPTIONS,
   UNIT_OPTIONS,
+  WAKA_PEJABAT_CONFIG,
 } from '../firebase';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
@@ -54,6 +56,71 @@ function formatTanggalPanjang(isoDate) {
   return `${Number(day)} ${bulan[Number(month) - 1] || month} ${year}`;
 }
 
+function buildWakaDirectoryOptions(pegawaiList = []) {
+  const byUnit = new Map();
+  Object.values(WAKA_PEJABAT_CONFIG).forEach((w) => {
+    byUnit.set(w.unit, {
+      nip: w.nip,
+      nama: w.nama,
+      jabatan: w.jabatan,
+      unit: w.unit,
+    });
+  });
+  if (KEPALA_TU_CONFIG?.unit) {
+    byUnit.set(KEPALA_TU_CONFIG.unit, {
+      nip: KEPALA_TU_CONFIG.nip,
+      nama: KEPALA_TU_CONFIG.nama,
+      jabatan: KEPALA_TU_CONFIG.jabatan,
+      unit: KEPALA_TU_CONFIG.unit,
+    });
+  }
+  if (Array.isArray(pegawaiList)) {
+    pegawaiList.forEach((p) => {
+      if (!p || p.aktif === false) return;
+      const nipKey = String(p.nip || '').trim().toLowerCase();
+      const isKtu =
+        nipKey === String(KEPALA_TU_CONFIG?.nip || '').toLowerCase() ||
+        String(p.jabatan || '').toLowerCase().includes('kepala tata usaha');
+      const isWaka = p.role === 'Waka' || Boolean(WAKA_PEJABAT_CONFIG[nipKey]) || isKtu;
+      if (!isWaka || !p.unit) return;
+      const existing = byUnit.get(p.unit);
+      byUnit.set(p.unit, {
+        nip: p.nip || existing?.nip || '',
+        nama: p.nama || existing?.nama || p.unit,
+        jabatan: p.jabatan || existing?.jabatan || `Waka ${String(p.unit).split('/')[0]}`,
+        unit: p.unit,
+      });
+    });
+  }
+  return Array.from(byUnit.values());
+}
+
+function buildDitujukanUtamaLabel({ role, wakaUnits, wakaOptions = [] }) {
+  if (role !== 'waka') {
+    return 'Kepala Sekolah (Aris Puji Santoso, S.Kom., M.M)';
+  }
+  const cleanUnits = Array.isArray(wakaUnits) ? wakaUnits.filter(Boolean) : [];
+  const isAll = cleanUnits.length === 0 || cleanUnits.includes('ALL');
+  if (isAll) {
+    return 'Semua Waka (Wakil Kepala Sekolah)';
+  }
+  const matched = cleanUnits
+    .map((u) => wakaOptions.find((w) => w.unit === u))
+    .filter(Boolean);
+  if (matched.length === 1) {
+    return `${matched[0].jabatan} · ${matched[0].nama}`;
+  }
+  if (matched.length > 1) {
+    return matched.map((m) => `${m.nama} (${m.jabatan})`).join(', ');
+  }
+  return cleanUnits.join(', ');
+}
+
+function resolveStatusMasukFromRoute(role) {
+  return role === 'waka' ? 'Diteruskan ke Waka' : 'Diteruskan ke Kepsek';
+}
+
+
 export default function SuratModal({
   isOpen,
   onClose,
@@ -88,6 +155,7 @@ export default function SuratModal({
   const statusOptions = isMasuk ? STATUS_MASUK_OPTIONS : STATUS_KELUAR_OPTIONS;
   const defaultStatus = statusOptions[0];
   const fileInputRef = useRef(null);
+  const wakaOptions = buildWakaDirectoryOptions(pegawaiList);
 
   const [isManualNumber, setIsManualNumber] = useState(false);
   const [fileProcessing, setFileProcessing] = useState(false);
@@ -100,7 +168,9 @@ export default function SuratModal({
     nomor_surat: '',
     pihak_terkait: '', // ditujukan_kepada (keluar) | asal_surat (masuk)
     kategori_surat_masuk: 'kepsek', // 'kepsek' | 'siswa-alumni' | 'mahasiswa'
-    ditujukan_kepada_utama: 'Kepala Sekolah & Super Admin',
+    tujuan_disposisi_role: 'kepsek', // 'kepsek' | 'waka'
+    tujuan_waka_units: ['ALL'],
+    ditujukan_kepada_utama: 'Kepala Sekolah (Aris Puji Santoso, S.Kom., M.M)',
     kategori_rekap: 'Surat Tugas',
     lampiran: '-',
     perihal: '',
@@ -144,6 +214,29 @@ export default function SuratModal({
         ? initialData.status_surat
         : resolvedStatusOpts[0];
 
+      const inferredRole =
+        initialData.tujuan_disposisi_role === 'waka' ||
+        initialData.tujuan_disposisi_role === 'poh' ||
+        existingStatus === 'Diteruskan ke Waka' ||
+        existingStatus === 'Diteruskan ke POH KS'
+          ? 'waka'
+          : 'kepsek';
+
+      const pohMatchedWaka = initialData.tujuan_poh_nip
+        ? wakaOptions.find(
+            (w) =>
+              String(w.nip).toLowerCase() ===
+              String(initialData.tujuan_poh_nip).trim().toLowerCase()
+          )
+        : null;
+
+      const inferredWakaUnits =
+        Array.isArray(initialData.tujuan_waka_units) && initialData.tujuan_waka_units.length > 0
+          ? initialData.tujuan_waka_units
+          : pohMatchedWaka
+          ? [pohMatchedWaka.unit]
+          : ['ALL'];
+
       setIsManualNumber(true);
       setFormData({
         no_urut: existingUrut,
@@ -155,8 +248,15 @@ export default function SuratModal({
           ? initialData.asal_surat || ''
           : initialData.ditujukan_kepada || '',
         kategori_surat_masuk: initialData.kategori_surat_masuk || 'kepsek',
+        tujuan_disposisi_role: inferredRole,
+        tujuan_waka_units: inferredWakaUnits,
         ditujukan_kepada_utama:
-          initialData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin',
+          initialData.ditujukan_kepada_utama ||
+          buildDitujukanUtamaLabel({
+            role: inferredRole,
+            wakaUnits: inferredWakaUnits,
+            wakaOptions,
+          }),
         kategori_rekap:
           initialData.kategori_rekap || (isMasuk ? 'Surat Masuk' : 'Surat Keluar'),
         lampiran: initialData.lampiran || '-',
@@ -210,7 +310,9 @@ export default function SuratModal({
         nomor_surat: uniquePair.nomor_surat,
         pihak_terkait: '',
         kategori_surat_masuk: initKategori,
-        ditujukan_kepada_utama: 'Kepala Sekolah & Super Admin',
+        tujuan_disposisi_role: 'kepsek',
+        tujuan_waka_units: ['ALL'],
+        ditujukan_kepada_utama: 'Kepala Sekolah (Aris Puji Santoso, S.Kom., M.M)',
         kategori_rekap: isMasuk ? 'Surat Masuk' : 'Surat Tugas',
         lampiran: '-',
         perihal: '',
@@ -428,12 +530,77 @@ export default function SuratModal({
     };
 
     if (isMasuk) {
+      const isPermintaanEntry =
+        formData.kategori_surat_masuk === 'siswa-alumni' ||
+        formData.kategori_surat_masuk === 'mahasiswa';
+
+      if (isPermintaanEntry) {
+        const keepStatus =
+          isEditMode && formData.status_surat ? formData.status_surat : 'Diterima';
+        await onSubmit({
+          ...basePayload,
+          status_surat:
+            keepStatus === 'Diteruskan ke Kepsek' ||
+            keepStatus === 'Diteruskan ke Waka' ||
+            keepStatus === 'Diteruskan ke POH KS'
+              ? 'Diterima'
+              : keepStatus,
+          asal_surat: formData.pihak_terkait.trim(),
+          kategori_surat_masuk: formData.kategori_surat_masuk,
+          ditujukan_kepada_utama: 'Super Admin / Tata Usaha',
+          tujuan_disposisi_role: 'admin_tu',
+          tujuan_poh_nip: '',
+          tujuan_poh_nama: '',
+          tujuan_poh_jabatan: '',
+          tujuan_waka_units: [],
+          tujuan_waka_nama: '',
+          kategori_rekap: 'Surat Masuk',
+        });
+        return;
+      }
+
+      const roleRoute = formData.tujuan_disposisi_role === 'waka' ? 'waka' : 'kepsek';
+      const keepFinalStatus =
+        isEditMode &&
+        (formData.status_surat === 'Didisposisi' || formData.status_surat === 'Selesai');
+      const finalStatusMasuk = keepFinalStatus
+        ? formData.status_surat
+        : resolveStatusMasukFromRoute(roleRoute);
+
+      const resolvedUnits =
+        roleRoute === 'waka'
+          ? formData.tujuan_waka_units?.length > 0
+            ? formData.tujuan_waka_units
+            : ['ALL']
+          : [];
+      const resolvedWakaNames =
+        roleRoute === 'waka'
+          ? resolvedUnits.includes('ALL')
+            ? 'Semua Waka'
+            : resolvedUnits
+                .map((u) => wakaOptions.find((w) => w.unit === u)?.nama)
+                .filter(Boolean)
+                .join(', ')
+          : '';
+
       await onSubmit({
         ...basePayload,
+        status_surat: finalStatusMasuk,
         asal_surat: formData.pihak_terkait.trim(),
         kategori_surat_masuk: formData.kategori_surat_masuk || 'kepsek',
         ditujukan_kepada_utama:
-          formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin',
+          formData.ditujukan_kepada_utama ||
+          buildDitujukanUtamaLabel({
+            role: roleRoute,
+            wakaUnits: resolvedUnits,
+            wakaOptions,
+          }),
+        tujuan_disposisi_role: roleRoute,
+        tujuan_poh_nip: '',
+        tujuan_poh_nama: '',
+        tujuan_poh_jabatan: '',
+        tujuan_waka_units: resolvedUnits,
+        tujuan_waka_nama: resolvedWakaNames,
         kategori_rekap: 'Surat Masuk',
       });
     } else {
@@ -562,11 +729,21 @@ export default function SuratModal({
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-zinc-500 shrink-0">Tujuan Utama</span>
+                    <span className="text-zinc-500 shrink-0">Tujuan ACC</span>
                     <span className="text-emerald-400 font-semibold text-right">
-                      {formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin'}
+                      {isPermintaanMasuk
+                        ? 'Langsung Super Admin TU'
+                        : formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin'}
                     </span>
                   </div>
+                  {!isPermintaanMasuk && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-zinc-500 shrink-0">Alur Kirim</span>
+                      <span className="text-zinc-200 font-medium text-right">
+                        {formData.status_surat}
+                      </span>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -871,38 +1048,166 @@ export default function SuratModal({
               </div>
             </div>
 
-            {/* Tujuan Utama Surat Masuk (Wajib Jelas Ditujukan kepada Kepala Sekolah & Super Admin) */}
-            {isMasuk ? (
-              <div className="p-3.5 rounded-xl bg-red-50/60 border border-red-200/80 space-y-2">
+            {/* Tujuan Surat Masuk: Kepala Sekolah atau Waka (khusus Surat Masuk Dinas; Permintaan Surat langsung di-ACC Super Admin) */}
+            {isMasuk && isPermintaanMasuk ? (
+              <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
+                <strong className="text-zinc-900">ACC Langsung Super Admin:</strong> Permintaan surat ini tidak memerlukan ACC Kepala Sekolah atau Waka dan langsung diproses oleh Tata Usaha.
+              </div>
+            ) : isMasuk ? (
+              <div className="p-3.5 rounded-xl bg-red-50/60 border border-red-200/80 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="field-ditujukan-utama"
-                    className="block text-xs font-bold text-[#CD0B20]"
-                  >
-                    Tujuan Surat Masuk (Penerima Utama) <span className="text-[#CD0B20]">*</span>
+                  <label className="block text-xs font-bold text-[#CD0B20]">
+                    Tujuan Surat Masuk <span className="text-[#CD0B20]">*</span>
                   </label>
-                  <span className="text-[11px] font-semibold text-[#CD0B20] bg-white px-2 py-0.5 rounded-md border border-red-200">
-                    Alur Resmi Pimpinan
+                  <span className="text-[11px] font-medium text-zinc-500">
+                    Bisa langsung ACC &amp; Disposisi
                   </span>
                 </div>
-                <select
-                  id="field-ditujukan-utama"
-                  value={formData.ditujukan_kepada_utama}
-                  onChange={(e) => handleChange('ditujukan_kepada_utama', e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl border border-red-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none transition-all cursor-pointer"
-                >
-                  <option value="Kepala Sekolah & Super Admin">
-                    Kepala Sekolah &amp; Super Admin (Aris Puji Santoso, S.Kom., M.M &amp; Admin TU)
-                  </option>
-                  <option value="Kepala Sekolah SMK Telkom Purwokerto & Super Admin">
-                    Kepala Sekolah SMK Telkom Purwokerto &amp; Super Admin
-                  </option>
-                  <option value="Super Admin & Kepala Tata Usaha">
-                    Super Admin &amp; Kepala Tata Usaha (Diteruskan ke Kepala Sekolah)
-                  </option>
-                </select>
+
+                {/* 2 Pilihan Sederhana: Kepala Sekolah vs Waka */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      id: 'kepsek',
+                      title: 'Kepala Sekolah',
+                      desc: 'Aris Puji Santoso, S.Kom., M.M',
+                    },
+                    {
+                      id: 'waka',
+                      title: 'Waka / Kepala TU',
+                      desc: 'Pilih nama Waka atau Bu Lani',
+                    },
+                  ].map((opt) => {
+                    const active = formData.tujuan_disposisi_role === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setFormData((prev) => {
+                            const nextLabel = buildDitujukanUtamaLabel({
+                              role: opt.id,
+                              wakaUnits: prev.tujuan_waka_units,
+                              wakaOptions,
+                            });
+                            const keepFinal =
+                              isEditMode &&
+                              (prev.status_surat === 'Didisposisi' ||
+                                prev.status_surat === 'Selesai');
+                            return {
+                              ...prev,
+                              tujuan_disposisi_role: opt.id,
+                              ditujukan_kepada_utama: nextLabel,
+                              status_surat: keepFinal
+                                ? prev.status_surat
+                                : resolveStatusMasukFromRoute(opt.id),
+                            };
+                          });
+                        }}
+                        className={`px-3.5 py-2.5 rounded-xl border text-left transition-all ${
+                          active
+                            ? 'bg-white border-[#CD0B20] ring-2 ring-[#CD0B20]/20 text-zinc-950'
+                            : 'bg-white/75 border-red-200/70 text-zinc-700 hover:bg-white'
+                        }`}
+                      >
+                        <p className="text-xs font-bold leading-tight text-zinc-950">
+                          {opt.title}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                          {opt.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Daftar Nama Waka & Bu Lani (Kepala TU) ketika memilih Waka */}
+                {formData.tujuan_disposisi_role === 'waka' && (
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-zinc-700">
+                        Pilih Nama Waka / Kepala TU:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            tujuan_waka_units: ['ALL'],
+                            ditujukan_kepada_utama: buildDitujukanUtamaLabel({
+                              role: 'waka',
+                              wakaUnits: ['ALL'],
+                              wakaOptions,
+                            }),
+                          }));
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                          formData.tujuan_waka_units.includes('ALL') ||
+                          formData.tujuan_waka_units.length === 0
+                            ? 'bg-[#CD0B20] text-white border-[#CD0B20]'
+                            : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#CD0B20]'
+                        }`}
+                      >
+                        Semua Waka
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {wakaOptions.map((waka) => {
+                        const isAll =
+                          formData.tujuan_waka_units.includes('ALL') ||
+                          formData.tujuan_waka_units.length === 0;
+                        const active = !isAll && formData.tujuan_waka_units.includes(waka.unit);
+                        return (
+                          <button
+                            key={waka.nip || waka.unit}
+                            type="button"
+                            onClick={() => {
+                              setFormData((prev) => {
+                                const withoutAll = (prev.tujuan_waka_units || []).filter(
+                                  (u) => u !== 'ALL'
+                                );
+                                const nextUnits = withoutAll.includes(waka.unit)
+                                  ? withoutAll.filter((u) => u !== waka.unit)
+                                  : [...withoutAll, waka.unit];
+                                const normalized = nextUnits.length > 0 ? nextUnits : ['ALL'];
+                                return {
+                                  ...prev,
+                                  tujuan_waka_units: normalized,
+                                  ditujukan_kepada_utama: buildDitujukanUtamaLabel({
+                                    role: 'waka',
+                                    wakaUnits: normalized,
+                                    wakaOptions,
+                                  }),
+                                };
+                              });
+                            }}
+                            className={`px-3 py-2 rounded-xl border text-left transition-all ${
+                              active
+                                ? 'bg-white border-[#CD0B20] ring-1 ring-[#CD0B20]/30 text-zinc-950'
+                                : isAll
+                                ? 'bg-white/90 border-red-200/80 text-zinc-800 hover:border-[#CD0B20]'
+                                : 'bg-white/75 border-zinc-200 text-zinc-700 hover:border-[#CD0B20]'
+                            }`}
+                          >
+                            <p className="text-xs font-bold text-zinc-900 leading-snug truncate">
+                              {waka.nama}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                              {waka.jabatan}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-zinc-600 leading-relaxed">
-                  Seluruh surat masuk secara otomatis ditujukan kepada <strong>Kepala Sekolah</strong> dan <strong>Super Admin</strong> untuk verifikasi serta disposisi ke unit kerja.
+                  Dikirim ke:{' '}
+                  <strong className="text-zinc-900">
+                    {formData.ditujukan_kepada_utama}
+                  </strong>
                 </p>
               </div>
             ) : (

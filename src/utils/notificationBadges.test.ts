@@ -84,9 +84,9 @@ test('computeRoleNotificationBadges computes tailored pending counts for KS, Wak
   assert.equal(ktu.sidebarBadges.disposisi, 1);
   assert.equal(ktu.sidebarBadges.masuk, 1);
   assert.equal(ktu.sidebarBadges.tamu, 2);
-  assert.equal(ktu.sidebarBadges.booking, 1);
+  assert.equal(ktu.sidebarBadges.booking, 0);
   assert.equal(ktu.sidebarBadges.sertifikat, 1);
-  assert.equal(ktu.totalActionRequired, 6);
+  assert.equal(ktu.totalActionRequired, 5);
 
   // Staf Unit / Guru
   const staf = computeRoleNotificationBadges({
@@ -103,3 +103,112 @@ test('computeRoleNotificationBadges computes tailored pending counts for KS, Wak
   assert.equal(staf.sidebarBadges.sertifikat, 1);
   assert.equal(staf.totalActionRequired, 3);
 });
+
+test('computeRoleNotificationBadges counts surat_masuk routed to Waka, POH KS, and KS+Waka', () => {
+  const suratMasukList = [
+    {
+      id: 'w1',
+      status_surat: 'Diteruskan ke Waka',
+      tujuan_disposisi_role: 'waka',
+      tujuan_waka_units: ['Kurikulum/KUR'],
+    },
+    {
+      id: 'w2',
+      status_surat: 'Diteruskan ke Waka',
+      tujuan_disposisi_role: 'waka',
+      tujuan_waka_units: ['Humas/HUM'],
+    },
+    {
+      id: 'p1',
+      status_surat: 'Diteruskan ke POH KS',
+      tujuan_disposisi_role: 'poh',
+      tujuan_poh_nip: '20860019',
+    },
+    {
+      id: 'kw1',
+      status_surat: 'Diteruskan ke Kepsek',
+      tujuan_disposisi_role: 'kepsek_waka',
+      tujuan_waka_units: ['ALL'],
+    },
+  ];
+
+  const wakaKurikulum = computeRoleNotificationBadges({
+    roleFlags: { isWaka: true },
+    userNip: '20860019',
+    userUnits: ['Kurikulum/KUR'],
+    suratMasukList,
+  });
+  assert.equal(wakaKurikulum.pendingWakaSuratMasuk, 3);
+  assert.equal(wakaKurikulum.disposisiUnit, 3);
+  assert.equal(wakaKurikulum.totalActionRequired, 3);
+
+  const wakaHumas = computeRoleNotificationBadges({
+    roleFlags: { isWaka: true },
+    userNip: '20900025',
+    userUnits: ['Humas/HUM'],
+    suratMasukList,
+  });
+  assert.equal(wakaHumas.pendingWakaSuratMasuk, 2);
+
+  const ks = computeRoleNotificationBadges({
+    roleFlags: { isKepsek: true },
+    suratMasukList,
+  });
+  assert.equal(ks.mejaKepsek, 2);
+
+  // Bu Lani (Kepala TU) menerima surat ke ALL & Umum/UM
+  const kepalaTu = computeRoleNotificationBadges({
+    roleFlags: { isSuperAdmin: true, isKepalaTU: true, isAdminTU: true },
+    userNip: '96700039',
+    userUnits: ['Umum/UM'],
+    suratMasukList: [
+      ...suratMasukList,
+      {
+        id: 'um1',
+        status_surat: 'Diteruskan ke Waka',
+        tujuan_disposisi_role: 'waka',
+        tujuan_waka_units: ['Umum/UM'],
+      },
+    ],
+  });
+  assert.equal(kepalaTu.pendingWakaSuratMasuk, 2);
+  assert.equal(kepalaTu.sidebarBadges.disposisi, 0);
+  assert.equal(kepalaTu.sidebarBadges['meja-kepsek'], 0);
+
+  // Super Admin biasa tidak memiliki badge Disposisi atau Meja Kepsek
+  const regularSuperAdmin = computeRoleNotificationBadges({
+    roleFlags: { isSuperAdmin: true, isAdminTU: true },
+    suratMasukList,
+    disposisiList: [
+      { id: 'd1', tujuan_unit: 'Kurikulum/KUR', status_disposisi: 'Menunggu' },
+    ],
+  });
+  assert.equal(regularSuperAdmin.sidebarBadges.disposisi, 0);
+  assert.equal(regularSuperAdmin.sidebarBadges['meja-kepsek'], 0);
+});
+
+test('computeRoleNotificationBadges counts pending pengantar_lomba for Super Admin and Staf Unit', () => {
+  const pengantarLombaList = [
+    { id: 'pl1', status_surat: 'Menunggu ACC', nip_pemohon: '20860016' },
+    { id: 'pl2', status_surat: 'Disetujui', nip_pemohon: '20860016' },
+    { id: 'pl3', status_surat: 'Menunggu ACC', nip_pemohon: '20900099' },
+  ];
+
+  const superAdmin = computeRoleNotificationBadges({
+    roleFlags: { isSuperAdmin: true, isAdminTU: true },
+    pengantarLombaList,
+  });
+  assert.equal(superAdmin.pendingPengantarLombaAdmin, 2);
+  assert.equal(superAdmin.suratKeluar, 2);
+  assert.equal(superAdmin.permohonanTamu, 0);
+
+  const staf = computeRoleNotificationBadges({
+    roleFlags: { isStafUnit: true },
+    userNip: '20860016',
+    pengantarLombaList,
+  });
+  assert.equal(staf.myPendingPengantarLomba, 1);
+  assert.equal(staf.pengantarLomba, 1);
+});
+
+

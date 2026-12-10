@@ -6,14 +6,20 @@ import {
   AUTHORIZED_ADMIN_NIPS,
   DEFAULT_PEGAWAI_DIRECTORY,
   formatPejabatPenerimaLabel,
+  getDefaultForwardLabelForSurat,
+  getDefaultForwardStatusForSurat,
   getDisposisiUnitsForUser,
   getPejabatPenerimaByUnit,
   isAuthorizedCrudAdmin,
   isDisposisiReceiver,
   isKepalaTuAccount,
+  isPendingSuratMasukStatus,
+  isSuratMasukForWaka,
+  isSuratMasukVisibleToKepsek,
   isWakaAccount,
   KEPALA_TU_CONFIG,
   mergeDefaultPegawai,
+  POH_PEJABAT_OPTIONS,
   UNIT_PEJABAT_DISPOSISI_MAP,
   WAKA_PEJABAT_CONFIG,
 } from './seeds/pegawaiDirectory';
@@ -153,6 +159,8 @@ export const STATUS_KELUAR_OPTIONS = ['Draft', 'Menunggu TTD', 'Terkirim'];
 export const STATUS_MASUK_OPTIONS = [
   'Diterima',
   'Diteruskan ke Kepsek',
+  'Diteruskan ke POH KS',
+  'Diteruskan ke Waka',
   'Didisposisi',
   'Selesai',
 ];
@@ -170,11 +178,7 @@ export const FASILITAS_OPTIONS = [
 
 export const PIMPINAN_OPTIONS = [
   'Kepala Sekolah',
-  'Waka Kurikulum',
-  'Waka Kesiswaan',
-  'Waka Humas',
-  'Waka Sarpras',
-  'Kepala Tata Usaha',
+  'POH Kepala Sekolah',
 ];
 
 /**
@@ -594,14 +598,20 @@ export const DEMO_STORAGE_KEYS = {
 export {
   AUTHORIZED_ADMIN_NIPS,
   formatPejabatPenerimaLabel,
+  getDefaultForwardLabelForSurat,
+  getDefaultForwardStatusForSurat,
   getDisposisiUnitsForUser,
   getPejabatPenerimaByUnit,
   isAuthorizedCrudAdmin,
   isDisposisiReceiver,
   isKepalaTuAccount,
+  isPendingSuratMasukStatus,
+  isSuratMasukForWaka,
+  isSuratMasukVisibleToKepsek,
   isWakaAccount,
   KEPALA_TU_CONFIG,
   mergeDefaultPegawai,
+  POH_PEJABAT_OPTIONS,
   UNIT_PEJABAT_DISPOSISI_MAP,
   WAKA_PEJABAT_CONFIG,
 };

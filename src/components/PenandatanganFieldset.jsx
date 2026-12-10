@@ -13,13 +13,12 @@ const WAKA_PRESETS = Object.values(WAKA_PEJABAT_CONFIG).map((item) => {
     nip: item.nip,
     nama: item.nama,
     bidang,
-    jabatan: `a.n. Kepala Sekolah / Waka Bidang ${bidang}`,
+    jabatan: `POH Kepala Sekolah (Waka Bidang ${bidang})`,
   };
 });
 
 const MODE_OPTIONS = [
-  { id: 'ks', label: 'Kepala Sekolah (KS)' },
-  { id: 'waka', label: 'Waka (a.n. KS)' },
+  { id: 'ks', label: 'Kepala Sekolah' },
   { id: 'poh', label: 'POH KS' },
 ];
 
@@ -33,7 +32,7 @@ function getTodayIsoDate() {
 
 export function createDefaultPenandatangan(record = null) {
   const rawTipe = String(record?.penandatangan_tipe || '').trim().toLowerCase();
-  const tipe = rawTipe === 'waka' || rawTipe === 'poh' ? rawTipe : 'ks';
+  const tipe = rawTipe === 'poh' || rawTipe === 'waka' ? 'poh' : 'ks';
   const resolvedTanggal =
     record?.tgl_penandatanganan ||
     record?.tanggal_surat ||
@@ -45,11 +44,7 @@ export function createDefaultPenandatangan(record = null) {
       penandatangan_tipe: tipe,
       jabatan_penandatangan:
         record.jabatan_penandatangan ||
-        (tipe === 'poh'
-          ? 'POH Kepala Sekolah'
-          : tipe === 'waka'
-          ? WAKA_PRESETS[0]?.jabatan || 'a.n. Kepala Sekolah / Waka Bidang Kurikulum'
-          : 'Kepala Sekolah'),
+        (tipe === 'poh' ? 'POH Kepala Sekolah' : 'Kepala Sekolah'),
       nama_penandatangan:
         record.nama_penandatangan ||
         (tipe === 'ks' ? KOP_SEKOLAH.kepalaSekolah : ''),
@@ -71,29 +66,13 @@ export function createDefaultPenandatangan(record = null) {
 export default function PenandatanganFieldset({
   value,
   onChange,
-  pegawaiList = [],
+  pegawaiList: _pegawaiList = [],
   compact = false,
 }) {
   const current = value || createDefaultPenandatangan();
-  const mode = current.penandatangan_tipe || 'ks';
+  const rawMode = String(current.penandatangan_tipe || 'ks').trim().toLowerCase();
+  const mode = rawMode === 'poh' || rawMode === 'waka' ? 'poh' : 'ks';
   const currentTanggal = current.tanggal_surat || getTodayIsoDate();
-
-  const pohCandidates =
-    Array.isArray(pegawaiList) && pegawaiList.length > 0
-      ? pegawaiList.filter(
-          (p) =>
-            p?.nip &&
-            p.nip !== 'wisnu' &&
-            p.nip !== '123456' &&
-            p.nip !== KOP_SEKOLAH.nipKepalaSekolah
-        )
-      : DEFAULT_PEGAWAI_DIRECTORY.filter(
-          (p) =>
-            p?.nip &&
-            p.nip !== 'wisnu' &&
-            p.nip !== '123456' &&
-            p.nip !== KOP_SEKOLAH.nipKepalaSekolah
-        );
 
   const handleModeSelect = (nextMode) => {
     if (nextMode === 'ks') {
@@ -107,57 +86,39 @@ export default function PenandatanganFieldset({
       return;
     }
 
-    if (nextMode === 'waka') {
-      const preset = WAKA_PRESETS[0] || {
-        jabatan: 'a.n. Kepala Sekolah / Waka Bidang Humas',
-        nama: '',
-        nip: '',
-      };
-      onChange({
-        penandatangan_tipe: 'waka',
-        jabatan_penandatangan: preset.jabatan,
-        nama_penandatangan: preset.nama,
-        nip_penandatangan: preset.nip,
-        tanggal_surat: currentTanggal,
-      });
-      return;
-    }
-
-    // POH KS
-    const defaultPoh = WAKA_PRESETS[1] || WAKA_PRESETS[0] || { nama: '', nip: '' };
+    // POH KS (berisi daftar para Waka)
+    const defaultPoh = WAKA_PRESETS[0] || { nama: '', nip: '' };
+    const existingWaka = WAKA_PRESETS.find(
+      (w) => String(w.nip) === String(current.nip_penandatangan || '')
+    );
+    const picked = existingWaka || defaultPoh;
     onChange({
       penandatangan_tipe: 'poh',
-      jabatan_penandatangan: 'POH Kepala Sekolah',
+      jabatan_penandatangan:
+        mode === 'poh' && current.jabatan_penandatangan
+          ? current.jabatan_penandatangan
+          : 'POH Kepala Sekolah',
       nama_penandatangan:
         mode === 'poh' && current.nama_penandatangan
           ? current.nama_penandatangan
-          : defaultPoh.nama,
+          : picked.nama,
       nip_penandatangan:
         mode === 'poh' && current.nip_penandatangan
           ? current.nip_penandatangan
-          : defaultPoh.nip,
-      tanggal_surat: currentTanggal,
-    });
-  };
-
-  const handleWakaPresetChange = (nip) => {
-    const preset = WAKA_PRESETS.find((w) => w.nip === nip);
-    if (!preset) return;
-    onChange({
-      penandatangan_tipe: 'waka',
-      jabatan_penandatangan: preset.jabatan,
-      nama_penandatangan: preset.nama,
-      nip_penandatangan: preset.nip,
+          : picked.nip,
       tanggal_surat: currentTanggal,
     });
   };
 
   const handlePohPresetChange = (nip) => {
-    const picked = pohCandidates.find((p) => String(p.nip) === String(nip));
+    const picked = WAKA_PRESETS.find((w) => String(w.nip) === String(nip));
     if (!picked) return;
     onChange({
       penandatangan_tipe: 'poh',
-      jabatan_penandatangan: current.jabatan_penandatangan || 'POH Kepala Sekolah',
+      jabatan_penandatangan:
+        current.jabatan_penandatangan && current.jabatan_penandatangan !== 'Kepala Sekolah'
+          ? current.jabatan_penandatangan
+          : 'POH Kepala Sekolah',
       nama_penandatangan: picked.nama || '',
       nip_penandatangan: picked.nip || '',
       tanggal_surat: currentTanggal,
@@ -184,12 +145,12 @@ export default function PenandatanganFieldset({
           <span>Penandatangan Surat (TTD)</span>
         </div>
         <span className="text-[11px] text-zinc-500">
-          Pilih KS, Waka (a.n. KS), POH KS &amp; Tanggal Surat
+          Pilih Kepala Sekolah atau POH KS (para Waka) &amp; Tanggal Surat
         </span>
       </div>
 
-      {/* Pilihan Tipe Penandatangan */}
-      <div className="grid grid-cols-3 gap-1.5">
+      {/* Pilihan Tipe Penandatangan (2 Opsi: Kepala Sekolah / POH KS) */}
+      <div className="grid grid-cols-2 gap-2">
         {MODE_OPTIONS.map((opt) => {
           const active = mode === opt.id;
           return (
@@ -197,7 +158,7 @@ export default function PenandatanganFieldset({
               key={opt.id}
               type="button"
               onClick={() => handleModeSelect(opt.id)}
-              className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-all text-center ${
+              className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-all text-center ${
                 active
                   ? 'bg-[#CD0B20] border-[#CD0B20] text-white shadow-xs'
                   : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
@@ -209,49 +170,25 @@ export default function PenandatanganFieldset({
         })}
       </div>
 
-      {/* Pilihan Cepat Pejabat untuk Waka / POH KS */}
-      {mode === 'waka' && (
-        <div>
-          <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-            Pilih Pejabat Waka (Auto-isi Jabatan, Nama &amp; NIP)
-          </label>
-          <select
-            value={
-              WAKA_PRESETS.some((w) => w.nip === current.nip_penandatangan)
-                ? current.nip_penandatangan
-                : ''
-            }
-            onChange={(e) => handleWakaPresetChange(e.target.value)}
-            className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
-          >
-            <option value="">— Pilih Waka atau ketik manual di bawah —</option>
-            {WAKA_PRESETS.map((w) => (
-              <option key={w.nip} value={w.nip}>
-                Waka Bidang {w.bidang} — {w.nama} (NIP {w.nip})
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
+      {/* Pilihan Pejabat Waka untuk POH KS */}
       {mode === 'poh' && (
         <div>
           <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-            Pilih Pejabat POH Kepala Sekolah (Auto-isi Nama &amp; NIP)
+            Pilih Pejabat POH KS / Waka (Auto-isi Nama &amp; NIP)
           </label>
           <select
             value={
-              pohCandidates.some((p) => String(p.nip) === String(current.nip_penandatangan))
+              WAKA_PRESETS.some((w) => String(w.nip) === String(current.nip_penandatangan))
                 ? current.nip_penandatangan
                 : ''
             }
             onChange={(e) => handlePohPresetChange(e.target.value)}
             className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
           >
-            <option value="">— Pilih pejabat/pegawai atau ketik manual di bawah —</option>
-            {pohCandidates.map((p) => (
-              <option key={p.nip} value={p.nip}>
-                {p.nama} {p.jabatan ? `(${p.jabatan})` : ''} — NIP {p.nip}
+            <option value="">— Pilih Waka atau ketik manual di bawah —</option>
+            {WAKA_PRESETS.map((w) => (
+              <option key={w.nip} value={w.nip}>
+                Waka Bidang {w.bidang} — {w.nama} (NIP {w.nip})
               </option>
             ))}
           </select>
@@ -268,7 +205,7 @@ export default function PenandatanganFieldset({
             type="text"
             value={current.jabatan_penandatangan || ''}
             onChange={(e) => updateField('jabatan_penandatangan', e.target.value)}
-            placeholder="Contoh: Kepala Sekolah / POH Kepala Sekolah / a.n. Kepala Sekolah / Waka Bidang Kurikulum"
+            placeholder="Contoh: Kepala Sekolah / POH Kepala Sekolah"
             className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none text-zinc-900"
           />
         </div>

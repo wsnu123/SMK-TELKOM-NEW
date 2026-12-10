@@ -2,7 +2,13 @@ import { ArrowRight, Plus, Search } from 'lucide-react';
 
 function getQuietStatusTextClass(st) {
   if (st === 'Terkirim' || st === 'Selesai') return 'text-emerald-700';
-  if (st === 'Diteruskan ke Kepsek') return 'text-indigo-700';
+  if (
+    st === 'Diteruskan ke Kepsek' ||
+    st === 'Diteruskan ke POH KS' ||
+    st === 'Diteruskan ke Waka'
+  ) {
+    return 'text-indigo-700';
+  }
   if (st === 'Menunggu TTD' || st === 'Didisposisi') return 'text-amber-700';
   return 'text-zinc-500';
 }
@@ -18,7 +24,6 @@ export default function DashboardOverview({
   setDashboardBookTab,
   suratMasukList,
   suratKeluarList,
-  disposisiList,
   dashboardUnitFolders,
   dashboardCategorySearch,
   setDashboardCategorySearch,
@@ -31,9 +36,6 @@ export default function DashboardOverview({
 }) {
   const isTabMasuk = dashboardBookTab === 'masuk';
   const recentLetters = (isTabMasuk ? suratMasukList : suratKeluarList).slice(0, 6);
-  const activeDisposisiCount = disposisiList.filter(
-    (d) => d.status_disposisi !== 'Selesai'
-  ).length;
   const unitRows = dashboardUnitFolders.filter((f) => f.id !== 'ALL');
 
   return (
@@ -86,7 +88,7 @@ export default function DashboardOverview({
             type="button"
             onClick={() => {
               if (pendingGuestCount > 0) onNavigate('permohonan-tamu');
-              else onNavigate('disposisi');
+              else onNavigate('agenda-masuk');
             }}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#CD0B20] hover:text-[#A8091A] transition-colors whitespace-nowrap"
           >
@@ -99,7 +101,7 @@ export default function DashboardOverview({
       {/* Ringkasan Angka Terbuka */}
       <section
         aria-label="Ringkasan Persuratan"
-        className="border-y border-zinc-200/90 py-6 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-6 lg:divide-x lg:divide-zinc-200/80"
+        className="border-y border-zinc-200/90 py-6 grid grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-6 sm:divide-x sm:divide-zinc-200/80"
       >
         <button
           type="button"
@@ -118,7 +120,7 @@ export default function DashboardOverview({
         <button
           type="button"
           onClick={() => onOpenBookUnit('agenda-keluar', 'ALL')}
-          className="group text-left lg:pl-8 transition-opacity hover:opacity-80"
+          className="group text-left sm:pl-8 transition-opacity hover:opacity-80"
         >
           <p className="text-sm text-zinc-500">Surat Keluar</p>
           <p className="font-display text-3xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-2 leading-none">
@@ -131,22 +133,8 @@ export default function DashboardOverview({
 
         <button
           type="button"
-          onClick={() => onNavigate('disposisi')}
-          className="group text-left lg:pl-8 transition-opacity hover:opacity-80"
-        >
-          <p className="text-sm text-zinc-500">Disposisi Aktif</p>
-          <p className="font-display text-3xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-2 leading-none">
-            {loading ? '—' : activeDisposisiCount}
-          </p>
-          <p className="text-xs text-zinc-500 mt-2.5 tabular-nums">
-            dari {disposisiList.length} total disposisi
-          </p>
-        </button>
-
-        <button
-          type="button"
           onClick={() => onNavigate('permohonan-tamu')}
-          className="group text-left lg:pl-8 transition-opacity hover:opacity-80"
+          className="group text-left sm:pl-8 transition-opacity hover:opacity-80"
         >
           <p className="text-sm text-zinc-500">Permohonan Tamu</p>
           <p className="font-display text-3xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-2 leading-none">

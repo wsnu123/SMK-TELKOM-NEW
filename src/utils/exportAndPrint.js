@@ -1210,6 +1210,280 @@ export function buildSuratTugasPrintHtml({
 </html>`;
 }
 
+/**
+ * Exact print formatter for SURAT PENGANTAR LOMBA matching the attached official template PDF:
+ * [Kota, Tanggal Bulan Tahun]
+ * Nomor : ... / Perihal : ...
+ * Kepada Yth. / [Penerima] / di Tempat
+ * Numbered points 1..5 (or 1..6 when Lokasi Kegiatan 2 is filled), dynamic participant table No.|Nama|Kelas|NIS,
+ * and right-aligned signature block with A4 physical letterhead spacing & Word (.doc) export support.
+ */
+export function buildSuratPengantarLombaPrintHtml({
+  surat = {},
+  qrSvg: _qrSvg = '',
+  kopTopCm = DEFAULT_KOP_SURAT_TOP_CM,
+  showKopGuide = false,
+  forWord = false,
+}) {
+  const parsedTopCm = Number(kopTopCm);
+  const safeTopCm = Number.isFinite(parsedTopCm)
+    ? Math.min(8.0, Math.max(1.0, Math.round(parsedTopCm * 10) / 10))
+    : DEFAULT_KOP_SURAT_TOP_CM;
+  const topCmStr = safeTopCm.toFixed(1);
+  const topCmLabel = topCmStr.replace('.', ',');
+  const guideHeightCm = Math.max(0.8, safeTopCm - 1.0).toFixed(1);
+
+  const kota = String(surat?.kota_surat || KOP_SEKOLAH.kota).trim() || KOP_SEKOLAH.kota;
+  const tanggalCetak = formatTanggalIndonesia(
+    surat?.tgl_penandatanganan || surat?.tgl_surat || new Date().toISOString().slice(0, 10)
+  );
+  const nomorSurat = String(surat?.nomor_surat || '').trim() || '[Nomor Surat Menunggu ACC Admin]';
+  const perihal = String(surat?.perihal || '').trim() || '[Perihal Surat]';
+  const penerimaTujuan =
+    String(surat?.penerima_tujuan || surat?.ditujukan_kepada || '').trim() ||
+    '[Nama Penerima / Panitia / Instansi Tujuan]';
+  const tempatTujuan = String(surat?.tempat_tujuan || '').trim() || 'di Tempat';
+  const namaKegiatan =
+    String(surat?.nama_kegiatan || '').trim() || '[Nama Kegiatan / Kompetisi]';
+  const rawTglKegiatan = String(surat?.tanggal_kegiatan || '').trim();
+  const tanggalKegiatan = /^\d{4}-\d{2}-\d{2}$/.test(rawTglKegiatan)
+    ? formatTanggalIndonesia(rawTglKegiatan)
+    : rawTglKegiatan || '[Tanggal Kegiatan]';
+  const lokasi1 = String(surat?.lokasi_1 || '').trim() || '[Lokasi Kegiatan 1]';
+  const lokasi2 = String(surat?.lokasi_2 || '').trim();
+  const namaSekolah = String(surat?.nama_sekolah || '').trim() || 'SMK Telkom Purwokerto';
+  const tahunPelajaran = String(surat?.tahun_pelajaran || '').trim() || '2026/2027';
+
+  const rawPeserta = Array.isArray(surat?.daftar_peserta) ? surat.daftar_peserta : [];
+  const pesertaList = rawPeserta.filter(
+    (p) => p && (String(p.nama || '').trim() || String(p.kelas || '').trim() || String(p.nis || '').trim())
+  );
+  const normalizedPeserta =
+    pesertaList.length > 0
+      ? pesertaList
+      : [{ nama: '[Nama Peserta 1]', kelas: '[Kelas]', nis: '[NIS]' }];
+
+  const isDenseTable = normalizedPeserta.length > 6;
+  const penandatangan = resolvePenandatangan(surat);
+
+  const pesertaRowsHtml = normalizedPeserta
+    .map(
+      (p, idx) => `
+      <tr>
+        <td style="text-align:center;width:8%;">${idx + 1}.</td>
+        <td style="width:44%;">${escapeHtml(String(p.nama || '-').trim() || '-')}</td>
+        <td style="text-align:center;width:24%;">${escapeHtml(String(p.kelas || '-').trim() || '-')}</td>
+        <td style="text-align:center;width:24%;">${escapeHtml(String(p.nis || '-').trim() || '-')}</td>
+      </tr>`
+    )
+    .join('');
+
+  const kopGuideHtml =
+    showKopGuide && !forWord
+      ? `<div class="kop-guide" aria-hidden="true">
+        <span>Area Kop Surat Fisik (${topCmLabel} cm dari tepi atas &middot; otomatis kosong saat dicetak)</span>
+      </div>`
+      : '';
+
+  const point2Lokasi = lokasi2
+    ? `<li>dan ${escapeHtml(lokasi2)}.</li>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="id" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+  <meta charset="UTF-8" />
+  <title>Surat Pengantar — ${escapeHtml(perihal)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Times New Roman', Times, serif;
+      color: #000000;
+      background: ${forWord ? '#ffffff' : '#f4f4f5'};
+      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
+      line-height: ${isDenseTable ? '1.38' : '1.45'};
+    }
+    .page-sheet {
+      position: relative;
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      background: #ffffff;
+    }
+    .kop-guide {
+      position: absolute;
+      top: 0.5cm;
+      left: 2.5cm;
+      right: 2.5cm;
+      height: ${guideHeightCm}cm;
+      border: 1.5px dashed #d4d4d8;
+      border-radius: 6px;
+      background: repeating-linear-gradient(
+        -45deg,
+        #fafafa,
+        #fafafa 6px,
+        #f4f4f5 6px,
+        #f4f4f5 12px
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 12px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 9pt;
+      color: #71717a;
+      pointer-events: none;
+    }
+    .pl-date-top {
+      text-align: right;
+      margin: 0 0 14px;
+    }
+    .pl-meta {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 14px;
+    }
+    .pl-meta td {
+      padding: 2px 4px 2px 0;
+      vertical-align: top;
+      color: #000000;
+    }
+    .pl-meta td.lbl { width: 92px; }
+    .pl-meta td.sep { width: 14px; }
+    .pl-recipient {
+      margin: 0 0 12px;
+      line-height: 1.45;
+    }
+    .pl-list {
+      margin: 6px 0 0;
+      padding-left: 22px;
+    }
+    .pl-list > li {
+      margin-bottom: 6px;
+      text-align: justify;
+      padding-left: 4px;
+    }
+    .pl-table-wrap {
+      margin: 10px 0 12px;
+    }
+    .pl-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .pl-table th,
+    .pl-table td {
+      border: 1px solid #000000;
+      padding: ${isDenseTable ? '4px 8px' : '5px 10px'};
+      font-size: ${isDenseTable ? '10.5pt' : '11pt'};
+      color: #000000;
+      background: #ffffff;
+    }
+    .pl-table th {
+      font-weight: 700;
+      text-align: center;
+    }
+    .pl-sig-wrap {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: ${isDenseTable ? '18px' : '26px'};
+      page-break-inside: avoid;
+    }
+    .pl-ttd-block {
+      width: 46%;
+      min-width: 250px;
+      text-align: left;
+      color: #000000;
+      line-height: 1.4;
+    }
+    .pl-ttd-space {
+      height: ${isDenseTable ? '50px' : '64px'};
+    }
+    .pl-ttd-name {
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    @media print {
+      body { background: #ffffff; }
+      .page-sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        box-shadow: none;
+        padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm;
+      }
+      .kop-guide { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-sheet WordSection1">
+    ${kopGuideHtml}
+
+    <div class="pl-date-top">${escapeHtml(kota)}, ${escapeHtml(tanggalCetak)}</div>
+
+    <table class="pl-meta">
+      <tr>
+        <td class="lbl">Nomor</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(nomorSurat)}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Perihal</td>
+        <td class="sep">:</td>
+        <td>${escapeHtml(perihal)}</td>
+      </tr>
+    </table>
+
+    <div class="pl-recipient">
+      <div>Kepada Yth.</div>
+      <div>${escapeHtml(penerimaTujuan)}</div>
+      <div>${escapeHtml(tempatTujuan)}</div>
+    </div>
+
+    <p style="margin:0 0 8px;">Dengan hormat,</p>
+
+    <ol class="pl-list">
+      <li>Dalam rangka ${escapeHtml(namaKegiatan)} yang akan diselenggarakan pada tanggal ${escapeHtml(tanggalKegiatan)} bertempat di ${escapeHtml(lokasi1)}.</li>
+      ${point2Lokasi}
+      <li>Dengan ini kami menerangkan bahwa peserta berikut merupakan murid ${escapeHtml(namaSekolah)} yang mendapat penugasan dan rekomendasi dari sekolah untuk mengikuti kegiatan tersebut.
+        <div class="pl-table-wrap">
+          <table class="pl-table">
+            <thead>
+              <tr>
+                <th style="width:8%;">No.</th>
+                <th style="width:44%;">Nama</th>
+                <th style="width:24%;">Kelas</th>
+                <th style="width:24%;">NIS</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${pesertaRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      </li>
+      <li>Peserta adalah benar-benar Murid Aktif ${escapeHtml(namaSekolah)} Tahun Pelajaran ${escapeHtml(tahunPelajaran)}.</li>
+      <li>Dengan ini kami mendukung sepenuhnya serta memberikan izin kepada yang bersangkutan untuk mengikuti seluruh rangkaian kegiatan tersebut.</li>
+      <li>Demikian surat pengantar ini kami buat agar dapat digunakan sebagaimana mestinya. Atas perhatian dan kerjasamanya kami ucapkan terima kasih.</li>
+    </ol>
+
+    <div class="pl-sig-wrap">
+      <div class="pl-ttd-block">
+        <div>${escapeHtml(penandatangan.jabatan)}</div>
+        <div>${escapeHtml(namaSekolah)}</div>
+        <div class="pl-ttd-space"></div>
+        <div class="pl-ttd-name">${escapeHtml(penandatangan.nama)}</div>
+        <div>NIP. ${escapeHtml(penandatangan.nip)}</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 export function buildSuratResmiPrintHtml({
   surat,
   mode = 'keluar',
@@ -1218,6 +1492,9 @@ export function buildSuratResmiPrintHtml({
   showKopGuide = false,
   forWord = false,
 }) {
+  if (mode === 'pengantar_lomba' || surat?.jenis_template === 'pengantar_lomba') {
+    return buildSuratPengantarLombaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+  }
   // Gunakan template resmi bersih (dengan judul dinamis, maks. 10 pegawai, & penandatangan KS/Waka/POH KS) untuk SEMUA Surat Keluar
   if (mode !== 'masuk') {
     return buildSuratTugasPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
@@ -1335,6 +1612,23 @@ export function buildLembarDisposisiPrintHtml({ disposisi, qrSvg = '' }) {
   const tanggalTenggat = formatTanggalIndonesia(disposisi.tenggat_waktu);
   const tanggalHariIni = formatTanggalIndonesia(new Date().toISOString().slice(0, 10));
 
+  const approverCapacity =
+    String(disposisi.dari_pimpinan || 'Kepala Sekolah').trim() || 'Kepala Sekolah';
+  const isDefaultKepsek = approverCapacity.toLowerCase() === 'kepala sekolah';
+  const approverUpper = approverCapacity.toUpperCase();
+  const approverHeading = isDefaultKepsek
+    ? 'Kepala SMK Telkom Purwokerto,'
+    : `${approverCapacity} SMK Telkom Purwokerto,`;
+  const approverNama =
+    disposisi.acc_kepsek_oleh ||
+    (isDefaultKepsek ? KOP_SEKOLAH.kepalaSekolah : approverCapacity);
+  const approverNip =
+    disposisi.acc_kepsek_nip ||
+    (isDefaultKepsek ? KOP_SEKOLAH.nipKepalaSekolah : '');
+  const penerimaUtamaLabel = isDefaultKepsek
+    ? 'Kepala Sekolah & Super Admin SMK Telkom Purwokerto'
+    : `${approverCapacity} & Super Admin SMK Telkom Purwokerto`;
+
   return `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -1357,7 +1651,7 @@ export function buildLembarDisposisiPrintHtml({ disposisi, qrSvg = '' }) {
       </tr>
       <tr>
         <th>Ditujukan Kepada</th>
-        <td><strong>Kepala Sekolah &amp; Super Admin SMK Telkom Purwokerto</strong></td>
+        <td><strong>${escapeHtml(penerimaUtamaLabel)}</strong></td>
       </tr>
       <tr>
         <th>Nomor Surat</th>
@@ -1377,10 +1671,10 @@ export function buildLembarDisposisiPrintHtml({ disposisi, qrSvg = '' }) {
         </td>
       </tr>
       <tr>
-        <th>Status ACC Kepala Sekolah</th>
+        <th>${isDefaultKepsek ? 'Status ACC Kepala Sekolah' : `Status ACC ${escapeHtml(approverCapacity)}`}</th>
         <td>
           <span class="badge-pill ${disposisi.acc_kepsek ? 'badge-green' : ''}">
-            ${disposisi.acc_kepsek ? 'DI-ACC KEPALA SEKOLAH' : 'MENUNGGU ACC'}
+            ${disposisi.acc_kepsek ? `DI-ACC ${escapeHtml(approverUpper)}` : 'MENUNGGU ACC'}
           </span>
           ${disposisi.acc_kepsek_oleh ? ` &mdash; ${escapeHtml(disposisi.acc_kepsek_oleh)}` : ''}
         </td>
@@ -1431,12 +1725,12 @@ export function buildLembarDisposisiPrintHtml({ disposisi, qrSvg = '' }) {
       </div>
       <div class="ttd-block">
         <div>${escapeHtml(KOP_SEKOLAH.kota)}, ${escapeHtml(tanggalHariIni)}</div>
-        <div>Kepala SMK Telkom Purwokerto,</div>
+        <div>${escapeHtml(approverHeading)}</div>
         <div class="ttd-space">
-          <span class="ttd-stamp">ACC KEPALA SEKOLAH · TERVERIFIKASI</span>
+          <span class="ttd-stamp">ACC ${escapeHtml(approverUpper)} · TERVERIFIKASI</span>
         </div>
-        <div class="ttd-name">${escapeHtml(disposisi.acc_kepsek_oleh || KOP_SEKOLAH.kepalaSekolah)}</div>
-        <div class="ttd-nip">NIP. ${escapeHtml(KOP_SEKOLAH.nipKepalaSekolah)}</div>
+        <div class="ttd-name">${escapeHtml(approverNama)}</div>
+        ${approverNip ? `<div class="ttd-nip">NIP. ${escapeHtml(approverNip)}</div>` : ''}
       </div>
     </div>
   </div>

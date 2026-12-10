@@ -116,8 +116,13 @@ function filterCollectionForUser(
     return rows.filter((row) => isRecordOwnedByUser(user, row));
   }
 
-  if (col === 'permohonan_tamu' || col === 'sertifikat_guru') {
-    return rows.filter((row) => isRecordOwnedByUser(user, row));
+  if (col === 'permohonan_tamu' || col === 'sertifikat_guru' || col === 'pengantar_lomba') {
+    const userNip = String(user.nip || '').trim().toLowerCase();
+    return rows.filter(
+      (row) =>
+        isRecordOwnedByUser(user, row) ||
+        (Boolean(userNip) && String(row.nip_pemohon || '').trim().toLowerCase() === userNip)
+    );
   }
 
   return rows;
@@ -129,6 +134,20 @@ function canMutateCollectionRecord(
   action: 'create' | 'update' | 'delete',
   existing: StoredRecord | null
 ): boolean {
+  if (collection === 'disposisi') {
+    if (action === 'create' || action === 'delete') {
+      return isServerKepsek(user) || isServerWakaOrKepalaTu(user);
+    }
+    if (action === 'update') {
+      if (isServerKepsek(user) || isServerWakaOrKepalaTu(user)) return true;
+      if (existing) {
+        return isDisposisiAssignedToUser(user, existing);
+      }
+      return false;
+    }
+    return false;
+  }
+
   if (isServerCrudAdmin(user)) return true;
 
   switch (collection) {
@@ -143,28 +162,34 @@ function canMutateCollectionRecord(
       if (isServerKepsek(user)) {
         return collection === 'surat_masuk' && action === 'update';
       }
+      if (collection === 'surat_masuk' && action === 'update' && isServerWakaOrKepalaTu(user)) {
+        return true;
+      }
       if (action === 'create') {
         return user.role === 'Staf Unit' || user.role === 'Waka';
       }
+      if (!existing) return false;
+      const userNipLower = String(user.nip || '').trim().toLowerCase();
+      const isOwner =
+        Boolean(userNipLower) &&
+        (isRecordOwnedByUser(user, existing) ||
+          String(existing.nip_pemohon || '').trim().toLowerCase() === userNipLower ||
+          String(existing.pengaju_nip || '').trim().toLowerCase() === userNipLower ||
+          (collection === 'surat_keluar' &&
+            Array.isArray(existing.daftar_petugas) &&
+            existing.daftar_petugas.some(
+              (p: unknown) =>
+                String((p as { nip?: string })?.nip || '').trim().toLowerCase() === userNipLower
+            )));
       if (action === 'update') {
-        return Boolean(existing && String(existing.created_by || '') === user.nip);
+        return isOwner;
       }
       if (action === 'delete') {
-        return Boolean(existing && String(existing.created_by || '') === user.nip);
-      }
-      return false;
-    }
-
-    case 'disposisi': {
-      if (action === 'create') {
-        return isServerKepsek(user);
-      }
-      if (action === 'update') {
-        if (isServerKepsek(user) || isServerWakaOrKepalaTu(user)) return true;
-        if (existing) {
-          return isDisposisiAssignedToUser(user, existing);
-        }
-        return false;
+        return (
+          Boolean(userNipLower) &&
+          (isRecordOwnedByUser(user, existing) ||
+            String(existing.nip_pemohon || '').trim().toLowerCase() === userNipLower)
+        );
       }
       return false;
     }
@@ -179,6 +204,25 @@ function canMutateCollectionRecord(
       if (isServerKepsek(user)) return false;
       if (action === 'create') return true;
       return false;
+    }
+
+    case 'pengantar_lomba': {
+      if (isServerKepsek(user)) return false;
+      if (action === 'create') {
+        return user.role === 'Staf Unit' || user.role === 'Waka';
+      }
+      if (!existing) return false;
+      const userNipLower = String(user.nip || '').trim().toLowerCase();
+      const isOwner =
+        Boolean(userNipLower) &&
+        (isRecordOwnedByUser(user, existing) ||
+          String(existing.nip_pemohon || '').trim().toLowerCase() === userNipLower);
+      if (!isOwner) return false;
+      if (action === 'delete') {
+        const st = String(existing.status_surat || 'Menunggu ACC');
+        return st === 'Menunggu ACC' || st === 'Ditolak';
+      }
+      return action === 'update';
     }
 
     case 'sertifikat_guru': {
@@ -408,6 +452,11 @@ export function createApiRouter() {
           'permohonan_tamu',
           getCollection('permohonan_tamu')
         ),
+        pengantar_lomba: filterCollectionForUser(
+          user,
+          'pengantar_lomba',
+          getCollection('pengantar_lomba')
+        ),
         sertifikat_guru: filterCollectionForUser(
           user,
           'sertifikat_guru',
@@ -511,12 +560,19 @@ export function createApiRouter() {
         updated_at: new Date().toISOString(),
       };
 
-      // Pengajuan Surat Keluar dari karyawan non-admin selalu dimulai dengan status Menunggu Diproses
+      // Pengajuan Surat Keluar & Pengantar Lomba dari karyawan non-admin selalu dimulai tanpa nomor resmi
       if (col === 'surat_keluar' && !isServerCrudAdmin(user)) {
         record.nip_pemohon = user.nip;
         record.nama_pemohon = user.nama;
         record.status_surat = 'Menunggu Diproses';
         record.nomor_surat = '';
+      }
+      if (col === 'pengantar_lomba' && !isServerCrudAdmin(user)) {
+        record.nip_pemohon = user.nip;
+        record.nama_pemohon = user.nama;
+        record.status_surat = 'Menunggu ACC';
+        record.nomor_surat = '';
+        record.no_urut = '';
       }
 
       // Cegah bentrok no_urut lintas pengguna (terutama saat guru biasa hanya melihat surat miliknya sendiri)
@@ -606,9 +662,52 @@ export function createApiRouter() {
         return;
       }
 
+      let sanitizedPatch = cleaned;
+      if (col === 'surat_keluar' && !isServerCrudAdmin(user)) {
+        // Non-admin employees can revise schedule/title/location/team fields on their own submission,
+        // while approval status, letter number, and signer remain preserved.
+        sanitizedPatch = {
+          ...cleaned,
+          status_surat: existing.status_surat,
+          nomor_surat: existing.nomor_surat,
+          no_urut: existing.no_urut,
+          diproses_oleh: existing.diproses_oleh,
+          diproses_pada: existing.diproses_pada,
+          penandatangan_tipe: existing.penandatangan_tipe,
+          jabatan_penandatangan: existing.jabatan_penandatangan,
+          nama_penandatangan: existing.nama_penandatangan,
+          nip_penandatangan: existing.nip_penandatangan,
+          catatan_admin: existing.catatan_admin,
+          created_by: existing.created_by,
+          created_at: existing.created_at,
+        };
+      } else if (col === 'pengantar_lomba' && !isServerCrudAdmin(user)) {
+        // Employees can edit manual fields on their own Pengantar Lomba; Super Admin controls ACC & letter numbering.
+        const nextStatusForEmployee =
+          existing.status_surat === 'Ditolak' ? 'Menunggu ACC' : existing.status_surat;
+        sanitizedPatch = {
+          ...cleaned,
+          status_surat: nextStatusForEmployee,
+          nomor_surat: existing.nomor_surat,
+          no_urut: existing.no_urut,
+          diproses_oleh: existing.diproses_oleh,
+          diproses_pada: existing.diproses_pada,
+          penandatangan_tipe: existing.penandatangan_tipe,
+          jabatan_penandatangan: existing.jabatan_penandatangan,
+          nama_penandatangan: existing.nama_penandatangan,
+          nip_penandatangan: existing.nip_penandatangan,
+          tgl_penandatanganan: existing.tgl_penandatanganan,
+          catatan_admin: existing.catatan_admin,
+          nip_pemohon: existing.nip_pemohon,
+          nama_pemohon: existing.nama_pemohon,
+          created_by: existing.created_by,
+          created_at: existing.created_at,
+        };
+      }
+
       const updated: StoredRecord = {
         ...existing,
-        ...cleaned,
+        ...sanitizedPatch,
         id: existing.id,
         updated_at: new Date().toISOString(),
       };
@@ -672,10 +771,12 @@ export function createApiRouter() {
         return;
       }
 
-      // Allow CRUD admin for any collection, Kepala Sekolah for disposisi & surat_masuk, Waka/Staf for allowed scoped changes
+      // Allow Kepala Sekolah / Waka / Kepala TU for disposisi, and CRUD admin for non-disposisi collections
       const allowedBulk =
-        isServerCrudAdmin(user) ||
-        (isServerKepsek(user) && (col === 'disposisi' || col === 'surat_masuk'));
+        col === 'disposisi'
+          ? isServerKepsek(user) || isServerWakaOrKepalaTu(user)
+          : isServerCrudAdmin(user) ||
+            ((isServerKepsek(user) || isServerWakaOrKepalaTu(user)) && col === 'surat_masuk');
 
       if (!allowedBulk) {
         res.status(403).json({ error: 'Akses sinkronisasi massal ditolak.' });

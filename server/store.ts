@@ -23,6 +23,7 @@ export type CollectionName =
   | 'disposisi'
   | 'booking_fasilitas'
   | 'permohonan_tamu'
+  | 'pengantar_lomba'
   | 'sertifikat_guru'
   | 'data_siswa'
   | 'data_siswa_individu'
@@ -35,6 +36,7 @@ export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<Collecti
   'disposisi',
   'booking_fasilitas',
   'permohonan_tamu',
+  'pengantar_lomba',
   'sertifikat_guru',
   'data_siswa',
   'data_siswa_individu',
@@ -73,6 +75,7 @@ function createInitialState(): DatabaseState {
       disposisi: structuredClone(INITIAL_DEMO_DISPOSISI) as StoredRecord[],
       booking_fasilitas: structuredClone(INITIAL_DEMO_BOOKING) as StoredRecord[],
       permohonan_tamu: structuredClone(INITIAL_DEMO_PERMOHONAN_TAMU) as StoredRecord[],
+      pengantar_lomba: [],
       sertifikat_guru: structuredClone(INITIAL_SERTIFIKAT_GURU) as StoredRecord[],
       data_siswa: structuredClone(INITIAL_DATA_SISWA) as StoredRecord[],
       data_siswa_individu: structuredClone(INITIAL_SISWA_INDIVIDU) as StoredRecord[],
