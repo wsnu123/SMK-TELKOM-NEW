@@ -2746,7 +2746,10 @@ export function buildSuratSkkbTeluPrintHtml({
     pickTicketField(surat, detailMap, ['tahun_pelajaran', 'tahun_ajaran', 'tahun_lulus'], ['tahun pelajaran', 'tahun ajaran']) ||
     '[Tahun Pelajaran]';
   const rawKeperluan = pickTicketField(surat, detailMap, ['keperluan'], ['keperluan surat', 'keperluan']);
-  const keperluan = rawKeperluan ? formatTitleCase(rawKeperluan) : 'Calon Mahasiswa Baru Telkom University';
+  const cleanedRawKeperluan = rawKeperluan
+    ? String(rawKeperluan).replace(/\s*telkom\s+university\b/gi, '').trim()
+    : '';
+  const keperluan = cleanedRawKeperluan ? formatTitleCase(cleanedRawKeperluan) : 'Calon Mahasiswa Baru';
 
   const penandatangan = resolvePenandatangan(surat);
 

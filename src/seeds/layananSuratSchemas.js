@@ -132,7 +132,7 @@ export const LAYANAN_SURAT_SCHEMAS = [
       { name: 'alamat', label: 'Alamat Lengkap', type: 'text', required: true, fullWidth: true, placeholder: 'Alamat lengkap sesuai KK / KTP' },
       { name: 'nama_sekolah', label: 'Nama Sekolah', type: 'text', required: true, defaultValue: 'SMK Telkom Purwokerto', placeholder: 'SMK Telkom Purwokerto' },
       { name: 'npsn', label: 'NPSN Sekolah', type: 'text', required: true, defaultValue: '20301902', placeholder: '20301902' },
-      { name: 'keperluan', label: 'Keperluan Surat', type: 'text', required: true, defaultValue: 'Calon Mahasiswa Baru Telkom University', placeholder: 'Contoh: Calon Mahasiswa Baru Telkom University' },
+      { name: 'keperluan', label: 'Keperluan Surat', type: 'text', required: true, defaultValue: 'Calon Mahasiswa Baru', placeholder: 'Contoh: Calon Mahasiswa Baru' },
       { name: 'no_hp', label: 'Nomor WhatsApp Aktif', type: 'text', required: true, placeholder: '08xxxxxxxxxx' },
     ],
   },
