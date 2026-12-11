@@ -46,6 +46,7 @@ export const REKAP_SURAT_KELUAR_CATEGORIES = [
   'Surat Tidak Ada UN / SKHUN',
   'Surat SKKB Tel-U',
   'Surat SKKB UTBK',
+  'Surat SKKB Alumni',
   'Surat Mahasiswa Observasi',
   'Mahasiswa Penelitian',
   'Surat Keluar Lainnya',
@@ -271,6 +272,12 @@ export function classifyJenisSuratKeluar(record) {
     return 'Surat Tidak Ada UN / SKHUN';
   }
   if (
+    kode === 'surat-skkb-alumni' ||
+    ((text.includes('skkb') || text.includes('kelakuan baik')) && text.includes('alumni'))
+  ) {
+    return 'Surat SKKB Alumni';
+  }
+  if (
     kode === 'surat-skkb-utbk' ||
     ((text.includes('skkb') || text.includes('kelakuan baik')) &&
       (text.includes('utbk') || text.includes('snbt')))
@@ -369,6 +376,12 @@ export function resolvePermintaanLayananId(record) {
     return 'tidak-ada-un';
   }
   if (
+    kode === 'surat-skkb-alumni' ||
+    ((text.includes('skkb') || text.includes('kelakuan baik')) && text.includes('alumni'))
+  ) {
+    return 'surat-skkb-alumni';
+  }
+  if (
     kode === 'surat-skkb-utbk' ||
     ((text.includes('skkb') || text.includes('kelakuan baik')) &&
       (text.includes('utbk') || text.includes('snbt')))
@@ -408,6 +421,7 @@ const PERMINTAAN_LAYANAN_LABELS = {
   'tidak-ada-un': 'Surat Keterangan Tidak Ada UN / SKHUN',
   'surat-skkb-telu': 'Surat SKKB Tel-U',
   'surat-skkb-utbk': 'Surat SKKB UTBK',
+  'surat-skkb-alumni': 'Surat SKKB Alumni',
   'permintaan-surat-mahasiswa': 'Surat Mahasiswa Observasi',
   'mahasiswa-penelitian': 'Mahasiswa Penelitian',
 };
@@ -3332,6 +3346,9 @@ export function buildSuratResmiPrintHtml({
   }
   if (mode === 'mahasiswa_penelitian' || surat?.jenis_template === 'mahasiswa_penelitian') {
     return buildSuratMahasiswaPenelitianPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+  }
+  if (mode === 'skkb_alumni' || surat?.jenis_template === 'skkb_alumni') {
+    return buildSuratSkkbTeluPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
   }
   if (mode === 'skkb_telu' || surat?.jenis_template === 'skkb_telu') {
     return buildSuratSkkbTeluPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });

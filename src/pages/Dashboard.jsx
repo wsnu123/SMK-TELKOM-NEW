@@ -2262,11 +2262,18 @@ export default function Dashboard({
       kode === 'tidak-ada-un' ||
       layananText.includes('tidak ada un') ||
       layananText.includes('skhun');
+    const isSkkbAlumni =
+      kode === 'surat-skkb-alumni' ||
+      layananText.includes('skkb alumni') ||
+      ((layananText.includes('skkb') || layananText.includes('kelakuan baik')) &&
+        layananText.includes('alumni'));
     const isSkkbUtbk =
-      kode === 'surat-skkb-utbk' ||
-      layananText.includes('skkb utbk') ||
-      (layananText.includes('skkb') && layananText.includes('utbk'));
+      !isSkkbAlumni &&
+      (kode === 'surat-skkb-utbk' ||
+        layananText.includes('skkb utbk') ||
+        (layananText.includes('skkb') && layananText.includes('utbk')));
     const isSkkbTelu =
+      !isSkkbAlumni &&
       !isSkkbUtbk &&
       (kode === 'surat-skkb-telu' ||
         layananText.includes('skkb tel-u') ||
@@ -2324,6 +2331,29 @@ export default function Dashboard({
         subtitle: 'Template Resmi Surat Pengganti Kartu Pelajar · Atur Jarak Kop Fisik & Penandatangan',
         html,
         suratContext: { surat: contextSurat, mode: 'pengganti_kartu_pelajar', qrSvg },
+      });
+      return;
+    }
+
+    if (isSkkbAlumni) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'skkb_alumni',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|SKKB_ALUMNI|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'skkb_alumni',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat SKKB Alumni — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat SKKB Alumni · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'skkb_alumni', qrSvg },
       });
       return;
     }

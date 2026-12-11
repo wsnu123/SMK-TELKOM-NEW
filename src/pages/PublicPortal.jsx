@@ -830,7 +830,7 @@ export default function PublicPortal({
               {
                 id: 'siswa-alumni',
                 title: 'Siswa & Alumni',
-                desc: '5 layanan surat resmi sekolah',
+                desc: '6 layanan surat resmi sekolah',
                 Icon: GraduationCap,
               },
               {

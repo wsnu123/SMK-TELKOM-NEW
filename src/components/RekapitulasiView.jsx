@@ -33,6 +33,7 @@ const PERMINTAAN_LAYANAN_OPTIONS = [
   { id: 'tidak-ada-un', label: 'Surat Keterangan Tidak Ada UN / SKHUN' },
   { id: 'surat-skkb-telu', label: 'Surat SKKB Tel-U' },
   { id: 'surat-skkb-utbk', label: 'Surat SKKB UTBK' },
+  { id: 'surat-skkb-alumni', label: 'Surat SKKB Alumni' },
   { id: 'permintaan-surat-mahasiswa', label: 'Surat Mahasiswa Observasi' },
   { id: 'mahasiswa-penelitian', label: 'Mahasiswa Penelitian' },
 ];

@@ -151,11 +151,16 @@ const PERMINTAAN_LAYANAN_FILTERS = [
     Icon: Award,
   },
   {
+    id: 'surat-skkb-alumni',
+    label: 'Surat SKKB Alumni',
+    group: 'Siswa & Alumni',
+    Icon: ShieldCheck,
+  },
+  {
     id: 'permintaan-surat-mahasiswa',
     label: 'Surat Mahasiswa Observasi',
     group: 'Mahasiswa',
     Icon: BookOpen,
-    wide: true,
   },
   {
     id: 'mahasiswa-penelitian',
@@ -183,6 +188,12 @@ function resolvePermintaanLayananId(item) {
     text.includes('ujian nasional')
   ) {
     return 'tidak-ada-un';
+  }
+  if (
+    kode === 'surat-skkb-alumni' ||
+    ((text.includes('skkb') || text.includes('kelakuan baik')) && text.includes('alumni'))
+  ) {
+    return 'surat-skkb-alumni';
   }
   if (
     kode === 'surat-skkb-utbk' ||

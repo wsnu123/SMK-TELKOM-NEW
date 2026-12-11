@@ -123,6 +123,8 @@ export default function PrintPreviewModal({
       suratContext?.surat?.jenis_template === 'mahasiswa_observasi' ||
       suratContext?.mode === 'mahasiswa_penelitian' ||
       suratContext?.surat?.jenis_template === 'mahasiswa_penelitian' ||
+      suratContext?.mode === 'skkb_alumni' ||
+      suratContext?.surat?.jenis_template === 'skkb_alumni' ||
       suratContext?.mode === 'skkb_telu' ||
       suratContext?.surat?.jenis_template === 'skkb_telu' ||
       suratContext?.mode === 'skkb_utbk' ||
