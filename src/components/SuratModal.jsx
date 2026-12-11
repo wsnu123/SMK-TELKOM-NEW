@@ -22,6 +22,7 @@ import {
   WAKA_PEJABAT_CONFIG,
 } from '../firebase';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
+import { buildDynamicPohOptions } from '../seeds/pegawaiDirectory';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
 import DaftarPetugasEditor, {
   buildInitialPetugasFromRecord,
@@ -63,42 +64,7 @@ function formatTanggalPanjang(isoDate) {
 }
 
 function buildWakaDirectoryOptions(pegawaiList = []) {
-  const byUnit = new Map();
-  Object.values(WAKA_PEJABAT_CONFIG).forEach((w) => {
-    byUnit.set(w.unit, {
-      nip: w.nip,
-      nama: w.nama,
-      jabatan: w.jabatan,
-      unit: w.unit,
-    });
-  });
-  if (KEPALA_TU_CONFIG?.unit) {
-    byUnit.set(KEPALA_TU_CONFIG.unit, {
-      nip: KEPALA_TU_CONFIG.nip,
-      nama: KEPALA_TU_CONFIG.nama,
-      jabatan: KEPALA_TU_CONFIG.jabatan,
-      unit: KEPALA_TU_CONFIG.unit,
-    });
-  }
-  if (Array.isArray(pegawaiList)) {
-    pegawaiList.forEach((p) => {
-      if (!p || p.aktif === false) return;
-      const nipKey = String(p.nip || '').trim().toLowerCase();
-      const isKtu =
-        nipKey === String(KEPALA_TU_CONFIG?.nip || '').toLowerCase() ||
-        String(p.jabatan || '').toLowerCase().includes('kepala tata usaha');
-      const isWaka = p.role === 'Waka' || Boolean(WAKA_PEJABAT_CONFIG[nipKey]) || isKtu;
-      if (!isWaka || !p.unit) return;
-      const existing = byUnit.get(p.unit);
-      byUnit.set(p.unit, {
-        nip: p.nip || existing?.nip || '',
-        nama: p.nama || existing?.nama || p.unit,
-        jabatan: p.jabatan || existing?.jabatan || `Waka ${String(p.unit).split('/')[0]}`,
-        unit: p.unit,
-      });
-    });
-  }
-  return Array.from(byUnit.values());
+  return buildDynamicPohOptions(pegawaiList);
 }
 
 function buildDitujukanUtamaLabel({ role, wakaUnits, wakaOptions = [] }) {
@@ -382,10 +348,8 @@ export default function SuratModal({
       nextErrors.nomor_surat = 'Nomor surat wajib diisi (3–120 karakter).';
     }
 
-    if (pihak.length < 2 || pihak.length > 150) {
-      nextErrors.pihak_terkait = isMasuk
-        ? 'Asal surat wajib diisi (2–150 karakter).'
-        : 'Tujuan surat wajib diisi (2–150 karakter).';
+    if (isMasuk && (pihak.length < 2 || pihak.length > 150)) {
+      nextErrors.pihak_terkait = 'Asal surat wajib diisi (2–150 karakter).';
     }
 
     if (perihal.length < 3 || perihal.length > 500) {
@@ -612,9 +576,13 @@ export default function SuratModal({
     } else {
       const cleanPetugas = normalizeDaftarPetugas(formData.daftar_petugas);
       const cleanTempat = formatTitleCase(formData.tempat_kegiatan);
+      const fallbackDitujukan =
+        cleanTempat ||
+        (initialData?.ditujukan_kepada ? formatTitleCase(initialData.ditujukan_kepada) : '') ||
+        '-';
       await onSubmit({
         ...basePayload,
-        ditujukan_kepada: formatTitleCase(formData.pihak_terkait),
+        ditujukan_kepada: fallbackDitujukan,
         kategori_rekap: formData.kategori_rekap || 'Surat Keluar',
         judul_surat:
           normalizeWhitespaceAndPunctuation(formData.judul_surat).toUpperCase() || 'SURAT TUGAS',
@@ -773,14 +741,16 @@ export default function SuratModal({
                 </span>
               </div>
 
-              <div className="pt-2 space-y-1">
-                <p className="text-zinc-500">{pihakLabel}</p>
-                <p className="text-zinc-200 font-medium leading-snug line-clamp-2">
-                  {formData.pihak_terkait.trim() || (
-                    <span className="text-zinc-600 font-normal">Belum diisi</span>
-                  )}
-                </p>
-              </div>
+              {isMasuk && (
+                <div className="pt-2 space-y-1">
+                  <p className="text-zinc-500">{pihakLabel}</p>
+                  <p className="text-zinc-200 font-medium leading-snug line-clamp-2">
+                    {formData.pihak_terkait.trim() || (
+                      <span className="text-zinc-600 font-normal">Belum diisi</span>
+                    )}
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <p className="text-zinc-500">Perihal</p>
@@ -829,7 +799,7 @@ export default function SuratModal({
               <p className="text-xs text-zinc-500 mt-0.5">
                 {isMasuk
                   ? 'Lengkapi tanggal surat, tanggal surat masuk, nomor surat, asal surat, dan perihal.'
-                  : 'Lengkapi tanggal surat, nomor surat, tujuan, dan perihal surat keluar.'}
+                  : 'Lengkapi tanggal surat, nomor surat, perihal, dan rincian surat keluar.'}
               </p>
             </div>
 
@@ -1233,7 +1203,7 @@ export default function SuratModal({
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none transition-all cursor-pointer"
                 >
                   <option value="Surat Tugas">Surat Tugas (Penugasan Guru/Karyawan &amp; SPPD)</option>
-                  <option value="Surat Pengantar Lomba">Surat Pengantar Lomba</option>
+                  <option value="Surat Pengantar Lomba/Kegiatan Siswa">Surat Pengantar Lomba/Kegiatan Siswa</option>
                   <option value="Surat Siswa Aktif">Surat Siswa Aktif</option>
                   <option value="Surat Pengganti Kartu Pelajar">Surat Pengganti Kartu Pelajar</option>
                   <option value="Surat Tidak Ada UN / SKHUN">Surat Tidak Ada UN / SKHUN</option>
@@ -1246,43 +1216,43 @@ export default function SuratModal({
               </div>
             )}
 
-            {/* Asal Surat (Agenda Masuk) / Ditujukan Kepada (Agenda Keluar) */}
-            <div>
-              <label
-                htmlFor="field-pihak-terkait"
-                className="block text-xs font-semibold text-zinc-700 mb-1.5"
-              >
-                {pihakLabel} <span className="text-[#CD0B20]">*</span>
-              </label>
-              <input
-                id="field-pihak-terkait"
-                type="text"
-                maxLength={150}
-                value={formData.pihak_terkait}
-                onChange={(e) => handleChange('pihak_terkait', e.target.value)}
-                onBlur={() =>
-                  formData.pihak_terkait.trim() &&
-                  handleChange('pihak_terkait', formatTitleCase(formData.pihak_terkait))
-                }
-                placeholder={
-                  isMasuk
-                    ? formData.kategori_surat_masuk === 'siswa-alumni'
+            {/* Asal Surat (khusus Agenda Masuk; pada Surat Keluar manual kolom Ditujukan Kepada dihilangkan) */}
+            {isMasuk && (
+              <div>
+                <label
+                  htmlFor="field-pihak-terkait"
+                  className="block text-xs font-semibold text-zinc-700 mb-1.5"
+                >
+                  {pihakLabel} <span className="text-[#CD0B20]">*</span>
+                </label>
+                <input
+                  id="field-pihak-terkait"
+                  type="text"
+                  maxLength={150}
+                  value={formData.pihak_terkait}
+                  onChange={(e) => handleChange('pihak_terkait', e.target.value)}
+                  onBlur={() =>
+                    formData.pihak_terkait.trim() &&
+                    handleChange('pihak_terkait', formatTitleCase(formData.pihak_terkait))
+                  }
+                  placeholder={
+                    formData.kategori_surat_masuk === 'siswa-alumni'
                       ? 'Contoh: Alicha Asty Asrida · Kelas X PPLG 1'
                       : formData.kategori_surat_masuk === 'mahasiswa'
                       ? 'Contoh: Rizky Pratama · Telkom University · S1 Informatika'
                       : 'Contoh: Dinas Pendidikan Provinsi Jawa Tengah'
-                    : 'Contoh: Kepala SMP Telkom Purwokerto'
-                }
-                className={`w-full px-3.5 py-2.5 text-sm rounded-xl border transition-all outline-none ${
-                  errors.pihak_terkait
-                    ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                    : 'bg-white border-zinc-200 focus:border-[#CD0B20] text-zinc-900'
-                }`}
-              />
-              {errors.pihak_terkait && (
-                <p className="mt-1 text-xs text-[#CD0B20]">{errors.pihak_terkait}</p>
-              )}
-            </div>
+                  }
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border transition-all outline-none ${
+                    errors.pihak_terkait
+                      ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                      : 'bg-white border-zinc-200 focus:border-[#CD0B20] text-zinc-900'
+                  }`}
+                />
+                {errors.pihak_terkait && (
+                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.pihak_terkait}</p>
+                )}
+              </div>
+            )}
 
             {/* Perihal */}
             <div>
@@ -1346,7 +1316,7 @@ export default function SuratModal({
                         normalizeWhitespaceAndPunctuation(formData.judul_surat).toUpperCase()
                       )
                     }
-                    placeholder="Contoh: SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR LOMBA"
+                    placeholder="Contoh: SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR LOMBA/KEGIATAN SISWA"
                     className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none"
                   />
                 </div>

@@ -1,21 +1,7 @@
+import { useMemo } from 'react';
 import { UserCheck } from 'lucide-react';
-import {
-  DEFAULT_PEGAWAI_DIRECTORY,
-  WAKA_PEJABAT_CONFIG,
-} from '../seeds/pegawaiDirectory';
+import { buildDynamicPohOptions } from '../seeds/pegawaiDirectory';
 import { KOP_SEKOLAH } from '../utils/exportAndPrint';
-
-const WAKA_PRESETS = Object.values(WAKA_PEJABAT_CONFIG).map((item) => {
-  const bidang = String(item.jabatan || '')
-    .replace(/^Waka\s+/i, '')
-    .trim();
-  return {
-    nip: item.nip,
-    nama: item.nama,
-    bidang,
-    jabatan: `POH Kepala Sekolah (Waka Bidang ${bidang})`,
-  };
-});
 
 const MODE_OPTIONS = [
   { id: 'ks', label: 'Kepala Sekolah' },
@@ -66,13 +52,15 @@ export function createDefaultPenandatangan(record = null) {
 export default function PenandatanganFieldset({
   value,
   onChange,
-  pegawaiList: _pegawaiList = [],
+  pegawaiList = [],
   compact = false,
 }) {
   const current = value || createDefaultPenandatangan();
   const rawMode = String(current.penandatangan_tipe || 'ks').trim().toLowerCase();
   const mode = rawMode === 'poh' || rawMode === 'waka' ? 'poh' : 'ks';
   const currentTanggal = current.tanggal_surat || getTodayIsoDate();
+
+  const pohPresets = useMemo(() => buildDynamicPohOptions(pegawaiList), [pegawaiList]);
 
   const handleModeSelect = (nextMode) => {
     if (nextMode === 'ks') {
@@ -86,9 +74,9 @@ export default function PenandatanganFieldset({
       return;
     }
 
-    // POH KS (berisi daftar para Waka)
-    const defaultPoh = WAKA_PRESETS[0] || { nama: '', nip: '' };
-    const existingWaka = WAKA_PRESETS.find(
+    // POH KS (berisi daftar seluruh Waka & Kepala TU termasuk Bu Lani)
+    const defaultPoh = pohPresets[0] || { nama: '', nip: '' };
+    const existingWaka = pohPresets.find(
       (w) => String(w.nip) === String(current.nip_penandatangan || '')
     );
     const picked = existingWaka || defaultPoh;
@@ -111,7 +99,7 @@ export default function PenandatanganFieldset({
   };
 
   const handlePohPresetChange = (nip) => {
-    const picked = WAKA_PRESETS.find((w) => String(w.nip) === String(nip));
+    const picked = pohPresets.find((w) => String(w.nip) === String(nip));
     if (!picked) return;
     onChange({
       penandatangan_tipe: 'poh',
@@ -145,7 +133,7 @@ export default function PenandatanganFieldset({
           <span>Penandatangan Surat (TTD)</span>
         </div>
         <span className="text-[11px] text-zinc-500">
-          Pilih Kepala Sekolah atau POH KS (para Waka) &amp; Tanggal Surat
+          Pilih Kepala Sekolah atau POH KS (Waka / Kepala TU) &amp; Tanggal Surat
         </span>
       </div>
 
@@ -170,7 +158,7 @@ export default function PenandatanganFieldset({
         })}
       </div>
 
-      {/* Pilihan Pejabat Waka untuk POH KS */}
+      {/* Pilihan Pejabat POH KS (Seluruh Waka & Bu Lani / Kepala TU) */}
       {mode === 'poh' && (
         <div>
           <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
@@ -178,17 +166,17 @@ export default function PenandatanganFieldset({
           </label>
           <select
             value={
-              WAKA_PRESETS.some((w) => String(w.nip) === String(current.nip_penandatangan))
+              pohPresets.some((w) => String(w.nip) === String(current.nip_penandatangan))
                 ? current.nip_penandatangan
                 : ''
             }
             onChange={(e) => handlePohPresetChange(e.target.value)}
             className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
           >
-            <option value="">— Pilih Waka atau ketik manual di bawah —</option>
-            {WAKA_PRESETS.map((w) => (
+            <option value="">— Pilih Waka / POH atau ketik manual di bawah —</option>
+            {pohPresets.map((w) => (
               <option key={w.nip} value={w.nip}>
-                Waka Bidang {w.bidang} — {w.nama} (NIP {w.nip})
+                {w.jabatan} — {w.nama} (NIP {w.nip})
               </option>
             ))}
           </select>

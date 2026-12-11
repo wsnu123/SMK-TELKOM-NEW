@@ -182,7 +182,7 @@ export default function DashboardSidebar({
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Trophy className={navIconClass(activeView === 'pengantar-lomba')} aria-hidden="true" />
-                    <span className="truncate">Pengantar Lomba</span>
+                    <span className="truncate">Pengantar Lomba/Kegiatan Siswa</span>
                   </span>
                   {renderPendingBadge(notifBadges.pengantarLomba)}
                 </button>
@@ -308,7 +308,7 @@ export default function DashboardSidebar({
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Trophy className={navIconClass(activeView === 'pengantar-lomba')} aria-hidden="true" />
-                    <span className="truncate">Pengantar Lomba</span>
+                    <span className="truncate">Pengantar Lomba/Kegiatan Siswa</span>
                   </span>
                   {renderPendingBadge(notifBadges.pengantarLomba)}
                 </button>

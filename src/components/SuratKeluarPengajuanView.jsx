@@ -35,7 +35,7 @@ import {
   UNIT_OPTIONS,
   WAKA_PEJABAT_CONFIG,
 } from '../firebase';
-import { getDisposisiUnitsForUser } from '../seeds/pegawaiDirectory';
+import { buildDynamicPohOptions, getDisposisiUnitsForUser } from '../seeds/pegawaiDirectory';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 import { resolveJudulSurat } from '../utils/exportAndPrint';
 import {
@@ -203,16 +203,15 @@ function getStatusBadgeMeta(rawStatus) {
 
 const ADMIN_STATUS_OPTIONS = ['Menunggu Diproses', 'Disetujui', 'Selesai', 'Ditolak'];
 
-const WAKA_MONITOR_OPTIONS = Object.values(WAKA_PEJABAT_CONFIG);
-
-function buildTujuanPengajuanLabel(tujuanPengajuan, tujuanWakaUnits = []) {
+function buildTujuanPengajuanLabel(tujuanPengajuan, tujuanWakaUnits = [], wakaList = []) {
   if (tujuanPengajuan !== 'waka_super_admin') return 'Petugas Administrasi';
   const units = Array.isArray(tujuanWakaUnits) ? tujuanWakaUnits.filter(Boolean) : [];
   if (units.length === 0 || units.includes('ALL')) {
     return 'Waka & Petugas Administrasi (Semua Waka)';
   }
+  const source = Array.isArray(wakaList) && wakaList.length > 0 ? wakaList : buildDynamicPohOptions();
   const names = units
-    .map((u) => WAKA_MONITOR_OPTIONS.find((w) => w.unit === u)?.jabatan || u.split('/')[0])
+    .map((u) => source.find((w) => w.unit === u)?.jabatan || u.split('/')[0])
     .filter(Boolean);
   return `Waka & Petugas Administrasi (${names.join(', ')})`;
 }
@@ -255,7 +254,7 @@ export default function SuratKeluarPengajuanView({
   onPreviewAttachment,
   onShowToast,
 }) {
-  // Pemilah tab kategori untuk Petugas Administrasi: Surat Tugas vs Surat Pengantar Lomba vs Surat Dispen Siswa
+  // Pemilah tab kategori untuk Petugas Administrasi: Surat Tugas vs Surat Pengantar Lomba/Kegiatan Siswa vs Surat Dispen Siswa
   const [adminCategoryTab, setAdminCategoryTab] = useState('surat-tugas');
   // Pemilah tab khusus Waka: Pantauan Pengajuan Karyawan (read-only) vs Pengajuan Saya
   const [wakaViewTab, setWakaViewTab] = useState('pantauan');
@@ -324,10 +323,13 @@ export default function SuratKeluarPengajuanView({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
+  const wakaMonitorOptions = useMemo(() => buildDynamicPohOptions(pegawaiList), [pegawaiList]);
+
   // Modal Proses / Setujui (Role Petugas Administrasi)
   const [processTarget, setProcessTarget] = useState(null);
   const [processStatus, setProcessStatus] = useState('Disetujui');
   const [processJudulSurat, setProcessJudulSurat] = useState('SURAT TUGAS');
+  const [processPerihal, setProcessPerihal] = useState('');
   const [processNomor, setProcessNomor] = useState('');
   const [processTglKegiatan, setProcessTglKegiatan] = useState(getTodayIso());
   const [processJamMulai, setProcessJamMulai] = useState('08:00');
@@ -342,7 +344,7 @@ export default function SuratKeluarPengajuanView({
   const [processError, setProcessError] = useState('');
   const [isSavingProcess, setIsSavingProcess] = useState(false);
 
-  // Pencarian, Filter & Modal ACC Surat Pengantar Lomba (Role Petugas Administrasi)
+  // Pencarian, Filter & Modal ACC Surat Pengantar Lomba/Kegiatan Siswa (Role Petugas Administrasi)
   const [lombaSearchQuery, setLombaSearchQuery] = useState('');
   const [lombaStatusFilter, setLombaStatusFilter] = useState('ALL');
   const [lombaTarget, setLombaTarget] = useState(null);
@@ -495,7 +497,7 @@ export default function SuratKeluarPengajuanView({
     });
   }, [scopedList, searchQuery, statusFilter, pegawaiByNip]);
 
-  // Daftar Surat Pengantar Lomba (urut terbaru — khusus Petugas Administrasi pada menu Surat Keluar)
+  // Daftar Surat Pengantar Lomba/Kegiatan Siswa (urut terbaru — khusus Petugas Administrasi pada menu Surat Keluar)
   const sortedLombaList = useMemo(() => {
     return [...(pengantarLombaList || [])].sort((a, b) => {
       const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
@@ -677,7 +679,7 @@ export default function SuratKeluarPengajuanView({
             ? tujuanWakaUnits
             : ['ALL']
           : [];
-      const resolvedTujuanLabel = buildTujuanPengajuanLabel(tujuanPengajuan, resolvedWakaUnits);
+      const resolvedTujuanLabel = buildTujuanPengajuanLabel(tujuanPengajuan, resolvedWakaUnits, wakaMonitorOptions);
       await onSubmitPengajuan({
         nip_pemohon: user?.nip || '',
         nama_pemohon: user?.nama || '',
@@ -685,12 +687,14 @@ export default function SuratKeluarPengajuanView({
         judul_surat: cleanJudul,
         perihal: cleanPerihal,
         tgl_kegiatan: tglKegiatan,
+        tgl_pelaksanaan: tglKegiatan,
         tgl_surat: tglKegiatan,
         tgl_surat_masuk: getTodayIso(),
         jam_mulai: normMulai,
         jam_selesai: jamSampaiSelesai ? 'selesai' : normSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: cleanTempat,
+        tempat_kegiatan: cleanTempat,
         ditujukan_kepada: cleanTempat,
         tujuan_pengajuan: tujuanPengajuan,
         tujuan_waka_units: resolvedWakaUnits,
@@ -864,17 +868,24 @@ export default function SuratKeluarPengajuanView({
           : [];
       const resolvedEditTujuanLabel = buildTujuanPengajuanLabel(
         editOwnTujuanPengajuan,
-        resolvedEditWakaUnits
+        resolvedEditWakaUnits,
+        wakaMonitorOptions
       );
+      const nextOwnStatus =
+        editOwnTarget.status_surat === 'Ditolak'
+          ? 'Menunggu Diproses'
+          : editOwnTarget.status_surat || 'Menunggu Diproses';
       await onProcessPengajuan(editOwnTarget, {
         judul_surat: cleanOwnJudul,
         perihal: cleanOwnPerihal,
         tgl_kegiatan: editOwnTgl,
-        tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTarget.tgl_surat || editOwnTgl,
+        tgl_pelaksanaan: editOwnTgl,
+        tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTgl,
         jam_mulai: normOwnMulai,
         jam_selesai: editOwnSampaiSelesai ? 'selesai' : normOwnSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: cleanOwnTempat,
+        tempat_kegiatan: cleanOwnTempat,
         ditujukan_kepada: cleanOwnTempat,
         tujuan_pengajuan: editOwnTujuanPengajuan,
         tujuan_waka_units: resolvedEditWakaUnits,
@@ -886,7 +897,7 @@ export default function SuratKeluarPengajuanView({
         keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
         daftar_petugas: cleanPetugas,
         peserta_tambahan: '',
-        status_surat: editOwnTarget.status_surat || 'Menunggu Diproses',
+        status_surat: nextOwnStatus,
       });
       setEditOwnTarget(null);
     } catch (err) {
@@ -915,6 +926,7 @@ export default function SuratKeluarPengajuanView({
     setProcessTarget(item);
     setProcessStatus(defaultNextStatus);
     setProcessJudulSurat(resolveJudulSurat(item));
+    setProcessPerihal(item.perihal || '');
     setProcessNomor(item.nomor_surat || (defaultNextStatus === 'Ditolak' ? '' : autoSuggested));
     setProcessTglKegiatan(item.tgl_kegiatan || item.tgl_surat || getTodayIso());
     setProcessJamMulai(parsedWaktu.jamMulai);
@@ -990,18 +1002,23 @@ export default function SuratKeluarPengajuanView({
 
       const cleanProcJudul =
         normalizeWhitespaceAndPunctuation(processJudulSurat).toUpperCase() || 'SURAT TUGAS';
+      const cleanProcPerihal = formatTitleCase(processPerihal) || processTarget.perihal || '';
       const cleanProcTempat = formatTitleCase(processTempat) || processTarget.tempat || '';
+      const resolvedTglKeg = processTglKegiatan || processTarget.tgl_kegiatan || resolvedTglSurat;
       await onProcessPengajuan(processTarget, {
         status_surat: processStatus,
         judul_surat: cleanProcJudul,
+        perihal: cleanProcPerihal,
         nomor_surat: processNomor.trim(),
-        tgl_kegiatan: processTglKegiatan || processTarget.tgl_kegiatan || resolvedTglSurat,
+        tgl_kegiatan: resolvedTglKeg,
+        tgl_pelaksanaan: resolvedTglKeg,
         tgl_surat: resolvedTglSurat,
         tgl_penandatanganan: resolvedTglSurat,
         jam_mulai: normProcMulai,
         jam_selesai: processJamSampaiSelesai ? 'selesai' : normProcSelesai,
         waktu_kegiatan: waktuFormatted,
         tempat: cleanProcTempat,
+        tempat_kegiatan: cleanProcTempat,
         ditujukan_kepada: cleanProcTempat || processTarget.ditujukan_kepada || '',
         catatan_admin: formatSentenceCase(processCatatan, { multiline: false }),
         keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
@@ -1230,7 +1247,7 @@ export default function SuratKeluarPengajuanView({
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             {canManageCrud
-              ? 'Kelola pengajuan Surat Tugas, Surat Pengantar Lomba, dan Surat Dispen Siswa secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
+              ? 'Kelola pengajuan Surat Tugas, Surat Pengantar Lomba/Kegiatan Siswa, dan Surat Dispen Siswa secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
               : isWakaMonitorTab
               ? 'Mode Pantau Waka (Lihat Saja): memantau pengajuan surat keluar karyawan beserta lampiran. Pengeditan, penomoran, dan pencetakan hanya oleh Petugas Administrasi.'
               : 'Ajukan surat kegiatan beserta lampiran ke Petugas Administrasi (atau sekalian pantauan Waka). Penerbitan nomor, pengeditan akhir, dan cetak dilakukan oleh Petugas Administrasi.'}
@@ -1356,7 +1373,7 @@ export default function SuratKeluarPengajuanView({
               }`}
               aria-hidden="true"
             />
-            <span>Surat Pengantar Lomba</span>
+            <span>Surat Pengantar Lomba/Kegiatan Siswa</span>
             <span className="font-mono text-xs tabular-nums text-zinc-500">
               {lombaMetrics.total}
             </span>
@@ -1401,11 +1418,11 @@ export default function SuratKeluarPengajuanView({
         <>
           {/* Strip Metrik Ringkasan Pengantar Lomba */}
           <section
-            aria-label="Ringkasan Surat Pengantar Lomba"
+            aria-label="Ringkasan Surat Pengantar Lomba/Kegiatan Siswa"
             className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
           >
             <div>
-              <p className="text-sm text-zinc-500">Total Pengantar Lomba</p>
+              <p className="text-sm text-zinc-500">Total Pengantar Lomba/Kegiatan Siswa</p>
               <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
                 {loading ? '—' : lombaMetrics.total}
               </p>
@@ -1437,15 +1454,15 @@ export default function SuratKeluarPengajuanView({
             </div>
           </section>
 
-          {/* Tabel Pengajuan Surat Pengantar Lomba */}
+          {/* Tabel Pengajuan Surat Pengantar Lomba/Kegiatan Siswa */}
           <section
-            aria-label="Tabel Surat Pengantar Lomba"
+            aria-label="Tabel Surat Pengantar Lomba/Kegiatan Siswa"
             className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-950">
-                  Daftar Surat Pengantar Lomba
+                  Daftar Surat Pengantar Lomba/Kegiatan Siswa
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
                   Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Petugas Administrasi.
@@ -1463,7 +1480,7 @@ export default function SuratKeluarPengajuanView({
                     value={lombaSearchQuery}
                     onChange={(e) => setLombaSearchQuery(e.target.value)}
                     placeholder="Cari pengaju, perihal, lomba, peserta..."
-                    aria-label="Cari surat pengantar lomba"
+                    aria-label="Cari surat pengantar lomba/kegiatan siswa"
                     className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/70 border border-zinc-200 rounded-lg focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                   />
                 </div>
@@ -1472,7 +1489,7 @@ export default function SuratKeluarPengajuanView({
                   <select
                     value={lombaStatusFilter}
                     onChange={(e) => setLombaStatusFilter(e.target.value)}
-                    aria-label="Filter status pengantar lomba"
+                    aria-label="Filter status pengantar lomba/kegiatan siswa"
                     className="appearance-none h-9 pl-3 pr-8 text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
                   >
                     <option value="ALL">Semua Status</option>
@@ -1516,12 +1533,12 @@ export default function SuratKeluarPengajuanView({
                       <td colSpan={5} className="py-14 px-6 text-center">
                         <p className="font-display text-base font-bold text-zinc-900">
                           {sortedLombaList.length === 0
-                            ? 'Belum Ada Pengajuan Pengantar Lomba'
+                            ? 'Belum Ada Pengajuan Pengantar Lomba/Kegiatan Siswa'
                             : 'Tidak Ada Data yang Sesuai Filter'}
                         </p>
                         <p className="text-sm text-zinc-500 mt-1 max-w-md mx-auto">
                           {sortedLombaList.length === 0
-                            ? 'Pengajuan Surat Pengantar Lomba yang dikirim karyawan lewat menu Persuratan akan otomatis muncul di sini.'
+                            ? 'Pengajuan Surat Pengantar Lomba/Kegiatan Siswa yang dikirim karyawan lewat menu Persuratan akan otomatis muncul di sini.'
                             : 'Ubah kata kunci pencarian atau pilih "Semua Status" untuk menampilkan seluruh pengajuan.'}
                         </p>
                       </td>
@@ -1657,7 +1674,7 @@ export default function SuratKeluarPengajuanView({
                                 <button
                                   type="button"
                                   onClick={() => setDeleteLombaTarget(item)}
-                                  title="Hapus pengantar lomba"
+                                  title="Hapus pengantar lomba/kegiatan siswa"
                                   aria-label={`Hapus ${item.perihal}`}
                                   className="w-7 h-7 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
                                 >
@@ -1677,7 +1694,7 @@ export default function SuratKeluarPengajuanView({
             <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
               <span className="tabular-nums">
                 Menampilkan <strong className="text-zinc-800">{filteredLombaList.length}</strong> dari{' '}
-                <strong className="text-zinc-800">{sortedLombaList.length}</strong> surat pengantar lomba
+                <strong className="text-zinc-800">{sortedLombaList.length}</strong> surat pengantar lomba/kegiatan siswa
               </span>
               <span className="font-mono text-zinc-500">
                 NIP {user?.nip} · {user?.nama}
@@ -2434,7 +2451,7 @@ export default function SuratKeluarPengajuanView({
                     </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {WAKA_MONITOR_OPTIONS.map((waka) => {
+                    {wakaMonitorOptions.map((waka) => {
                       const isAll = tujuanWakaUnits.includes('ALL') || tujuanWakaUnits.length === 0;
                       const active = !isAll && tujuanWakaUnits.includes(waka.unit);
                       return (
@@ -3465,6 +3482,25 @@ export default function SuratKeluarPengajuanView({
                 </div>
               </div>
 
+              {/* Perihal / Nama Kegiatan (Bisa Diedit Petugas Administrasi) */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="proses-perihal-surat"
+                  className="block text-xs font-semibold text-zinc-700"
+                >
+                  Perihal / Nama Kegiatan (Bisa Diedit)
+                </label>
+                <input
+                  id="proses-perihal-surat"
+                  type="text"
+                  maxLength={300}
+                  value={processPerihal}
+                  onChange={(e) => setProcessPerihal(e.target.value)}
+                  placeholder="Perihal atau nama kegiatan surat tugas"
+                  className="w-full h-10 px-3.5 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                />
+              </div>
+
               {/* Judul Surat (Bisa Diganti) */}
               <div className="space-y-1.5">
                 <label
@@ -3792,7 +3828,7 @@ export default function SuratKeluarPengajuanView({
                     >
                       Semua Waka
                     </button>
-                    {WAKA_MONITOR_OPTIONS.map((waka) => {
+                    {wakaMonitorOptions.map((waka) => {
                       const isAll =
                         editOwnTujuanWakaUnits.includes('ALL') || editOwnTujuanWakaUnits.length === 0;
                       const active = !isAll && editOwnTujuanWakaUnits.includes(waka.unit);
@@ -4068,7 +4104,7 @@ export default function SuratKeluarPengajuanView({
             <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <p className="font-mono text-xs font-semibold text-[#CD0B20]">
-                  PENGANTAR LOMBA · {lombaTarget.nama_pemohon || lombaTarget.created_by}
+                  PENGANTAR LOMBA/KEGIATAN SISWA · {lombaTarget.nama_pemohon || lombaTarget.created_by}
                 </p>
                 <h2
                   id="sk-lomba-acc-title"
@@ -4085,7 +4121,7 @@ export default function SuratKeluarPengajuanView({
                 type="button"
                 disabled={savingLomba}
                 onClick={() => setLombaTarget(null)}
-                aria-label="Tutup modal ACC Pengantar Lomba"
+                aria-label="Tutup modal ACC Pengantar Lomba/Kegiatan Siswa"
                 className="w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -4223,7 +4259,7 @@ export default function SuratKeluarPengajuanView({
                     rows={2}
                     value={lombaNote}
                     onChange={(e) => setLombaNote(e.target.value)}
-                    placeholder="Contoh: Surat pengantar lomba telah di-ACC dan diberi nomor resmi."
+                    placeholder="Contoh: Surat pengantar lomba/kegiatan siswa telah di-ACC dan diberi nomor resmi."
                     className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none resize-y"
                   />
                 </div>
@@ -4289,7 +4325,7 @@ export default function SuratKeluarPengajuanView({
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
             <div className="space-y-1.5">
               <h2 id="sk-delete-lomba-title" className="font-display text-base font-bold text-zinc-950">
-                Hapus Pengantar Lomba?
+                Hapus Pengantar Lomba/Kegiatan Siswa?
               </h2>
               <p className="text-xs text-zinc-600 leading-relaxed">
                 Pengajuan <strong className="text-zinc-900">{deleteLombaTarget.perihal}</strong> oleh{' '}

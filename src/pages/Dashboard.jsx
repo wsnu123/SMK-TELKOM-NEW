@@ -382,23 +382,49 @@ export default function Dashboard({
     }
   }, []);
 
-  // Muat seluruh koleksi dari server + langganan SSE real-time lintas perangkat
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-
-    (async () => {
+  // Sinkronisasi data live dari server (anti-cache, lintas perangkat & tab — aman untuk localhost maupun Vercel)
+  const syncLiveServerData = useCallback(
+    async ({ silent = true } = {}) => {
       try {
         const data = await bootstrapServerData();
-        if (!active || !data?.collections) return;
+        if (!data?.collections) return;
         Object.entries(data.collections).forEach(([col, rows]) => {
           applyCollectionRows(col, rows);
         });
       } catch (err) {
-        console.error('Gagal memuat data server:', err);
-        if (active) {
+        if (!silent) {
+          console.error('Gagal memuat data server:', err);
           showToast('error', 'Gagal menyinkronkan data dari server.');
         }
+      }
+    },
+    [applyCollectionRows, showToast]
+  );
+
+  // Muat seluruh koleksi dari server + langganan SSE real-time + auto-refresh saat fokus/tab aktif
+  useEffect(() => {
+    let active = true;
+    let lastSyncAt = 0;
+    let inFlight = false;
+    setLoading(true);
+
+    const runThrottledSync = async (force = false) => {
+      if (!active || inFlight) return;
+      const now = Date.now();
+      if (!force && now - lastSyncAt < 2500) return;
+      inFlight = true;
+      lastSyncAt = now;
+      try {
+        await syncLiveServerData({ silent: true });
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    (async () => {
+      try {
+        await syncLiveServerData({ silent: false });
+        lastSyncAt = Date.now();
       } finally {
         if (active) setLoading(false);
       }
@@ -414,11 +440,38 @@ export default function Dashboard({
       }
     });
 
+    const handleFocus = () => {
+      runThrottledSync(false);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runThrottledSync(false);
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        runThrottledSync(false);
+      }
+    }, 10000);
+
     return () => {
       active = false;
       unsubscribeSse();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(pollTimer);
     };
-  }, [user?.nip, applyCollectionRows, showToast]);
+  }, [user?.nip, applyCollectionRows, syncLiveServerData]);
+
+  // Segarkan koleksi saat berpindah menu agar editan karyawan selalu langsung terlihat segar
+  useEffect(() => {
+    if (!user?.nip) return undefined;
+    syncLiveServerData({ silent: true });
+    return undefined;
+  }, [activeView, user?.nip, syncLiveServerData]);
 
   // Pastikan arsip rekapitulasi selalu segar setiap kali membuka menu Rekapitulasi
   useEffect(() => {
@@ -2091,11 +2144,11 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        'Pengajuan Surat Pengantar Lomba berhasil dikirim dan menunggu ACC Petugas Administrasi.'
+        'Pengajuan Surat Pengantar Lomba/Kegiatan Siswa berhasil dikirim dan menunggu ACC Petugas Administrasi.'
       );
       return saved;
     } catch (error) {
-      showToast('error', error?.message || 'Gagal mengirim pengajuan pengantar lomba.');
+      showToast('error', error?.message || 'Gagal mengirim pengajuan pengantar lomba/kegiatan siswa.');
       throw error;
     }
   };
@@ -2106,10 +2159,10 @@ export default function Dashboard({
       if (saved) {
         setPengantarLombaList((prev) => prev.map((row) => (row.id === saved.id ? saved : row)));
       }
-      showToast('success', 'Data Surat Pengantar Lomba berhasil diperbarui.');
+      showToast('success', 'Data Surat Pengantar Lomba/Kegiatan Siswa berhasil diperbarui.');
       return saved;
     } catch (error) {
-      showToast('error', error?.message || 'Gagal memperbarui pengantar lomba.');
+      showToast('error', error?.message || 'Gagal memperbarui pengantar lomba/kegiatan siswa.');
       throw error;
     }
   };
@@ -2126,11 +2179,11 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        `Pengantar Lomba "${item.perihal}" diperbarui menjadi "${updates.status_surat}".`
+        `Pengantar Lomba/Kegiatan Siswa "${item.perihal}" diperbarui menjadi "${updates.status_surat}".`
       );
       return saved;
     } catch (error) {
-      showToast('error', error?.message || 'Gagal memproses ACC Pengantar Lomba.');
+      showToast('error', error?.message || 'Gagal memproses ACC Pengantar Lomba/Kegiatan Siswa.');
       throw error;
     }
   };
@@ -2139,9 +2192,9 @@ export default function Dashboard({
     try {
       await deleteCollectionItem('pengantar_lomba', target.id);
       setPengantarLombaList((prev) => prev.filter((item) => item.id !== target.id));
-      showToast('success', `Pengajuan Pengantar Lomba "${target.perihal}" telah dihapus.`);
+      showToast('success', `Pengajuan Pengantar Lomba/Kegiatan Siswa "${target.perihal}" telah dihapus.`);
     } catch (error) {
-      showToast('error', error?.message || 'Gagal menghapus pengantar lomba.');
+      showToast('error', error?.message || 'Gagal menghapus pengantar lomba/kegiatan siswa.');
     }
   };
 
@@ -2156,8 +2209,8 @@ export default function Dashboard({
     });
     setPrintPreview({
       open: true,
-      title: `Surat Pengantar Lomba — ${item.nomor_surat || item.perihal || ''}`,
-      subtitle: 'Template Resmi Surat Pengantar Lomba · Atur Jarak Kop Fisik & Penandatangan',
+      title: `Surat Pengantar Lomba/Kegiatan Siswa — ${item.nomor_surat || item.perihal || ''}`,
+      subtitle: 'Template Resmi Surat Pengantar Lomba/Kegiatan Siswa · Atur Jarak Kop Fisik & Penandatangan',
       html,
       suratContext: { surat: contextSurat, mode: 'pengantar_lomba', qrSvg },
     });
@@ -2552,7 +2605,7 @@ export default function Dashboard({
       : activeView === 'pengajuan-surat'
       ? 'Pengajuan Surat'
       : activeView === 'pengantar-lomba'
-      ? 'Pengantar Lomba'
+      ? 'Pengantar Lomba/Kegiatan Siswa'
       : activeView === 'dispen-siswa'
       ? 'Surat Dispen Siswa'
       : activeView === 'sertifikat-guru-tpa'
@@ -2704,6 +2757,8 @@ export default function Dashboard({
               <PengantarLombaView
                 user={user}
                 pengantarLombaList={pengantarLombaList}
+                siswaList={dataSiswaList}
+                siswaIndividuList={dataSiswaIndividuList}
                 loading={loading}
                 onCreatePengantarLomba={handleCreatePengantarLomba}
                 onUpdatePengantarLomba={handleUpdatePengantarLomba}

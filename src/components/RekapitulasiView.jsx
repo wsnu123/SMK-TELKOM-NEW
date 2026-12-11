@@ -68,7 +68,7 @@ function resolveSubLabel(rec) {
     return rec.jenis_surat_rekap || raw.jenis_layanan || 'Permintaan Surat';
   }
   if (rec.print_mode === 'pengantar-lomba') {
-    return 'Surat Pengantar Lomba';
+    return 'Surat Pengantar Lomba/Kegiatan Siswa';
   }
   if (rec.print_mode === 'dispen-siswa') {
     return 'Surat Dispen Siswa';
@@ -610,7 +610,7 @@ export default function RekapitulasiView({
                   >
                     <option value="ALL">Semua Jenis</option>
                     <option value="KARYAWAN">Pengajuan Karyawan</option>
-                    <option value="LOMBA">Pengantar Lomba</option>
+                    <option value="LOMBA">Pengantar Lomba/Kegiatan Siswa</option>
                     <option value="DISPEN">Dispen Siswa</option>
                     <option value="AGENDA">Agenda Keluar</option>
                   </select>

@@ -13,6 +13,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { INITIAL_DATA_SISWA } from '../seeds/dataSiswaSeed';
+import { INITIAL_SISWA_INDIVIDU } from '../seeds/siswaIndividuSeed';
 import {
   autoFormatFieldByName,
   formatIdNumber,
@@ -20,6 +22,17 @@ import {
   formatPersonName,
   formatSuratRecord,
 } from '../utils/letterAutoFormat';
+
+const GRADE_SORT_ORDER = { X: 1, XI: 2, XII: 3 };
+
+function compareKelasNames(a, b) {
+  const pa = String(a || '').trim().split(/\s+/);
+  const pb = String(b || '').trim().split(/\s+/);
+  const ga = GRADE_SORT_ORDER[(pa[0] || '').toUpperCase()] || 99;
+  const gb = GRADE_SORT_ORDER[(pb[0] || '').toUpperCase()] || 99;
+  if (ga !== gb) return ga - gb;
+  return String(a || '').localeCompare(String(b || ''), 'id', { numeric: true });
+}
 
 function getTodayIso() {
   const now = new Date();
@@ -93,6 +106,8 @@ function createEmptyForm() {
 export default function PengantarLombaView({
   user,
   pengantarLombaList = [],
+  siswaList = [],
+  siswaIndividuList = [],
   loading = false,
   onCreatePengantarLomba,
   onUpdatePengantarLomba,
@@ -107,6 +122,68 @@ export default function PengantarLombaView({
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [quickKelasFilter, setQuickKelasFilter] = useState('');
+  const [quickSelectedStudentId, setQuickSelectedStudentId] = useState('');
+
+  const allStudents = useMemo(() => {
+    const raw =
+      Array.isArray(siswaIndividuList) && siswaIndividuList.length > 0
+        ? siswaIndividuList
+        : INITIAL_SISWA_INDIVIDU;
+    return raw
+      .filter((s) => s && String(s.nama || '').trim())
+      .map((s, idx) => ({
+        id: String(s.id || `${s.nis || idx}-${s.nama}`),
+        nama: String(s.nama || '').trim(),
+        kelas: String(s.kelas || '').trim(),
+        nis: String(s.nis || '').trim(),
+      }));
+  }, [siswaIndividuList]);
+
+  const kelasOptions = useMemo(() => {
+    const set = new Set();
+    const rombelSource =
+      Array.isArray(siswaList) && siswaList.length > 0 ? siswaList : INITIAL_DATA_SISWA;
+    rombelSource.forEach((r) => {
+      const k = String(r?.kelas || r?.nama_rombel || '').trim();
+      if (k) set.add(k);
+    });
+    allStudents.forEach((s) => {
+      if (s.kelas) set.add(s.kelas);
+    });
+    return Array.from(set).sort(compareKelasNames);
+  }, [siswaList, allStudents]);
+
+  const studentsByLowerName = useMemo(() => {
+    const map = new Map();
+    for (const s of allStudents) {
+      const key = s.nama.toLowerCase();
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(s);
+    }
+    return map;
+  }, [allStudents]);
+
+  const quickFilteredStudents = useMemo(() => {
+    const base = quickKelasFilter
+      ? allStudents.filter((s) => s.kelas === quickKelasFilter)
+      : allStudents;
+    return [...base].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  }, [allStudents, quickKelasFilter]);
+
+  const findStudentByName = (rawName, preferredKelas = '') => {
+    const key = String(rawName || '').trim().toLowerCase();
+    if (!key) return null;
+    const matches = studentsByLowerName.get(key);
+    if (!matches || matches.length === 0) return null;
+    if (preferredKelas) {
+      const exactKelas = matches.find(
+        (m) => m.kelas.toLowerCase() === String(preferredKelas).trim().toLowerCase()
+      );
+      if (exactKelas) return exactKelas;
+    }
+    return matches[0];
+  };
 
   const mySubmissions = useMemo(() => {
     const myNip = String(user?.nip || '').trim().toLowerCase();
@@ -155,9 +232,21 @@ export default function PengantarLombaView({
   const handlePesertaChange = (idx, field, value) => {
     setForm((prev) => ({
       ...prev,
-      daftar_peserta: prev.daftar_peserta.map((row, i) =>
-        i === idx ? { ...row, [field]: value } : row
-      ),
+      daftar_peserta: prev.daftar_peserta.map((row, i) => {
+        if (i !== idx) return row;
+        if (field === 'nama') {
+          const matched = findStudentByName(value, row.kelas);
+          if (matched) {
+            return {
+              ...row,
+              nama: matched.nama,
+              nis: matched.nis || row.nis,
+              kelas: matched.kelas || row.kelas,
+            };
+          }
+        }
+        return { ...row, [field]: value };
+      }),
     }));
     if (errors.daftar_peserta) {
       setErrors((prev) => ({ ...prev, daftar_peserta: undefined }));
@@ -171,21 +260,72 @@ export default function PengantarLombaView({
         if (i !== idx) return row;
         const val = row[field];
         if (!val || !String(val).trim()) return row;
-        const formatted =
-          field === 'nama'
-            ? formatPersonName(val)
-            : field === 'kelas'
-            ? formatKelas(val)
-            : formatIdNumber(val);
+        if (field === 'nama') {
+          const matched = findStudentByName(val, row.kelas);
+          if (matched) {
+            return {
+              ...row,
+              nama: matched.nama,
+              nis: row.nis && row.nis.trim() ? formatIdNumber(row.nis) : matched.nis,
+              kelas: row.kelas && row.kelas.trim() ? row.kelas : matched.kelas,
+            };
+          }
+          const formattedName = formatPersonName(val);
+          return formattedName === val ? row : { ...row, nama: formattedName };
+        }
+        const formatted = field === 'kelas' ? formatKelas(val) : formatIdNumber(val);
         return formatted === val ? row : { ...row, [field]: formatted };
       }),
     }));
   };
 
+  const handleQuickAddStudent = (studentId) => {
+    setQuickSelectedStudentId('');
+    if (!studentId) return;
+    const picked = allStudents.find((s) => s.id === studentId);
+    if (!picked) return;
+    setForm((prev) => {
+      const current = prev.daftar_peserta || [];
+      const alreadyExists = current.some(
+        (r) =>
+          (picked.nis && String(r.nis || '').trim() === picked.nis) ||
+          (String(r.nama || '').trim().toLowerCase() === picked.nama.toLowerCase() &&
+            String(r.kelas || '').trim().toLowerCase() === picked.kelas.toLowerCase())
+      );
+      if (alreadyExists) {
+        showToast?.('error', `Siswa "${picked.nama}" sudah ada dalam daftar peserta.`);
+        return prev;
+      }
+      const emptyIdx = current.findIndex(
+        (r) =>
+          !String(r.nama || '').trim() &&
+          !String(r.kelas || '').trim() &&
+          !String(r.nis || '').trim()
+      );
+      const nextEntry = { nama: picked.nama, kelas: picked.kelas, nis: picked.nis };
+      if (emptyIdx >= 0) {
+        return {
+          ...prev,
+          daftar_peserta: current.map((r, idx) => (idx === emptyIdx ? nextEntry : r)),
+        };
+      }
+      return {
+        ...prev,
+        daftar_peserta: [...current, nextEntry],
+      };
+    });
+    if (errors.daftar_peserta) {
+      setErrors((prev) => ({ ...prev, daftar_peserta: undefined }));
+    }
+  };
+
   const handleAddPeserta = () => {
     setForm((prev) => ({
       ...prev,
-      daftar_peserta: [...prev.daftar_peserta, { nama: '', kelas: '', nis: '' }],
+      daftar_peserta: [
+        ...prev.daftar_peserta,
+        { nama: '', kelas: quickKelasFilter || '', nis: '' },
+      ],
     }));
   };
 
@@ -263,7 +403,7 @@ export default function PengantarLombaView({
       .filter((p) => p.nama || p.kelas || p.nis);
 
     if (cleanPeserta.length === 0) {
-      next.daftar_peserta = 'Minimal 1 peserta lomba wajib diisi.';
+      next.daftar_peserta = 'Minimal 1 peserta siswa wajib diisi.';
     } else if (cleanPeserta.some((p) => !p.nama || !p.kelas || !p.nis)) {
       next.daftar_peserta = 'Lengkapi Nama, Kelas, dan NIS pada setiap baris peserta.';
     }
@@ -276,7 +416,7 @@ export default function PengantarLombaView({
     const { nextErrors, cleanPeserta } = validate();
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
-      showToast?.('error', 'Mohon lengkapi seluruh kolom wajib pada formulir Pengantar Lomba.');
+      showToast?.('error', 'Mohon lengkapi seluruh kolom wajib pada formulir Pengantar Lomba/Kegiatan Siswa.');
       return;
     }
 
@@ -340,20 +480,20 @@ export default function PengantarLombaView({
               Surat Keluar
             </button>
             <span aria-hidden="true">/</span>
-            <span className="text-zinc-800 font-medium">Pengantar Lomba</span>
+            <span className="text-zinc-800 font-medium">Pengantar Lomba/Kegiatan Siswa</span>
           </div>
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 leading-tight">
-            Surat Pengantar Lomba
+            Surat Pengantar Lomba/Kegiatan Siswa
           </h1>
           <p className="text-sm text-zinc-500">
-            Isi seluruh data surat pengantar lomba dan daftar peserta secara manual. Pengajuan akan di-ACC &amp; diberi nomor resmi oleh Petugas Administrasi Tata Usaha.
+            Isi seluruh data surat pengantar lomba/kegiatan siswa dan daftar peserta secara manual. Pengajuan akan di-ACC &amp; diberi nomor resmi oleh Petugas Administrasi Tata Usaha.
           </p>
         </div>
       </div>
 
       {/* Ringkasan Singkat */}
       <section
-        aria-label="Ringkasan Pengantar Lomba"
+        aria-label="Ringkasan Pengantar Lomba/Kegiatan Siswa"
         className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
       >
         <div>
@@ -361,7 +501,7 @@ export default function PengantarLombaView({
           <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
             {loading ? '—' : summary.total}
           </p>
-          <p className="text-xs text-zinc-500 mt-2">Pengantar lomba Anda</p>
+          <p className="text-xs text-zinc-500 mt-2">Pengantar lomba/kegiatan siswa Anda</p>
         </div>
         <div className="lg:pl-8">
           <p className="text-sm text-zinc-500">Menunggu ACC</p>
@@ -386,7 +526,7 @@ export default function PengantarLombaView({
         </div>
       </section>
 
-      {/* Formulir Pengisian Manual Surat Pengantar Lomba */}
+      {/* Formulir Pengisian Manual Surat Pengantar Lomba/Kegiatan Siswa */}
       <section className="bg-white rounded-xl border border-zinc-200/80 overflow-hidden">
         <div className="px-5 sm:px-6 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -394,11 +534,11 @@ export default function PengantarLombaView({
             <div>
               <h2 className="font-display text-base font-bold text-zinc-950">
                 {editingItem
-                  ? 'Perbarui Pengajuan Pengantar Lomba'
-                  : 'Formulir Pengantar Lomba (Isi Manual)'}
+                  ? 'Perbarui Pengajuan Pengantar Lomba/Kegiatan Siswa'
+                  : 'Formulir Pengantar Lomba/Kegiatan Siswa'}
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                Mengikuti format resmi Surat Pengantar Lomba sekolah. Nomor surat dan penandatangan ditetapkan saat ACC Petugas Administrasi.
+                Mengikuti format resmi Surat Pengantar Lomba/Kegiatan Siswa sekolah. Nomor surat dan penandatangan ditetapkan saat ACC Petugas Administrasi.
               </p>
             </div>
           </div>
@@ -645,15 +785,15 @@ export default function PengantarLombaView({
             </div>
           </div>
 
-          {/* Blok 4: Daftar Peserta Lomba (Diisi Manual) */}
+          {/* Blok 4: Daftar Peserta Siswa (Dropdown Kelas + Auto-NIS, tetap bisa diedit manual) */}
           <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/40 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-zinc-900">
-                  Daftar Peserta Siswa (Isi Manual) <span className="text-[#CD0B20]">*</span>
+                  Daftar Peserta Siswa <span className="text-[#CD0B20]">*</span>
                 </p>
                 <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Ketik langsung Nama, Kelas, dan NIS murid yang diajukan. Otomatis masuk ke tabel No. | Nama | Kelas | NIS pada surat resmi.
+                  Pilih cepat dari Data Induk atau ketik nama siswa — NIS &amp; Kelas terisi otomatis dan tetap bisa diedit manual.
                 </p>
               </div>
               <button
@@ -662,81 +802,156 @@ export default function PengantarLombaView({
                 className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#CD0B20] bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
               >
                 <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Tambah Peserta</span>
+                <span>Tambah Baris</span>
               </button>
             </div>
 
-            <div className="space-y-2">
-              {form.daftar_peserta.map((row, idx) => (
-                <div
-                  key={`peserta-${idx}`}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-zinc-200/80"
+            {/* Bar Pilih Cepat dari Data Induk Siswa */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-lg bg-white border border-zinc-200/80">
+              <div className="sm:col-span-4">
+                <select
+                  value={quickKelasFilter}
+                  onChange={(e) => setQuickKelasFilter(e.target.value)}
+                  aria-label="Filter kelas untuk tambah cepat siswa"
+                  className="w-full h-9 px-2.5 text-xs font-medium rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-zinc-50/60 text-zinc-800 outline-none cursor-pointer"
                 >
-                  <div className="sm:col-span-1 flex items-center justify-between sm:justify-center">
-                    <span className="font-mono text-xs font-semibold text-zinc-500 tabular-nums">
-                      {idx + 1}.
-                    </span>
-                    {form.daftar_peserta.length > 1 && (
+                  <option value="">Semua Kelas ({kelasOptions.length} Rombel)</option>
+                  {kelasOptions.map((kls) => (
+                    <option key={`qfilter-${kls}`} value={kls}>
+                      {kls}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-8">
+                <select
+                  value={quickSelectedStudentId}
+                  onChange={(e) => handleQuickAddStudent(e.target.value)}
+                  aria-label="Pilih cepat siswa dari Data Induk"
+                  className="w-full h-9 px-2.5 text-xs rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-800 outline-none cursor-pointer"
+                >
+                  <option value="">
+                    + Pilih siswa dari Data Induk ({quickFilteredStudents.length} siswa — otomatis isi Kelas &amp; NIS)...
+                  </option>
+                  {quickFilteredStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nama} — {s.kelas} (NIS {s.nis || '-'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Datalist global nama siswa untuk auto-complete + auto-NIS */}
+            <datalist id="pl-all-students-datalist">
+              {allStudents.map((s) => (
+                <option key={`dl-${s.id}`} value={s.nama}>
+                  {s.kelas} · NIS {s.nis}
+                </option>
+              ))}
+            </datalist>
+
+            <div className="space-y-2">
+              {form.daftar_peserta.map((row, idx) => {
+                const hasCustomKelas =
+                  row.kelas && !kelasOptions.includes(row.kelas);
+                const rowDatalistId = row.kelas
+                  ? `pl-students-row-${idx}`
+                  : 'pl-all-students-datalist';
+                const rowClassStudents = row.kelas
+                  ? allStudents.filter(
+                      (s) => s.kelas.toLowerCase() === String(row.kelas).trim().toLowerCase()
+                    )
+                  : [];
+
+                return (
+                  <div
+                    key={`peserta-${idx}`}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-zinc-200/80"
+                  >
+                    <div className="sm:col-span-1 flex items-center justify-between sm:justify-center">
+                      <span className="font-mono text-xs font-semibold text-zinc-500 tabular-nums">
+                        {idx + 1}.
+                      </span>
+                      {form.daftar_peserta.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePeserta(idx)}
+                          aria-label={`Hapus peserta ${idx + 1}`}
+                          className="sm:hidden text-zinc-400 hover:text-[#CD0B20] p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="sm:col-span-5">
+                      <input
+                        type="text"
+                        list={rowDatalistId}
+                        value={row.nama}
+                        onChange={(e) => handlePesertaChange(idx, 'nama', e.target.value)}
+                        onBlur={() => handlePesertaBlur(idx, 'nama')}
+                        placeholder={`Ketik / pilih nama siswa ${idx + 1} (NIS otomatis)`}
+                        aria-label={`Nama peserta ${idx + 1}`}
+                        className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
+                      />
+                      {row.kelas && rowClassStudents.length > 0 && (
+                        <datalist id={rowDatalistId}>
+                          {rowClassStudents.map((s) => (
+                            <option key={`dlr-${idx}-${s.id}`} value={s.nama}>
+                              NIS {s.nis}
+                            </option>
+                          ))}
+                        </datalist>
+                      )}
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <select
+                        value={row.kelas}
+                        onChange={(e) => handlePesertaChange(idx, 'kelas', e.target.value)}
+                        aria-label={`Kelas peserta ${idx + 1}`}
+                        className="w-full h-9 px-2.5 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none cursor-pointer"
+                      >
+                        <option value="">— Pilih Kelas —</option>
+                        {hasCustomKelas && (
+                          <option value={row.kelas}>{row.kelas}</option>
+                        )}
+                        {kelasOptions.map((kls) => (
+                          <option key={`kls-${idx}-${kls}`} value={kls}>
+                            {kls}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <input
+                        type="text"
+                        value={row.nis}
+                        onChange={(e) => handlePesertaChange(idx, 'nis', e.target.value)}
+                        onBlur={() => handlePesertaBlur(idx, 'nis')}
+                        placeholder="NIS (otomatis / manual)"
+                        aria-label={`NIS peserta ${idx + 1}`}
+                        className="w-full h-9 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div className="hidden sm:flex sm:col-span-1 justify-end">
                       <button
                         type="button"
+                        disabled={form.daftar_peserta.length <= 1}
                         onClick={() => handleRemovePeserta(idx)}
                         aria-label={`Hapus peserta ${idx + 1}`}
-                        className="sm:hidden text-zinc-400 hover:text-[#CD0B20] p-1"
+                        className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 disabled:opacity-30 inline-flex items-center justify-center transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    )}
+                    </div>
                   </div>
-
-                  <div className="sm:col-span-5">
-                    <input
-                      type="text"
-                      value={row.nama}
-                      onChange={(e) => handlePesertaChange(idx, 'nama', e.target.value)}
-                      onBlur={() => handlePesertaBlur(idx, 'nama')}
-                      placeholder={`Nama lengkap peserta ${idx + 1}`}
-                      aria-label={`Nama peserta ${idx + 1}`}
-                      className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <input
-                      type="text"
-                      value={row.kelas}
-                      onChange={(e) => handlePesertaChange(idx, 'kelas', e.target.value)}
-                      onBlur={() => handlePesertaBlur(idx, 'kelas')}
-                      placeholder="Kelas (mis. XI PPLG 1)"
-                      aria-label={`Kelas peserta ${idx + 1}`}
-                      className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <input
-                      type="text"
-                      value={row.nis}
-                      onChange={(e) => handlePesertaChange(idx, 'nis', e.target.value)}
-                      onBlur={() => handlePesertaBlur(idx, 'nis')}
-                      placeholder="NIS"
-                      aria-label={`NIS peserta ${idx + 1}`}
-                      className="w-full h-9 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
-
-                  <div className="hidden sm:flex sm:col-span-1 justify-end">
-                    <button
-                      type="button"
-                      disabled={form.daftar_peserta.length <= 1}
-                      onClick={() => handleRemovePeserta(idx)}
-                      aria-label={`Hapus peserta ${idx + 1}`}
-                      className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 disabled:opacity-30 inline-flex items-center justify-center transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {errors.daftar_peserta && (
@@ -776,7 +991,7 @@ export default function PengantarLombaView({
                         ? editingItem.status_surat === 'Ditolak'
                           ? 'Simpan & Ajukan Ulang'
                           : 'Simpan Perubahan'
-                        : 'Ajukan Pengantar Lomba'}
+                        : 'Ajukan Pengantar Lomba/Kegiatan Siswa'}
                     </span>
                   </>
                 )}
@@ -791,7 +1006,7 @@ export default function PengantarLombaView({
         <div className="px-5 py-4 border-b border-zinc-200/80 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-zinc-950">
-              Riwayat Pengajuan Pengantar Lomba
+              Riwayat Pengajuan Pengantar Lomba/Kegiatan Siswa
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
               Setelah di-ACC oleh Petugas Administrasi, nomor surat muncul otomatis dan dokumen siap dicetak atau diunduh sebagai Word (.doc).
@@ -805,15 +1020,15 @@ export default function PengantarLombaView({
         {loading ? (
           <div className="p-10 text-center text-sm text-zinc-500 flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#CD0B20]" aria-hidden="true" />
-            <span>Memuat data pengantar lomba...</span>
+            <span>Memuat data pengantar lomba/kegiatan siswa...</span>
           </div>
         ) : mySubmissions.length === 0 ? (
           <div className="p-10 text-center space-y-1.5">
             <p className="font-display text-sm font-bold text-zinc-900">
-              Belum Ada Pengajuan Pengantar Lomba
+              Belum Ada Pengajuan Pengantar Lomba/Kegiatan Siswa
             </p>
             <p className="text-xs text-zinc-500 max-w-md mx-auto">
-              Lengkapi formulir di atas untuk mengajukan Surat Pengantar Lomba ke Petugas Administrasi Tata Usaha.
+              Lengkapi formulir di atas untuk mengajukan Surat Pengantar Lomba/Kegiatan Siswa ke Petugas Administrasi Tata Usaha.
             </p>
           </div>
         ) : (
@@ -930,7 +1145,7 @@ export default function PengantarLombaView({
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
             <div className="space-y-1.5">
               <h2 id="delete-lomba-title" className="font-display text-base font-bold text-zinc-950">
-                Hapus Pengajuan Pengantar Lomba?
+                Hapus Pengajuan Pengantar Lomba/Kegiatan Siswa?
               </h2>
               <p className="text-xs text-zinc-600 leading-relaxed">
                 Pengajuan <strong className="text-zinc-900">{deleteTarget.perihal}</strong> akan dihapus permanen.

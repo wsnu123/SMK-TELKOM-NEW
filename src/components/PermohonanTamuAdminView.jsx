@@ -34,6 +34,7 @@ import {
   WAKA_PEJABAT_CONFIG,
 } from '../firebase';
 import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSchemas';
+import { buildDynamicPohOptions } from '../seeds/pegawaiDirectory';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
 
 const BULAN_SHORT = [
@@ -1520,15 +1521,12 @@ export default function PermohonanTamuAdminView({
                               aria-label="Pilih nama Waka penerima"
                               className="w-full h-9 px-2.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                             >
-                              <option value="ALL">Semua Waka &amp; Kepala TU (5 Pejabat)</option>
-                              {Object.values(WAKA_PEJABAT_CONFIG).map((w) => (
+                              <option value="ALL">Semua Waka &amp; Kepala TU ({buildDynamicPohOptions(pegawaiList).length} Pejabat)</option>
+                              {buildDynamicPohOptions(pegawaiList).map((w) => (
                                 <option key={w.nip} value={w.unit}>
                                   {w.nama} — {w.jabatan}
                                 </option>
                               ))}
-                              <option value={KEPALA_TU_CONFIG.unit}>
-                                {KEPALA_TU_CONFIG.nama} — {KEPALA_TU_CONFIG.jabatan}
-                              </option>
                             </select>
                           )}
                         </div>

@@ -33,6 +33,7 @@ async function parseJsonResponse(res) {
 export async function fetchCurrentSession() {
   const res = await fetch('/api/auth/me', {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'include',
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
@@ -99,6 +100,7 @@ export async function changeServerPassword(currentPassword, newPassword) {
 export async function bootstrapServerData() {
   const res = await fetch('/api/data/bootstrap', {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'include',
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
@@ -108,6 +110,7 @@ export async function bootstrapServerData() {
 export async function fetchCollection(collectionName) {
   const res = await fetch(`/api/data/${encodeURIComponent(collectionName)}`, {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'include',
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
@@ -190,6 +193,7 @@ export function subscribeServerSyncEvents(onSyncEvent) {
 export async function fetchPublicSchedule() {
   const res = await fetch('/api/public/schedule', {
     method: 'GET',
+    cache: 'no-store',
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
   const data = await parseJsonResponse(res);
@@ -209,6 +213,7 @@ export async function submitPublicTicket(payload) {
 export async function trackPublicTicketStatus(kodeTiket) {
   const res = await fetch(`/api/public/status?q=${encodeURIComponent(kodeTiket)}`, {
     method: 'GET',
+    cache: 'no-store',
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
   if (res.status === 404) return null;

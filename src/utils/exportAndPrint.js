@@ -40,7 +40,7 @@ export const REKAP_CATEGORIES = [
 
 export const REKAP_SURAT_KELUAR_CATEGORIES = [
   'Surat Tugas',
-  'Surat Pengantar Lomba',
+  'Surat Pengantar Lomba/Kegiatan Siswa',
   'Surat Siswa Aktif',
   'Surat Pengganti Kartu Pelajar',
   'Surat Tidak Ada UN / SKHUN',
@@ -309,7 +309,7 @@ export function classifyJenisSuratKeluar(record) {
     text.includes('dispensasi lomba') ||
     (text.includes('lomba') && !text.includes('surat tugas'))
   ) {
-    return 'Surat Pengantar Lomba';
+    return 'Surat Pengantar Lomba/Kegiatan Siswa';
   }
   if (isSuratTugasRecord(record)) {
     return 'Surat Tugas';
@@ -537,16 +537,16 @@ export function buildUnifiedRekapRecords({
       ...p,
       rekap_id: `lomba-${p.id || nomor}`,
       grup_rekap: 'Surat Keluar',
-      kategori_rekap: 'Surat Pengantar Lomba',
-      jenis_surat_rekap: 'Surat Pengantar Lomba',
+      kategori_rekap: 'Surat Pengantar Lomba/Kegiatan Siswa',
+      jenis_surat_rekap: 'Surat Pengantar Lomba/Kegiatan Siswa',
       termasuk_surat_keluar: true,
-      sumber_data: p.nama_pemohon ? 'Pengajuan Karyawan (Lomba)' : 'Pengantar Lomba',
+      sumber_data: p.nama_pemohon ? 'Pengajuan Karyawan (Lomba/Kegiatan)' : 'Pengantar Lomba/Kegiatan Siswa',
       tgl_rekap: tgl,
       nomor_resmi: nomor,
       unit_kerja: p.unit_pengirim || 'Kesiswaan/SIS',
       pengirim_penerima: pemohon,
       ditujukan_kepada_utama: p.penerima_tujuan || p.tempat_kegiatan || p.tempat || '-',
-      perihal_rekap: p.nama_kegiatan || p.nama_lomba || p.perihal || 'Surat Pengantar Lomba',
+      perihal_rekap: p.nama_kegiatan || p.nama_lomba || p.perihal || 'Surat Pengantar Lomba/Kegiatan Siswa',
       status_rekap: p.status_surat || 'Menunggu Diproses',
       raw_record: p,
       print_mode: 'pengantar-lomba',
@@ -927,7 +927,7 @@ const SHARED_PRINT_CSS = `
   .ttd-block { text-align: left; min-width: 240px; }
   .ttd-space { height: 60px; display: flex; align-items: center; }
   .ttd-stamp { font-family: 'Segoe UI', Arial, sans-serif; font-size: 7.5pt; color: #CD0B20; border: 1.5px dashed #CD0B20; padding: 3px 8px; border-radius: 4px; font-weight: 700; letter-spacing: 0.04em; }
-  .ttd-name { font-weight: 700; text-decoration: underline; }
+  .ttd-name { font-weight: 700; display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none; }
   .ttd-nip { font-size: 10.5pt; font-weight: 700; color: #18181b; }
   .badge-pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-family: 'Segoe UI', Arial, sans-serif; font-size: 8pt; font-weight: 700; border: 1px solid #d4d4d8; background: #f4f4f5; }
   .badge-red { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
@@ -1193,7 +1193,8 @@ export function buildSuratTugasPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(judulSurat)} — ${escapeHtml(nomorSurat)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
+    @page { size: A4 portrait; margin: 2.8cm 2.6cm 1.6cm 2.6cm; }
+    @page :first { margin-top: ${topCmStr}cm; }
     ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.6cm 1.6cm 2.6cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
@@ -1297,11 +1298,11 @@ export function buildSuratTugasPrintHtml({
       line-height: 1.4;
     }
     .st-ttd-space {
-      height: ${isDenseTable ? '46px' : '64px'};
+      height: ${isDenseTable ? '66px' : '84px'};
     }
     .st-ttd-name {
       font-weight: 700;
-      text-decoration: underline;
+      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
     }
     .st-ttd-nip {
       font-weight: 400;
@@ -1328,6 +1329,8 @@ export function buildSuratTugasPrintHtml({
       margin-top: ${isDenseTable ? '46px' : '68px'};
       letter-spacing: 0.08em;
     }
+    .st-table thead { display: table-header-group; }
+    .st-table tr { break-inside: avoid; page-break-inside: avoid; }
     @media print {
       body { background: #ffffff; }
       .page-sheet {
@@ -1335,7 +1338,7 @@ export function buildSuratTugasPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.6cm 1.6cm 2.6cm;
+        padding: 0;
       }
       .kop-guide { display: none !important; }
     }
@@ -1536,7 +1539,8 @@ export function buildSuratPengantarLombaPrintHtml({
   <meta charset="UTF-8" />
   <title>Surat Pengantar — ${escapeHtml(perihal)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
+    @page { size: A4 portrait; margin: 3.0cm 2.5cm 1.8cm 2.5cm; }
+    @page :first { margin-top: ${topCmStr}cm; }
     ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
@@ -1626,25 +1630,28 @@ export function buildSuratPengantarLombaPrintHtml({
       font-weight: 700;
       text-align: center;
     }
+    .pl-table thead { display: table-header-group; }
+    .pl-table tr { break-inside: avoid; page-break-inside: avoid; }
     .pl-sig-wrap {
       display: flex;
       justify-content: flex-end;
-      margin-top: ${isDenseTable ? '18px' : '26px'};
+      margin-top: ${isDenseTable ? '32px' : '38px'};
       page-break-inside: avoid;
+      break-inside: avoid;
     }
     .pl-ttd-block {
       width: 46%;
       min-width: 250px;
       text-align: left;
       color: #000000;
-      line-height: 1.4;
+      line-height: 1.45;
     }
     .pl-ttd-space {
-      height: ${isDenseTable ? '50px' : '64px'};
+      height: 88px;
     }
     .pl-ttd-name {
       font-weight: 700;
-      text-decoration: underline;
+      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
     }
     @media print {
       body { background: #ffffff; }
@@ -1653,7 +1660,7 @@ export function buildSuratPengantarLombaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm;
+        padding: 0;
       }
       .kop-guide { display: none !important; }
     }
@@ -1835,7 +1842,8 @@ export function buildSuratDispenSiswaPrintHtml({
   <meta charset="UTF-8" />
   <title>Surat Dispen Siswa — ${escapeHtml(perihal)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
+    @page { size: A4 portrait; margin: 2.8cm 2.5cm 1.8cm 2.5cm; }
+    @page :first { margin-top: ${topCmStr}cm; }
     ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
@@ -1924,9 +1932,12 @@ export function buildSuratDispenSiswaPrintHtml({
       font-weight: 700;
       text-align: center;
     }
+    .ds-table thead { display: table-header-group; }
+    .ds-table tr { break-inside: avoid; page-break-inside: avoid; }
     .ds-sig-wrap {
-      margin-top: ${isDenseTable ? '16px' : '22px'};
+      margin-top: ${isDenseTable ? '26px' : '32px'};
       page-break-inside: avoid;
+      break-inside: avoid;
     }
     .ds-ttd-block {
       text-align: left;
@@ -1934,11 +1945,11 @@ export function buildSuratDispenSiswaPrintHtml({
       line-height: 1.45;
     }
     .ds-ttd-space {
-      height: ${isDenseTable ? '48px' : '64px'};
+      height: 84px;
     }
     .ds-ttd-name {
       font-weight: 700;
-      text-decoration: underline;
+      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
     }
     @media print {
       body { background: #ffffff; }
@@ -1947,7 +1958,7 @@ export function buildSuratDispenSiswaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm;
+        padding: 0;
       }
       .kop-guide { display: none !important; }
     }
@@ -2281,7 +2292,7 @@ export function buildSuratTidakAdaUnPrintHtml({
     }
     .sk-ttd-name {
       font-weight: 700;
-      text-decoration: underline;
+      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
     }
     @media print {
       body { background: #ffffff; }
@@ -2591,7 +2602,7 @@ function buildSuratKeteranganMahasiswaPrintHtml({
     }
     .mhs-ttd-name {
       font-weight: 700;
-      text-decoration: underline;
+      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
     }
     @media print {
       body { background: #ffffff; }
@@ -2837,7 +2848,7 @@ export function buildSuratSkkbTeluPrintHtml({
     .skkb-sig-wrap { display: flex; justify-content: flex-end; margin-top: 26px; page-break-inside: avoid; }
     .skkb-ttd-block { width: 44%; min-width: 230px; text-align: left; line-height: 1.45; }
     .skkb-ttd-space { height: 64px; }
-    .skkb-ttd-name { font-weight: 700; text-decoration: underline; }
+    .skkb-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
       .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; }
@@ -3044,7 +3055,7 @@ export function buildSuratSkkbUtbkPrintHtml({
     .skkb-footer-table { width: 100%; border-collapse: collapse; margin-top: 18px; page-break-inside: avoid; }
     .skkb-footer-table td { vertical-align: top; }
     .skkb-ttd-space { height: 60px; }
-    .skkb-ttd-name { font-weight: 700; text-decoration: underline; }
+    .skkb-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
       .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.2cm 1.5cm 2.2cm; }
@@ -3258,7 +3269,7 @@ function buildSuratKeteranganSiswaAktifSharedPrintHtml({
     .ssa-sig-wrap { display: flex; justify-content: flex-end; margin-top: 32px; page-break-inside: avoid; }
     .ssa-ttd-block { width: 44%; min-width: 230px; text-align: left; line-height: 1.45; }
     .ssa-ttd-space { height: 68px; }
-    .ssa-ttd-name { font-weight: 700; text-decoration: underline; }
+    .ssa-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
       .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; }
@@ -3479,7 +3490,7 @@ export function buildSuratSkkbAlumniPrintHtml({
     .skkb-sig-wrap { display: flex; justify-content: flex-end; margin-top: 26px; page-break-inside: avoid; }
     .skkb-ttd-block { width: 44%; min-width: 230px; text-align: left; line-height: 1.45; }
     .skkb-ttd-space { height: 64px; }
-    .skkb-ttd-name { font-weight: 700; text-decoration: underline; }
+    .skkb-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
       .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; }

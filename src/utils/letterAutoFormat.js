@@ -302,53 +302,54 @@ const PREFIX_TITLES = new Map([
 ]);
 
 const SUFFIX_DEGREE_PATTERNS = [
-  // Multi-bagian dulu agar kecocokan terpanjang menang
-  { regex: /\bs\.?\s*pd\.?\s*si\.?\b/gi, replacement: 'S.Pd.Si.' },
-  { regex: /\bs\.?\s*pd\.?\s*i\.?\b/gi, replacement: 'S.Pd.I.' },
-  { regex: /\bs\.?\s*kom\.?\s*i\.?\b/gi, replacement: 'S.Kom.I.' },
-  { regex: /\bs\.?\s*tr\.?\s*kom\.?\b/gi, replacement: 'S.Tr.Kom.' },
-  { regex: /\bs\.?\s*tr\.?\s*t\.?\b/gi, replacement: 'S.Tr.T.' },
-  { regex: /\bs\.?\s*i\.?\s*kom\.?\b/gi, replacement: 'S.I.Kom.' },
-  { regex: /\bs\.?\s*i\.?\s*p\.?\b/gi, replacement: 'S.I.P.' },
-  { regex: /\ba\.?\s*md\.?\s*kom\.?\b/gi, replacement: 'A.Md.Kom.' },
-  { regex: /\ba\.?\s*md\.?\s*t\.?\b/gi, replacement: 'A.Md.T.' },
-  { regex: /\bm\.?\s*pd\.?\s*i\.?\b/gi, replacement: 'M.Pd.I.' },
-  { regex: /\bm\.?\s*b\.?\s*a\.?\b/gi, replacement: 'M.B.A.' },
-  { regex: /\bph\.?\s*d\.?\b/gi, replacement: 'Ph.D.' },
-  // Gelar umum dua segmen
-  { regex: /\bs\.?\s*kom\.?\b/gi, replacement: 'S.Kom.' },
-  { regex: /\bs\.?\s*pd\.?\b/gi, replacement: 'S.Pd.' },
-  { regex: /\bs\.?\s*si\.?\b/gi, replacement: 'S.Si.' },
-  { regex: /\bs\.?\s*sn\.?\b/gi, replacement: 'S.Sn.' },
-  { regex: /\bs\.?\s*or\.?\b/gi, replacement: 'S.Or.' },
-  { regex: /\bs\.?\s*ag\.?\b/gi, replacement: 'S.Ag.' },
-  { regex: /\bs\.?\s*sos\.?\b/gi, replacement: 'S.Sos.' },
-  { regex: /\bs\.?\s*hum\.?\b/gi, replacement: 'S.Hum.' },
-  { regex: /\bs\.?\s*psi\.?\b/gi, replacement: 'S.Psi.' },
-  { regex: /\bs\.?\s*ak\.?\b/gi, replacement: 'S.Ak.' },
-  { regex: /\bs\.?\s*ab\.?\b/gi, replacement: 'S.AB.' },
-  { regex: /\bs\.?\s*mn\.?\b/gi, replacement: 'S.Mn.' },
-  { regex: /\bs\.?\s*st\.?\b/gi, replacement: 'S.ST.' },
-  { regex: /\bs\.?\s*e\.?\b/gi, replacement: 'S.E.' },
-  { regex: /\bs\.?\s*t\.?\b/gi, replacement: 'S.T.' },
-  { regex: /\bs\.?\s*h\.?\b/gi, replacement: 'S.H.' },
-  { regex: /\bs\.?\s*s\.?\b/gi, replacement: 'S.S.' },
-  { regex: /\bm\.?\s*kom\.?\b/gi, replacement: 'M.Kom.' },
-  { regex: /\bm\.?\s*pd\.?\b/gi, replacement: 'M.Pd.' },
-  { regex: /\bm\.?\s*si\.?\b/gi, replacement: 'M.Si.' },
-  { regex: /\bm\.?\s*sc\.?\b/gi, replacement: 'M.Sc.' },
-  { regex: /\bm\.?\s*cs\.?\b/gi, replacement: 'M.Cs.' },
-  { regex: /\bm\.?\s*eng\.?\b/gi, replacement: 'M.Eng.' },
-  { regex: /\bm\.?\s*ti\.?\b/gi, replacement: 'M.TI.' },
-  { regex: /\bm\.?\s*ag\.?\b/gi, replacement: 'M.Ag.' },
-  { regex: /\bm\.?\s*hum\.?\b/gi, replacement: 'M.Hum.' },
-  { regex: /\bm\.?\s*psi\.?\b/gi, replacement: 'M.Psi.' },
-  { regex: /\bm\.?\s*ak\.?\b/gi, replacement: 'M.Ak.' },
-  { regex: /\bm\.?\s*m\.?\b/gi, replacement: 'M.M.' },
-  { regex: /\bm\.?\s*t\.?\b/gi, replacement: 'M.T.' },
-  { regex: /\bm\.?\s*h\.?\b/gi, replacement: 'M.H.' },
-  { regex: /\ba\.?\s*md\.?\b/gi, replacement: 'A.Md.' },
-  { regex: /\bgr\.?\b/gi, replacement: 'Gr.' },
+  // Multi-bagian dulu agar kecocokan terpanjang menang (tanpa titik berlebih di akhir gelar)
+  { regex: /\bs\.?\s*pd\.?\s*si\b\.*/gi, replacement: 'S.Pd.Si' },
+  { regex: /\bs\.?\s*pd\.?\s*i\b\.*/gi, replacement: 'S.Pd.I' },
+  { regex: /\bs\.?\s*kom\.?\s*i\b\.*/gi, replacement: 'S.Kom.I' },
+  { regex: /\bs\.?\s*tr\.?\s*kom\b\.*/gi, replacement: 'S.Tr.Kom' },
+  { regex: /\bs\.?\s*tr\.?\s*t\b\.*/gi, replacement: 'S.Tr.T' },
+  { regex: /\bs\.?\s*i\.?\s*kom\b\.*/gi, replacement: 'S.I.Kom' },
+  { regex: /\bs\.?\s*i\.?\s*p\b\.*/gi, replacement: 'S.I.P' },
+  { regex: /\ba\.?\s*md\.?\s*kom\b\.*/gi, replacement: 'A.Md.Kom' },
+  { regex: /\ba\.?\s*md\.?\s*t\b\.*/gi, replacement: 'A.Md.T' },
+  { regex: /\bm\.?\s*pd\.?\s*i\b\.*/gi, replacement: 'M.Pd.I' },
+  { regex: /\bm\.?\s*b\.?\s*a\b\.*/gi, replacement: 'M.B.A' },
+  { regex: /\bph\.?\s*d\b\.*/gi, replacement: 'Ph.D' },
+  // Gelar umum dua segmen (dengan penjaga agar tidak memotong gelar multi-bagian)
+  { regex: /\bs\.?\s*kom\b(?!\.i\b)\.+/gi, replacement: 'S.Kom' },
+  { regex: /\bs\.?\s*kom\b(?!\.i\b)/gi, replacement: 'S.Kom' },
+  { regex: /\bs\.?\s*pd\b(?!\.(?:si|i)\b)\.*/gi, replacement: 'S.Pd' },
+  { regex: /\bs\.?\s*si\b\.*/gi, replacement: 'S.Si' },
+  { regex: /\bs\.?\s*sn\b\.*/gi, replacement: 'S.Sn' },
+  { regex: /\bs\.?\s*or\b\.*/gi, replacement: 'S.Or' },
+  { regex: /\bs\.?\s*ag\b\.*/gi, replacement: 'S.Ag' },
+  { regex: /\bs\.?\s*sos\b\.*/gi, replacement: 'S.Sos' },
+  { regex: /\bs\.?\s*hum\b\.*/gi, replacement: 'S.Hum' },
+  { regex: /\bs\.?\s*psi\b\.*/gi, replacement: 'S.Psi' },
+  { regex: /\bs\.?\s*ak\b\.*/gi, replacement: 'S.Ak' },
+  { regex: /\bs\.?\s*ab\b\.*/gi, replacement: 'S.AB' },
+  { regex: /\bs\.?\s*mn\b\.*/gi, replacement: 'S.Mn' },
+  { regex: /\bs\.?\s*st\b\.*/gi, replacement: 'S.ST' },
+  { regex: /\bs\.?\s*e\b\.*/gi, replacement: 'S.E' },
+  { regex: /\bs\.?\s*t\b(?!\.?(?:r|kom)\b)\.*/gi, replacement: 'S.T' },
+  { regex: /\bs\.?\s*h\b\.*/gi, replacement: 'S.H' },
+  { regex: /\bs\.?\s*s\b\.*/gi, replacement: 'S.S' },
+  { regex: /\bm\.?\s*kom\b\.*/gi, replacement: 'M.Kom' },
+  { regex: /\bm\.?\s*pd\b(?!\.i\b)\.*/gi, replacement: 'M.Pd' },
+  { regex: /\bm\.?\s*si\b\.*/gi, replacement: 'M.Si' },
+  { regex: /\bm\.?\s*sc\b\.*/gi, replacement: 'M.Sc' },
+  { regex: /\bm\.?\s*cs\b\.*/gi, replacement: 'M.Cs' },
+  { regex: /\bm\.?\s*eng\b\.*/gi, replacement: 'M.Eng' },
+  { regex: /\bm\.?\s*ti\b\.*/gi, replacement: 'M.TI' },
+  { regex: /\bm\.?\s*ag\b\.*/gi, replacement: 'M.Ag' },
+  { regex: /\bm\.?\s*hum\b\.*/gi, replacement: 'M.Hum' },
+  { regex: /\bm\.?\s*psi\b\.*/gi, replacement: 'M.Psi' },
+  { regex: /\bm\.?\s*ak\b\.*/gi, replacement: 'M.Ak' },
+  { regex: /\bm\.?\s*m\b\.*/gi, replacement: 'M.M' },
+  { regex: /\bm\.?\s*t\b\.*/gi, replacement: 'M.T' },
+  { regex: /\bm\.?\s*h\b\.*/gi, replacement: 'M.H' },
+  { regex: /\ba\.?\s*md\b(?!\.(?:kom|t)\b)\.*/gi, replacement: 'A.Md' },
+  { regex: /\bgr\b\.*/gi, replacement: 'Gr' },
 ];
 
 const SUFFIX_DEGREE_EXACT_SET = new Set(SUFFIX_DEGREE_PATTERNS.map((p) => p.replacement));
@@ -643,11 +644,11 @@ export function formatPersonName(rawValue) {
   // Deteksi gelar belakang yang belum pakai koma di ujung basePart (misal "budi santoso s kom m pd")
   const extractedDegrees = [];
   const normalizeDegreeChunk = (chunk) => {
-    let working = chunk.trim();
+    let working = chunk.trim().replace(/\.{2,}/g, '.');
     for (const { regex, replacement } of SUFFIX_DEGREE_PATTERNS) {
       working = working.replace(regex, replacement);
     }
-    return working;
+    return working.replace(/\.{2,}/g, '.').replace(/\.+$/, '');
   };
 
   // Uji apakah bagian belakang basePart mengandung gelar akademik setelah minimal 1 kata nama

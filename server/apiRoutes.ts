@@ -92,6 +92,8 @@ function isRecordOwnedByUser(user: SessionUser, row: StoredRecord): boolean {
     row.created_by,
     row.created_by_nip,
     row.submitted_by_nip,
+    row.nip_pemohon,
+    row.pengaju_nip,
     row.nip,
   ];
   return ownerCandidates.some((val) => String(val || '').trim().toLowerCase() === userNip);
@@ -494,6 +496,7 @@ export function createApiRouter() {
   router.get('/data/bootstrap', requireAuth, (req: AuthedRequest, res: Response) => {
     const state = getDbState();
     const user = req.user!;
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       version: state.version,
       updatedAt: state.updatedAt,
@@ -539,6 +542,7 @@ export function createApiRouter() {
       return;
     }
     const items = getCollection(col);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({ items: filterCollectionForUser(user, col, items) });
   });
 
@@ -733,11 +737,13 @@ export function createApiRouter() {
 
       let sanitizedPatch = cleaned;
       if (col === 'surat_keluar' && !isServerCrudAdmin(user)) {
-        // Non-admin employees can revise schedule/title/location/team fields on their own submission,
-        // while approval status, letter number, and signer remain preserved.
+        // Non-admin employees can revise schedule/title/location/team fields on their own submission;
+        // if a previously rejected request is revised, return it to Menunggu Diproses for Petugas Administrasi.
+        const nextStatusForEmployee =
+          existing.status_surat === 'Ditolak' ? 'Menunggu Diproses' : existing.status_surat;
         sanitizedPatch = {
           ...cleaned,
-          status_surat: existing.status_surat,
+          status_surat: nextStatusForEmployee,
           nomor_surat: existing.nomor_surat,
           no_urut: existing.no_urut,
           diproses_oleh: existing.diproses_oleh,
@@ -747,6 +753,8 @@ export function createApiRouter() {
           nama_penandatangan: existing.nama_penandatangan,
           nip_penandatangan: existing.nip_penandatangan,
           catatan_admin: existing.catatan_admin,
+          nip_pemohon: existing.nip_pemohon || user.nip,
+          nama_pemohon: existing.nama_pemohon || user.nama,
           created_by: existing.created_by,
           created_at: existing.created_at,
         };

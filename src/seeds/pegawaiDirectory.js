@@ -113,6 +113,61 @@ export const POH_PEJABAT_OPTIONS = [
   },
 ];
 
+/**
+ * Bangun daftar pejabat POH KS / Waka secara dinamis:
+ * menggabungkan daftar baku (4 Waka + Bu Lani / Kepala TU) dengan akun aktif ber-role "Waka"
+ * atau berjabatan Waka / Kepala TU dari data pegawai terbaru.
+ */
+export function buildDynamicPohOptions(pegawaiList = []) {
+  const byNip = new Map();
+
+  for (const base of POH_PEJABAT_OPTIONS) {
+    const key = String(base.nip || "").trim().toLowerCase();
+    if (!key) continue;
+    byNip.set(key, {
+      nip: String(base.nip).trim(),
+      nama: String(base.nama).trim(),
+      jabatan: String(base.jabatan || "Waka").trim(),
+      unit: String(base.unit || "Umum/UM").trim(),
+    });
+  }
+
+  if (Array.isArray(pegawaiList)) {
+    for (const p of pegawaiList) {
+      if (!p || p.aktif === false) continue;
+      const nip = String(p.nip || "").trim();
+      const nama = String(p.nama || "").trim();
+      if (!nip || !nama) continue;
+      const key = nip.toLowerCase();
+      const role = String(p.role || "").trim();
+      const jab = String(p.jabatan || "").trim();
+      const isPohCandidate =
+        role === "Waka" ||
+        /\bwaka\b|wakil kepala|kepala tata usaha|kepala tu/i.test(jab) ||
+        byNip.has(key);
+
+      if (!isPohCandidate) continue;
+
+      const prev = byNip.get(key);
+      const unitLabel = String(p.unit || prev?.unit || "Umum/UM").trim();
+      const unitPrefix = unitLabel.split("/")[0] || "Sekolah";
+      const resolvedJabatan =
+        jab ||
+        prev?.jabatan ||
+        (role === "Waka" ? `Waka ${unitPrefix}` : "Waka / Pejabat POH");
+
+      byNip.set(key, {
+        nip,
+        nama,
+        jabatan: resolvedJabatan,
+        unit: unitLabel,
+      });
+    }
+  }
+
+  return Array.from(byNip.values());
+}
+
 export function isPendingSuratMasukStatus(status) {
   return (
     status === "Diteruskan ke Kepsek" ||
