@@ -16,6 +16,7 @@ import { INITIAL_DATA_SISWA } from '../src/seeds/dataSiswaSeed.js';
 import { INITIAL_SISWA_INDIVIDU } from '../src/seeds/siswaIndividuSeed.js';
 import { INITIAL_DATA_GURU } from '../src/seeds/dataGuruSeed.js';
 import { INITIAL_SERTIFIKAT_GURU } from '../src/seeds/sertifikatGuruSeed.js';
+import { buildUnifiedRekapRecords } from '../src/utils/exportAndPrint.js';
 
 export type CollectionName =
   | 'surat_keluar'
@@ -29,7 +30,8 @@ export type CollectionName =
   | 'data_siswa'
   | 'data_siswa_individu'
   | 'data_guru'
-  | 'pegawai';
+  | 'pegawai'
+  | 'rekap_arsip';
 
 export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
   'surat_keluar',
@@ -44,6 +46,15 @@ export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<Collecti
   'data_siswa_individu',
   'data_guru',
   'pegawai',
+  'rekap_arsip',
+]);
+
+const REKAP_SOURCE_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
+  'surat_masuk',
+  'surat_keluar',
+  'pengantar_lomba',
+  'dispen_siswa',
+  'permohonan_tamu',
 ]);
 
 export interface StoredRecord {
@@ -86,8 +97,80 @@ function createInitialState(): DatabaseState {
       data_siswa_individu: structuredClone(INITIAL_SISWA_INDIVIDU) as StoredRecord[],
       data_guru: structuredClone(INITIAL_DATA_GURU) as StoredRecord[],
       pegawai: structuredClone(mergedPegawai) as StoredRecord[],
+      rekap_arsip: [],
     },
   };
+}
+
+function syncRekapArsipState(state: DatabaseState): boolean {
+  const liveRecords = buildUnifiedRekapRecords({
+    suratMasukList: state.collections.surat_masuk || [],
+    suratKeluarList: state.collections.surat_keluar || [],
+    pengantarLombaList: state.collections.pengantar_lomba || [],
+    dispenSiswaList: state.collections.dispen_siswa || [],
+    guestTickets: state.collections.permohonan_tamu || [],
+  }) as unknown as Array<Record<string, unknown>>;
+
+  const existing = Array.isArray(state.collections.rekap_arsip)
+    ? state.collections.rekap_arsip
+    : [];
+  const byId = new Map<string, StoredRecord>();
+  for (const row of existing) {
+    const key = String(row?.id || row?.rekap_id || '').trim();
+    if (key) byId.set(key, row);
+  }
+
+  const liveIds = new Set<string>();
+  let changed = false;
+  const nowIso = new Date().toISOString();
+
+  for (const rec of liveRecords) {
+    const id = String(rec.rekap_id || '').trim();
+    if (!id) continue;
+    liveIds.add(id);
+
+    const prev = byId.get(id);
+    if (prev?.deleted_from_rekap === true) {
+      continue;
+    }
+
+    const nextSnap: StoredRecord = {
+      ...rec,
+      id,
+      rekap_id: id,
+      sumber_dihapus: false,
+      deleted_from_rekap: false,
+      archived_at: typeof prev?.archived_at === 'string' ? prev.archived_at : nowIso,
+    };
+
+    if (!prev) {
+      byId.set(id, nextSnap);
+      changed = true;
+    } else {
+      const prevComparable = JSON.stringify({ ...prev, archived_at: '' });
+      const nextComparable = JSON.stringify({ ...nextSnap, archived_at: '' });
+      if (prevComparable !== nextComparable) {
+        byId.set(id, nextSnap);
+        changed = true;
+      }
+    }
+  }
+
+  for (const [id, prev] of byId.entries()) {
+    if (!liveIds.has(id) && prev.deleted_from_rekap !== true && prev.sumber_dihapus !== true) {
+      byId.set(id, {
+        ...prev,
+        sumber_dihapus: true,
+        sumber_dihapus_at: nowIso,
+      });
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    state.collections.rekap_arsip = Array.from(byId.values());
+  }
+  return changed;
 }
 
 let dbState: DatabaseState | null = null;
@@ -157,7 +240,8 @@ export function getDbState(): DatabaseState {
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
         collections: mergedCollections,
       };
-      if (changed || needsPersist) {
+      const rekapSynced = syncRekapArsipState(dbState);
+      if (changed || needsPersist || rekapSynced) {
         persistState(dbState);
       }
       return dbState;
@@ -167,6 +251,7 @@ export function getDbState(): DatabaseState {
   }
 
   dbState = createInitialState();
+  syncRekapArsipState(dbState);
   persistState(dbState);
   return dbState;
 }
@@ -192,12 +277,16 @@ export function setCollection(
 ): StoredRecord[] {
   const state = getDbState();
   state.collections[name] = nextRows;
+  const rekapChanged = REKAP_SOURCE_COLLECTIONS.has(name) ? syncRekapArsipState(state) : false;
   state.version += 1;
   state.updatedAt = new Date().toISOString();
   persistState(state);
 
   if (broadcast) {
     broadcastCollectionUpdate(name, state.version);
+    if (rekapChanged) {
+      broadcastCollectionUpdate('rekap_arsip', state.version);
+    }
   }
   return name === 'pegawai' ? nextRows.map(stripSecretFields) : nextRows;
 }
@@ -226,6 +315,31 @@ export function deleteRecord(name: CollectionName, id: string): boolean {
   const nextRows = list.filter((item) => item.id !== id);
   if (nextRows.length === list.length) return false;
   setCollection(name, nextRows);
+  return true;
+}
+
+export function deleteRekapArsipRecord(id: string): boolean {
+  const state = getDbState();
+  const list = state.collections.rekap_arsip || [];
+  const target = list.find((item) => item.id === id || item.rekap_id === id);
+  if (!target || target.deleted_from_rekap === true) return false;
+
+  const targetId = String(target.id || target.rekap_id || id);
+  const nextRows =
+    target.sumber_dihapus === true
+      ? list.filter((item) => item.id !== targetId && item.rekap_id !== targetId)
+      : list.map((item) =>
+          item.id === targetId || item.rekap_id === targetId
+            ? {
+                id: targetId,
+                rekap_id: targetId,
+                deleted_from_rekap: true,
+                deleted_at: new Date().toISOString(),
+              }
+            : item
+        );
+
+  setCollection('rekap_arsip', nextRows);
   return true;
 }
 

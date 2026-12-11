@@ -293,6 +293,8 @@ export default function Dashboard({
   const [sertifikatList, setSertifikatList] = useState([]);
   const [pengantarLombaList, setPengantarLombaList] = useState([]);
   const [dispenSiswaList, setDispenSiswaList] = useState([]);
+  const [rekapArsipList, setRekapArsipList] = useState([]);
+  const [rekapLoaded, setRekapLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Pencarian & Filter
@@ -371,6 +373,10 @@ export default function Dashboard({
       case 'pegawai':
         setAdminList(safeRows);
         break;
+      case 'rekap_arsip':
+        setRekapArsipList(safeRows);
+        setRekapLoaded(true);
+        break;
       default:
         break;
     }
@@ -413,6 +419,49 @@ export default function Dashboard({
       unsubscribeSse();
     };
   }, [user?.nip, applyCollectionRows, showToast]);
+
+  // Pastikan arsip rekapitulasi selalu segar setiap kali membuka menu Rekapitulasi
+  useEffect(() => {
+    if (activeView !== 'rekapitulasi') return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const rows = await fetchCollection('rekap_arsip');
+        if (active) {
+          setRekapArsipList(Array.isArray(rows) ? rows : []);
+          setRekapLoaded(true);
+        }
+      } catch {
+        // Abaikan jika refresh sementara gagal
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeView]);
+
+  const handleDeleteRekapArsip = useCallback(
+    async (item) => {
+      if (!canManageCrud) return;
+      const targetId = item?.id || item?.rekap_id;
+      if (!targetId) return;
+      try {
+        await deleteCollectionItem('rekap_arsip', targetId);
+        setRekapArsipList((prev) =>
+          prev.filter((r) => (r.id || r.rekap_id) !== targetId)
+        );
+        showToast(
+          'success',
+          `Arsip "${item.perihal_rekap || item.nomor_resmi || 'dokumen'}" berhasil dihapus dari Rekapitulasi.`
+        );
+      } catch (error) {
+        console.error('Gagal menghapus data rekapitulasi:', error);
+        showToast('error', error?.message || 'Gagal menghapus data dari Rekapitulasi.');
+        throw error;
+      }
+    },
+    [canManageCrud, showToast]
+  );
 
   // Nomor urut & pratinjau otomatis
   const suggestedNoUrutKeluar = useMemo(() => getNextNoUrut(suratKeluarList), [suratKeluarList]);
@@ -2727,11 +2776,14 @@ export default function Dashboard({
               />
             ) : activeView === 'rekapitulasi' ? (
               <RekapitulasiView
+                rekapArsipList={rekapLoaded ? rekapArsipList : null}
                 suratMasukList={suratMasukList}
                 suratKeluarList={suratKeluarList}
                 pengantarLombaList={pengantarLombaList}
                 dispenSiswaList={dispenSiswaList}
                 guestTickets={guestTickets}
+                canCrud={canManageCrud}
+                onDeleteRekap={handleDeleteRekapArsip}
                 onNavigateDashboard={() => handleNavigate(defaultHomeView)}
                 onOpenPrintPreview={handleOpenPrintPreview}
                 onPrintTicket={handlePrintPermintaanTicket}

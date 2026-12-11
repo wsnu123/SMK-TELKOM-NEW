@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
 import {
+  Archive,
   ArrowLeft,
   ChevronDown,
   FileCheck2,
   FileSpreadsheet,
   Inbox,
   Layers,
+  Loader2,
   MapPin,
   Printer,
   Search,
   Send,
+  Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import {
   buildAgendaCsv,
@@ -94,11 +98,14 @@ function getStatusBadgeClass(status) {
 }
 
 export default function RekapitulasiView({
+  rekapArsipList = null,
   suratMasukList = [],
   suratKeluarList = [],
   pengantarLombaList = [],
   dispenSiswaList = [],
   guestTickets = [],
+  canCrud = false,
+  onDeleteRekap,
   onNavigateDashboard,
   onOpenPrintPreview,
   onPrintTicket,
@@ -113,21 +120,35 @@ export default function RekapitulasiView({
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [printingId, setPrintingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const allRekapRecords = useMemo(() => {
-    const unified = buildUnifiedRekapRecords({
-      suratMasukList,
-      suratKeluarList,
-      pengantarLombaList,
-      dispenSiswaList,
-      guestTickets,
-    });
-    return [...unified].sort((a, b) => {
-      const dateA = String(a.raw_record?.created_at || a.tgl_rekap || '');
-      const dateB = String(b.raw_record?.created_at || b.tgl_rekap || '');
+    // Gunakan koleksi arsip permanen `rekap_arsip` dari server agar data yang dihapus
+    // di menu lain tetap tersimpan utuh di Rekapitulasi hingga dihapus di sini.
+    const sourceRecords = Array.isArray(rekapArsipList)
+      ? rekapArsipList.filter((r) => r && r.deleted_from_rekap !== true)
+      : buildUnifiedRekapRecords({
+          suratMasukList,
+          suratKeluarList,
+          pengantarLombaList,
+          dispenSiswaList,
+          guestTickets,
+        });
+
+    return [...sourceRecords].sort((a, b) => {
+      const dateA = String(a.raw_record?.created_at || a.archived_at || a.tgl_rekap || '');
+      const dateB = String(b.raw_record?.created_at || b.archived_at || b.tgl_rekap || '');
       return dateB.localeCompare(dateA);
     });
-  }, [suratMasukList, suratKeluarList, pengantarLombaList, dispenSiswaList, guestTickets]);
+  }, [
+    rekapArsipList,
+    suratMasukList,
+    suratKeluarList,
+    pengantarLombaList,
+    dispenSiswaList,
+    guestTickets,
+  ]);
 
   const availableMonths = useMemo(
     () => getAvailableMonths(allRekapRecords, 'tgl_rekap'),
@@ -344,7 +365,8 @@ export default function RekapitulasiView({
   };
 
   const handlePrintSingleDocument = async (item) => {
-    setPrintingId(item.rekap_id);
+    const itemKey = item.rekap_id || item.id;
+    setPrintingId(itemKey);
     try {
       const raw = item.raw_record || item;
 
@@ -391,6 +413,17 @@ export default function RekapitulasiView({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !onDeleteRekap) return;
+    setDeleting(true);
+    try {
+      await onDeleteRekap(deleteTarget);
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-5 sm:space-y-7">
       {/* Header Halaman */}
@@ -413,8 +446,9 @@ export default function RekapitulasiView({
             Rekapitulasi Persuratan
           </h1>
           <p className="text-xs sm:text-sm text-zinc-500 mt-1">
-            Seluruh surat keluar, surat masuk dinas, dan permintaan surat siswa/alumni/mahasiswa
-            tersimpan otomatis untuk ekspor Excel maupun cetak PDF.
+            Arsip pengumpulan data seluruh surat keluar, surat masuk, dan permintaan surat. Data
+            yang dihapus di menu lain tetap tersimpan aman di sini kecuali dihapus langsung dari
+            Rekapitulasi.
           </p>
         </div>
 
@@ -689,6 +723,7 @@ export default function RekapitulasiView({
             {/* Tampilan Kartu Mobile (< lg) — Tanpa Scroll Horizontal */}
             <div className="lg:hidden divide-y divide-zinc-100">
               {filteredRecords.map((item) => {
+                const itemKey = item.rekap_id || item.id;
                 const group = resolveRekapGroup(item);
                 const isMasuk = group === 'Surat Masuk';
                 const isPermintaan = group === 'Permintaan Surat';
@@ -709,7 +744,7 @@ export default function RekapitulasiView({
                   : 'bg-red-50 text-[#CD0B20] border-red-200/80';
 
                 return (
-                  <article key={item.rekap_id} className="p-4 space-y-2.5">
+                  <article key={itemKey} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span
@@ -720,6 +755,15 @@ export default function RekapitulasiView({
                         <span className="text-[11px] font-medium text-zinc-500 truncate">
                           {subLabel}
                         </span>
+                        {item.sumber_dihapus && (
+                          <span
+                            title="Data di menu asal sudah dihapus, arsip tetap tersimpan di Rekapitulasi"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[10px] font-semibold text-zinc-600"
+                          >
+                            <Archive className="w-2.5 h-2.5" aria-hidden="true" />
+                            <span>Arsip Tersimpan</span>
+                          </span>
+                        )}
                       </div>
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap shrink-0 ${getStatusBadgeClass(
@@ -784,15 +828,28 @@ export default function RekapitulasiView({
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={printingId === item.rekap_id}
-                        onClick={() => handlePrintSingleDocument(item)}
-                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
-                      >
-                        <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Cetak Surat</span>
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={printingId === itemKey}
+                          onClick={() => handlePrintSingleDocument(item)}
+                          className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                        >
+                          <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Cetak</span>
+                        </button>
+                        {canCrud && onDeleteRekap && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            title="Hapus data dari Rekapitulasi"
+                            aria-label={`Hapus ${item.perihal_rekap || 'data'} dari Rekapitulasi`}
+                            className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 border border-zinc-200/80 inline-flex items-center justify-center transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 );
@@ -805,8 +862,8 @@ export default function RekapitulasiView({
                 <thead>
                   <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
                     <th className="py-3 px-3.5 w-[17%]">Jenis &amp; Sumber</th>
-                    <th className="py-3 px-3.5 w-[22%]">Tanggal &amp; Nomor Surat</th>
-                    <th className="py-3 px-3.5 w-[21%]">
+                    <th className="py-3 px-3.5 w-[21%]">Tanggal &amp; Nomor Surat</th>
+                    <th className="py-3 px-3.5 w-[20%]">
                       {selectedTab === 'SURAT_MASUK'
                         ? 'Asal Surat'
                         : selectedTab === 'PERMINTAAN_SURAT'
@@ -816,11 +873,12 @@ export default function RekapitulasiView({
                     <th className="py-3 px-3.5 w-[26%]">
                       {selectedTab === 'PERMINTAAN_SURAT' ? 'Perihal & Keterangan' : 'Perihal & Tempat'}
                     </th>
-                    <th className="py-3 px-3.5 w-[14%] text-right">Status &amp; Cetak</th>
+                    <th className="py-3 px-3.5 w-[16%] text-right">Status &amp; Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 text-[13px] text-zinc-800">
                   {filteredRecords.map((item) => {
+                    const itemKey = item.rekap_id || item.id;
                     const group = resolveRekapGroup(item);
                     const isMasuk = group === 'Surat Masuk';
                     const isPermintaan = group === 'Permintaan Surat';
@@ -842,7 +900,7 @@ export default function RekapitulasiView({
 
                     return (
                       <tr
-                        key={item.rekap_id}
+                        key={itemKey}
                         className="hover:bg-zinc-50/80 transition-colors align-top"
                       >
                         <td className="py-3.5 px-3.5 break-words">
@@ -854,6 +912,15 @@ export default function RekapitulasiView({
                           <p className="text-[11px] text-zinc-600 font-medium mt-1 leading-snug">
                             {subLabel}
                           </p>
+                          {item.sumber_dihapus && (
+                            <span
+                              title="Data di menu asal sudah dihapus, namun arsip tetap tersimpan di Rekapitulasi"
+                              className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[10px] font-semibold text-zinc-600"
+                            >
+                              <Archive className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                              <span>Arsip Tersimpan</span>
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-3.5 break-words">
@@ -921,15 +988,28 @@ export default function RekapitulasiView({
                             >
                               {item.status_rekap || 'Tercatat'}
                             </span>
-                            <button
-                              type="button"
-                              disabled={printingId === item.rekap_id}
-                              onClick={() => handlePrintSingleDocument(item)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
-                            >
-                              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Cetak</span>
-                            </button>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={printingId === itemKey}
+                                onClick={() => handlePrintSingleDocument(item)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                              >
+                                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Cetak</span>
+                              </button>
+                              {canCrud && onDeleteRekap && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(item)}
+                                  title="Hapus dari Rekapitulasi"
+                                  aria-label={`Hapus ${item.perihal_rekap || 'data'} dari Rekapitulasi`}
+                                  className="w-7 h-7 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 border border-transparent hover:border-red-200/70 inline-flex items-center justify-center transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </td>
                       </tr>
@@ -941,6 +1021,88 @@ export default function RekapitulasiView({
           </>
         )}
       </section>
+
+      {/* Modal Konfirmasi Hapus Khusus Rekapitulasi */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi Hapus Data Rekapitulasi"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-zinc-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <h2 className="font-display text-base font-bold text-zinc-950">
+                  Hapus dari Rekapitulasi?
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 inline-flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-sm text-zinc-600">
+              <p>
+                Data arsip berikut akan dihapus dari daftar <strong>Rekapitulasi Persuratan</strong>:
+              </p>
+              <div className="rounded-xl bg-zinc-50 border border-zinc-200/80 p-3 space-y-1 text-xs">
+                <p className="font-bold text-zinc-900">{deleteTarget.perihal_rekap || '-'}</p>
+                <p className="font-mono text-zinc-600 break-all">
+                  {deleteTarget.nomor_resmi && deleteTarget.nomor_resmi !== '-'
+                    ? deleteTarget.nomor_resmi
+                    : 'Belum bernomor'}
+                </p>
+                <p className="text-zinc-500">{deleteTarget.pengirim_penerima || '-'}</p>
+              </div>
+              <p className="text-xs text-zinc-500">
+                Menghapus di Rekapitulasi tidak akan menghapus data asli di menu Surat Keluar /
+                Masuk / Permintaan Surat (jika masih ada).
+              </p>
+            </div>
+
+            <div className="px-5 py-3.5 bg-zinc-50/70 border-t border-zinc-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="h-9 px-4 text-xs sm:text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-1.5 h-9 px-4 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Ya, Hapus Rekap</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

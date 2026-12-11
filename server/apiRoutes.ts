@@ -21,6 +21,7 @@ import { getDisposisiUnitsForUser } from '../src/seeds/pegawaiDirectory.js';
 import {
   ALLOWED_COLLECTIONS,
   deleteRecord,
+  deleteRekapArsipRecord,
   getCollection,
   getDbState,
   registerSseClient,
@@ -103,6 +104,14 @@ function filterCollectionForUser(
 ): StoredRecord[] {
   if (col === 'disposisi') {
     return filterDisposisiForUser(user, rows);
+  }
+
+  if (col === 'rekap_arsip') {
+    const activeRows = rows.filter((row) => row.deleted_from_rekap !== true);
+    if (isServerCrudAdmin(user) || isServerKepsek(user) || isServerWakaOrKepalaTu(user)) {
+      return activeRows;
+    }
+    return [];
   }
 
   if (isServerCrudAdmin(user)) {
@@ -517,6 +526,7 @@ export function createApiRouter() {
         data_siswa_individu: getCollection('data_siswa_individu'),
         data_guru: getCollection('data_guru'),
         pegawai: getCollection('pegawai'),
+        rekap_arsip: filterCollectionForUser(user, 'rekap_arsip', getCollection('rekap_arsip')),
       },
     });
   });
@@ -814,7 +824,11 @@ export function createApiRouter() {
         return;
       }
 
-      deleteRecord(col, id);
+      if (col === 'rekap_arsip') {
+        deleteRekapArsipRecord(id);
+      } else {
+        deleteRecord(col, id);
+      }
       res.json({ success: true, id });
     }
   );
