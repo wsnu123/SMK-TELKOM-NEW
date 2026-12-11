@@ -452,6 +452,15 @@ export function createApiRouter() {
     res.flushHeaders?.();
 
     const state = getDbState();
+    if (process.env.VERCEL) {
+      res.write('retry: 15000\n');
+      res.write(
+        `event: connected\ndata: ${JSON.stringify({ version: state.version, nip: req.user?.nip })}\n\n`
+      );
+      res.end();
+      return;
+    }
+
     res.write(
       `event: connected\ndata: ${JSON.stringify({ version: state.version, nip: req.user?.nip })}\n\n`
     );

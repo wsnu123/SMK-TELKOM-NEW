@@ -57,7 +57,9 @@ export interface DatabaseState {
   collections: Record<CollectionName, StoredRecord[]>;
 }
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+export const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'smk-telkom-data')
+  : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 function ensureDataDir() {
@@ -92,10 +94,14 @@ let dbState: DatabaseState | null = null;
 const sseClients = new Set<Response>();
 
 function persistState(state: DatabaseState) {
-  ensureDataDir();
-  const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), { mode: 0o600 });
-  fs.renameSync(tmpFile, DB_FILE);
+  try {
+    ensureDataDir();
+    const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), { mode: 0o600 });
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch (err) {
+    console.warn('Gagal menulis db.json ke disk (melanjutkan di memori):', err);
+  }
 }
 
 export function getDbState(): DatabaseState {
