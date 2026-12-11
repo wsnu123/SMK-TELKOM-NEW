@@ -270,7 +270,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
             </form>
 
             <p className="mt-5 text-xs text-zinc-500 leading-relaxed">
-              Pendaftaran akun atau reset kata sandi hanya dilakukan oleh Super Admin Tata Usaha.
+              Pendaftaran akun atau reset kata sandi hanya dilakukan oleh Petugas Administrasi Tata Usaha.
             </p>
 
             {onGoToPublic && (

@@ -188,15 +188,17 @@ export function clearSessionCookie(req: Request, res: Response) {
 
 export function toSessionUser(record: StoredRecord): SessionUser {
   const nip = String(record.nip || '').trim();
+  const rawRole =
+    String(record.role || '') ||
+    (nip.toLowerCase() === 'wisnu' ? 'Petugas Administrasi' : 'Staf Unit');
+  const normalizedRole = rawRole === 'Super Admin' ? 'Petugas Administrasi' : rawRole;
   return {
     uid: String(record.id || `pegawai-${nip}`),
     nip,
     nama: String(record.nama || 'Pegawai SMK Telkom'),
     unit: String(record.unit || 'Umum/UM'),
     email: String(record.email || ''),
-    role:
-      String(record.role || '') ||
-      (nip.toLowerCase() === 'wisnu' ? 'Super Admin' : 'Staf Unit'),
+    role: normalizedRole,
     jabatan: String(record.jabatan || ''),
     isAdmin: true,
     mode: 'server',
@@ -337,7 +339,7 @@ export function authenticateNipCredentials(
     return {
       success: false,
       status: 403,
-      message: 'Akun ini sedang dinonaktifkan. Hubungi Super Admin Tata Usaha.',
+      message: 'Akun ini sedang dinonaktifkan. Hubungi Petugas Administrasi Tata Usaha.',
     };
   }
 

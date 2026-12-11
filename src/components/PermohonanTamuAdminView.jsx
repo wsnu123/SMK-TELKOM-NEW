@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
+  Award,
+  BookOpen,
   CalendarDays,
   Check,
   Copy,
+  CreditCard,
   ExternalLink,
   Eye,
+  FileCheck2,
+  FileSearch,
+  GraduationCap,
   Loader2,
   Paperclip,
   Pencil,
@@ -12,11 +18,13 @@ import {
   Printer,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  ensureUniqueSequentialSurat,
   generateAutoNomorSurat,
   getDefaultForwardLabelForSurat,
   isPendingSuratMasukStatus,
@@ -26,6 +34,7 @@ import {
   WAKA_PEJABAT_CONFIG,
 } from '../firebase';
 import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSchemas';
+import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
 
 const BULAN_SHORT = [
   'Jan',
@@ -110,13 +119,115 @@ function getUnifiedStatusStyle(status) {
   }
 }
 
+const PERMINTAAN_LAYANAN_FILTERS = [
+  {
+    id: 'surat-siswa-aktif',
+    label: 'Surat Keterangan Siswa Aktif',
+    group: 'Siswa & Alumni',
+    Icon: GraduationCap,
+  },
+  {
+    id: 'pengganti-kartu-pelajar',
+    label: 'Surat Pengganti Kartu Pelajar',
+    group: 'Siswa & Alumni',
+    Icon: CreditCard,
+  },
+  {
+    id: 'tidak-ada-un',
+    label: 'Surat Keterangan Tidak Ada UN / SKHUN',
+    group: 'Siswa & Alumni',
+    Icon: FileCheck2,
+  },
+  {
+    id: 'surat-skkb-telu',
+    label: 'Surat SKKB Tel-U',
+    group: 'Siswa & Alumni',
+    Icon: ShieldCheck,
+  },
+  {
+    id: 'surat-skkb-utbk',
+    label: 'Surat SKKB UTBK',
+    group: 'Siswa & Alumni',
+    Icon: Award,
+  },
+  {
+    id: 'permintaan-surat-mahasiswa',
+    label: 'Surat Mahasiswa Observasi',
+    group: 'Mahasiswa',
+    Icon: BookOpen,
+    wide: true,
+  },
+  {
+    id: 'mahasiswa-penelitian',
+    label: 'Mahasiswa Penelitian',
+    group: 'Mahasiswa',
+    Icon: FileSearch,
+  },
+];
+
+function resolvePermintaanLayananId(item) {
+  const raw = item?.raw || {};
+  const kode = String(raw.kode_formulir || raw.kode_layanan || '').trim().toLowerCase();
+  const text = `${item?.title || ''} ${item?.subtitle || ''} ${raw.jenis_layanan || ''} ${raw.perihal || ''}`.toLowerCase();
+
+  if (kode === 'surat-siswa-aktif' || text.includes('siswa aktif')) {
+    return 'surat-siswa-aktif';
+  }
+  if (kode === 'pengganti-kartu-pelajar' || text.includes('kartu pelajar')) {
+    return 'pengganti-kartu-pelajar';
+  }
+  if (
+    kode === 'tidak-ada-un' ||
+    text.includes('tidak ada un') ||
+    text.includes('skhun') ||
+    text.includes('ujian nasional')
+  ) {
+    return 'tidak-ada-un';
+  }
+  if (
+    kode === 'surat-skkb-utbk' ||
+    ((text.includes('skkb') || text.includes('kelakuan baik')) &&
+      (text.includes('utbk') || text.includes('snbt')))
+  ) {
+    return 'surat-skkb-utbk';
+  }
+  if (
+    kode === 'surat-skkb-telu' ||
+    kode === 'surat-skkb' ||
+    text.includes('skkb') ||
+    text.includes('kelakuan baik') ||
+    text.includes('berkelakuan baik')
+  ) {
+    return 'surat-skkb-telu';
+  }
+  if (
+    kode === 'mahasiswa-penelitian' ||
+    text.includes('mahasiswa penelitian') ||
+    (text.includes('penelitian') && !text.includes('observasi'))
+  ) {
+    return 'mahasiswa-penelitian';
+  }
+  if (
+    kode === 'permintaan-surat-mahasiswa' ||
+    item?.category === 'mahasiswa' ||
+    text.includes('mahasiswa') ||
+    text.includes('observasi')
+  ) {
+    return 'permintaan-surat-mahasiswa';
+  }
+  return 'lainnya';
+}
+
 export default function PermohonanTamuAdminView({
   section = 'permintaan', // 'surat-masuk' | 'permintaan'
   tickets = [],
   suratMasukList = [],
+  existingNomorList = [],
+  pegawaiList = [],
   loading = false,
   onUpdateTicket,
   onDeleteTicket,
+  onPrintTicket,
   onOpenAddSuratMasuk,
   onEditSuratMasuk,
   onForwardToKepsek,
@@ -132,7 +243,7 @@ export default function PermohonanTamuAdminView({
   const isSuratMasukMode = section === 'surat-masuk';
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [layananFilter, setLayananFilter] = useState('ALL');
   const [copiedId, setCopiedId] = useState(null);
   const [copiedDetail, setCopiedDetail] = useState(false);
 
@@ -140,6 +251,7 @@ export default function PermohonanTamuAdminView({
   const [replyStatus, setReplyStatus] = useState('Diproses');
   const [replyNomor, setReplyNomor] = useState('');
   const [replyNote, setReplyNote] = useState('');
+  const [replySig, setReplySig] = useState(() => createDefaultPenandatangan());
   const [forwardToKepsekChecked, setForwardToKepsekChecked] = useState(false);
   const [forwardTargetRole, setForwardTargetRole] = useState('kepsek');
   const [forwardWakaUnit, setForwardWakaUnit] = useState('ALL');
@@ -180,7 +292,7 @@ export default function PermohonanTamuAdminView({
           category: katKey,
           categoryLabel: katLabel,
           senderName: s.asal_surat || 'Instansi Pengirim',
-          senderSub: s.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin',
+          senderSub: s.ditujukan_kepada_utama || 'Kepala Sekolah & Petugas Administrasi',
           contact: s.sifat_surat && s.sifat_surat !== 'Biasa' ? `Sifat: ${s.sifat_surat}` : '',
           title: s.perihal || 'Surat Masuk Dinas',
           subtitle: s.lampiran && s.lampiran !== '-' ? `Lampiran: ${s.lampiran}` : '',
@@ -271,11 +383,33 @@ export default function PermohonanTamuAdminView({
     };
   }, [unifiedItems]);
 
+  const layananStats = useMemo(() => {
+    const counts = { ALL: unifiedItems.length };
+    const pending = { ALL: 0 };
+    for (const opt of PERMINTAAN_LAYANAN_FILTERS) {
+      if (opt.id !== 'ALL') {
+        counts[opt.id] = 0;
+        pending[opt.id] = 0;
+      }
+    }
+    unifiedItems.forEach((item) => {
+      const lid = resolvePermintaanLayananId(item);
+      const isPending =
+        item.status === 'Diajukan' || item.status === 'Diproses' || item.status === 'Diterima';
+      if (isPending) pending.ALL += 1;
+      if (counts[lid] !== undefined) {
+        counts[lid] += 1;
+        if (isPending) pending[lid] += 1;
+      }
+    });
+    return { counts, pending };
+  }, [unifiedItems]);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return unifiedItems.filter((item) => {
-      if (!isSuratMasukMode && categoryFilter !== 'ALL' && item.category !== categoryFilter) {
-        return false;
+      if (!isSuratMasukMode && layananFilter !== 'ALL') {
+        if (resolvePermintaanLayananId(item) !== layananFilter) return false;
       }
       if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
       if (!q) return true;
@@ -288,7 +422,7 @@ export default function PermohonanTamuAdminView({
         String(item.unit || '').toLowerCase().includes(q)
       );
     });
-  }, [unifiedItems, isSuratMasukMode, searchQuery, statusFilter, categoryFilter]);
+  }, [unifiedItems, isSuratMasukMode, searchQuery, statusFilter, layananFilter]);
 
   const handleCopyCode = async (key, text) => {
     try {
@@ -320,20 +454,58 @@ export default function PermohonanTamuAdminView({
     }
   };
 
+  const buildAutoNomorForTicket = (ticket) => {
+    if (!ticket) return '';
+    const today =
+      ticket.tgl_penandatanganan ||
+      new Date().toISOString().slice(0, 10);
+    const unit = UNIT_OPTIONS.includes(ticket.unit_tujuan)
+      ? ticket.unit_tujuan
+      : UNIT_OPTIONS[0];
+    const ticketRecords = (tickets || [])
+      .filter((t) => t && t.nomor_registrasi)
+      .map((t) => {
+        const reg = String(t.nomor_registrasi || '').trim();
+        const seqMatch = reg.match(/SMKTEL\.(\d+)/i);
+        return {
+          id: t.id || t.kode_tiket,
+          no_urut: seqMatch ? seqMatch[1] : '',
+          nomor_surat: reg,
+        };
+      });
+    const combinedExisting = [...(existingNomorList || []), ...ticketRecords];
+    const uniquePair = ensureUniqueSequentialSurat({
+      mode: 'keluar',
+      unit,
+      tglSurat: today,
+      desiredNoUrut: '',
+      desiredNomorSurat: '',
+      existingList: combinedExisting,
+      excludeId: ticket.id || ticket.kode_tiket || null,
+    });
+    return uniquePair.nomor_surat || generateAutoNomorSurat('001', unit, today);
+  };
+
   const openReplyModal = (ticket) => {
     setCopiedDetail(false);
     setReplyTarget(ticket);
     setReplyStatus(
       ticket.status_tiket === 'Diajukan' ? 'Disetujui' : ticket.status_tiket || 'Diproses'
     );
-    setReplyNomor(
+    const existingSavedNomor =
       ticket.nomor_registrasi && ticket.nomor_registrasi !== ticket.nomor_surat_tamu
-        ? ticket.nomor_registrasi
-        : ticket.status_tiket === 'Disetujui'
-        ? ticket.nomor_registrasi || ''
-        : ''
-    );
+        ? String(ticket.nomor_registrasi).trim()
+        : '';
+    setReplyNomor(existingSavedNomor || buildAutoNomorForTicket(ticket));
     setReplyNote(ticket.catatan_admin || '');
+    setReplySig(
+      createDefaultPenandatangan({
+        ...ticket,
+        tgl_penandatanganan:
+          ticket.tgl_penandatanganan ||
+          (ticket.created_at ? String(ticket.created_at).slice(0, 10) : ''),
+      })
+    );
     setForwardToKepsekChecked(false);
     setForwardTargetRole('kepsek');
     setForwardWakaUnit('ALL');
@@ -341,12 +513,7 @@ export default function PermohonanTamuAdminView({
 
   const handleAutoNomorTiket = () => {
     if (!replyTarget) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const unit = UNIT_OPTIONS.includes(replyTarget.unit_tujuan)
-      ? replyTarget.unit_tujuan
-      : UNIT_OPTIONS[0];
-    const seq = String((tickets?.length || 0) + (suratMasukList?.length || 0) + 1).padStart(3, '0');
-    setReplyNomor(generateAutoNomorSurat(seq, unit, today));
+    setReplyNomor(buildAutoNomorForTicket(replyTarget));
   };
 
   const handleSaveReply = async (e) => {
@@ -358,6 +525,15 @@ export default function PermohonanTamuAdminView({
         status_tiket: replyStatus,
         nomor_registrasi: replyNomor.trim() || null,
         catatan_admin: replyNote.trim() || null,
+        ...(!isSuratMasukMode
+          ? {
+              tgl_penandatanganan: replySig.tanggal_surat || undefined,
+              penandatangan_tipe: replySig.penandatangan_tipe,
+              jabatan_penandatangan: replySig.jabatan_penandatangan,
+              nama_penandatangan: replySig.nama_penandatangan,
+              nip_penandatangan: replySig.nip_penandatangan,
+            }
+          : {}),
         tujuan_disposisi_role: forwardTargetRole,
         tujuan_waka_units: forwardTargetRole === 'waka' ? [forwardWakaUnit || 'ALL'] : [],
       };
@@ -392,11 +568,8 @@ export default function PermohonanTamuAdminView({
     [replyTarget]
   );
 
-  const categoryTabs = [
-    { id: 'ALL', label: 'Semua', count: summary.total },
-    { id: 'siswa-alumni', label: 'Siswa & Alumni', count: summary.siswaAlumni },
-    { id: 'mahasiswa', label: 'Mahasiswa', count: summary.mahasiswa },
-  ];
+  const activeLayananMeta =
+    PERMINTAAN_LAYANAN_FILTERS.find((opt) => opt.id === layananFilter) || null;
 
   const statusFilterOptions = isSuratMasukMode
     ? [
@@ -412,11 +585,11 @@ export default function PermohonanTamuAdminView({
   const pageTitle = isSuratMasukMode ? 'Surat Masuk' : 'Permintaan Surat';
   const pageSubtitle = isSuratMasukMode
     ? 'Catat surat masuk dinas untuk dikirim ke Kepala Sekolah, POH, atau Waka dan pantau status disposisinya.'
-    : 'Kelola & ACC langsung permintaan surat Siswa & Alumni serta Mahasiswa oleh Super Admin tanpa perlu ACC Kepala Sekolah / Waka.';
+    : 'Kelola & ACC langsung permintaan surat Siswa & Alumni serta Mahasiswa oleh Petugas Administrasi tanpa perlu ACC Kepala Sekolah / Waka.';
   const tableTitle = isSuratMasukMode ? 'Daftar Surat Masuk' : 'Daftar Permintaan Surat';
   const tableSubtitle = isSuratMasukMode
     ? 'Surat masuk dapat dikirim ke Kepala Sekolah, POH Kepala Sekolah, maupun Waka untuk ACC & disposisi.'
-    : 'Seluruh permintaan surat Siswa & Alumni serta Mahasiswa di-ACC langsung oleh Super Admin Tata Usaha.';
+    : 'Seluruh permintaan surat Siswa & Alumni serta Mahasiswa di-ACC langsung oleh Petugas Administrasi Tata Usaha.';
 
   return (
     <div className={embedded ? 'space-y-6' : 'space-y-8'}>
@@ -590,45 +763,100 @@ export default function PermohonanTamuAdminView({
           </div>
         </div>
 
-        {/* Bar Filter Kategori Ringkas (khusus Permintaan Surat: Semua / Siswa & Alumni / Mahasiswa) */}
+        {/* Pemilah Jenis Permintaan Surat — Grid 4x2 Rapi & Proporsional */}
         {!isSuratMasukMode && (
-          <div className="px-5 border-b border-zinc-200/80 flex items-center justify-between gap-4 overflow-x-auto bg-zinc-50/40">
-            <div className="flex items-center gap-5" role="tablist" aria-label="Filter kategori permintaan surat">
-              {categoryTabs.map((cat) => {
-                const active = categoryFilter === cat.id;
+          <div className="px-5 py-4 border-b border-zinc-200/80 bg-zinc-50/50 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-zinc-600">
+                Pilah Berdasarkan Jenis Layanan Surat
+              </p>
+              <div className="flex items-center gap-3 text-xs">
+                {layananFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setLayananFilter('ALL')}
+                    className="font-semibold text-[#CD0B20] hover:underline"
+                  >
+                    Tampilkan semua
+                  </button>
+                )}
+                <span className="text-zinc-400 font-mono tabular-nums">
+                  {filteredItems.length} data ditampilkan
+                </span>
+              </div>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Filter jenis layanan permintaan surat"
+              className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5"
+            >
+              {PERMINTAAN_LAYANAN_FILTERS.map((opt) => {
+                const active = layananFilter === opt.id;
+                const Icon = opt.Icon;
+                const count = layananStats.counts[opt.id] ?? 0;
+                const pendingCount = layananStats.pending[opt.id] ?? 0;
+
                 return (
                   <button
-                    key={cat.id}
+                    key={opt.id}
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setCategoryFilter(cat.id)}
-                    className={`relative py-3 text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
-                      active ? 'text-[#CD0B20]' : 'text-zinc-500 hover:text-zinc-900'
+                    onClick={() => setLayananFilter((prev) => (prev === opt.id ? 'ALL' : opt.id))}
+                    className={`group rounded-xl border px-3.5 py-2.5 text-left transition-all flex items-start justify-between gap-2.5 min-h-[62px] ${
+                      opt.wide ? 'sm:col-span-2 xl:col-span-2' : ''
+                    } ${
+                      active
+                        ? 'bg-white border-[#CD0B20] ring-1 ring-[#CD0B20]/20 shadow-xs'
+                        : 'bg-white/90 border-zinc-200/80 hover:border-zinc-300 hover:bg-white'
                     }`}
                   >
-                    <span>{cat.label}</span>
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                          active
+                            ? 'bg-red-50 text-[#CD0B20]'
+                            : 'bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/70 group-hover:text-zinc-800'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p
+                          className={`text-xs font-semibold leading-snug ${
+                            active ? 'text-zinc-950' : 'text-zinc-800 group-hover:text-zinc-950'
+                          }`}
+                        >
+                          {opt.label}
+                        </p>
+                        <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                          {opt.group}
+                          {pendingCount > 0 ? (
+                            <span className="text-[#CD0B20] font-semibold">
+                              {' · '}
+                              {pendingCount} baru
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                    </div>
+
                     <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        active ? 'text-[#CD0B20]' : 'text-zinc-400'
+                      className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md shrink-0 mt-0.5 ${
+                        active
+                          ? 'bg-[#CD0B20] text-white'
+                          : count > 0
+                          ? 'bg-zinc-100 text-zinc-700'
+                          : 'bg-zinc-50 text-zinc-400'
                       }`}
                     >
-                      {cat.count}
+                      {count}
                     </span>
-                    {active && (
-                      <span
-                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#CD0B20] rounded-full"
-                        aria-hidden="true"
-                      />
-                    )}
                   </button>
                 );
               })}
             </div>
-
-            <span className="hidden sm:inline text-xs text-zinc-400 font-mono tabular-nums whitespace-nowrap">
-              {filteredItems.length} data
-            </span>
           </div>
         )}
 
@@ -641,12 +869,21 @@ export default function PermohonanTamuAdminView({
         ) : filteredItems.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <p className="font-display text-base font-bold text-zinc-900">
-              {isSuratMasukMode ? 'Belum Ada Surat Masuk' : 'Belum Ada Permintaan Surat'}
+              {isSuratMasukMode
+                ? 'Belum Ada Surat Masuk'
+                : activeLayananMeta
+                ? `Belum Ada Data untuk "${activeLayananMeta.label}"`
+                : 'Belum Ada Permintaan Surat'}
             </p>
             <p className="text-sm text-zinc-500 max-w-md mx-auto">
               {isSuratMasukMode ? (
                 <>
                   Klik <strong className="text-zinc-700">Buat Surat Masuk</strong> di kanan atas untuk mencatat surat dinas dan mengirimkannya ke Kepala Sekolah, POH, atau Waka.
+                </>
+              ) : layananFilter !== 'ALL' ? (
+                <>
+                  Permintaan untuk layanan ini yang diajukan lewat Portal Layanan atau tombol{' '}
+                  <strong className="text-zinc-700">Catat Permintaan</strong> akan otomatis tampil di sini.
                 </>
               ) : (
                 <>
@@ -654,6 +891,17 @@ export default function PermohonanTamuAdminView({
                 </>
               )}
             </p>
+            {!isSuratMasukMode && layananFilter !== 'ALL' && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setLayananFilter('ALL')}
+                  className="inline-flex items-center justify-center h-9 px-4 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors"
+                >
+                  Tampilkan Semua Permintaan
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -861,6 +1109,17 @@ export default function PermohonanTamuAdminView({
                                 >
                                   Ubah Status
                                 </button>
+                                {!isSuratMasukMode && onPrintTicket && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onPrintTicket(item.raw)}
+                                    title="Pratinjau & Cetak / Unduh Word"
+                                    aria-label={`Cetak surat ${item.code}`}
+                                    className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors shrink-0"
+                                  >
+                                    <Printer className="w-4 h-4" aria-hidden="true" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setDeleteTarget(item)}
@@ -989,7 +1248,7 @@ export default function PermohonanTamuAdminView({
               <span className="hidden sm:inline text-zinc-400">
                 {isSuratMasukMode
                   ? 'Terhubung langsung ke Meja Kepala Sekolah, Waka & Lacak Resi Tamu'
-                  : 'Diproses & di-ACC langsung oleh Super Admin · Terhubung ke Lacak Resi'}
+                  : 'Diproses & di-ACC langsung oleh Petugas Administrasi · Terhubung ke Lacak Resi'}
               </span>
             </div>
           </>
@@ -1130,7 +1389,7 @@ export default function PermohonanTamuAdminView({
                 )}
               </div>
 
-              {/* Form Keputusan Super Admin */}
+              {/* Form Keputusan Petugas Administrasi */}
               {canCrud ? (
                 <form id="reply-ticket-form" onSubmit={handleSaveReply} className="space-y-4">
                   <div className="space-y-1.5">
@@ -1169,7 +1428,7 @@ export default function PermohonanTamuAdminView({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="reply-nomor" className="text-xs font-semibold text-zinc-800">
-                        Nomor Registrasi Resmi (Opsional)
+                        Nomor Registrasi Resmi (Otomatis Urut · Bisa Diedit)
                       </label>
                       <button
                         type="button"
@@ -1177,7 +1436,7 @@ export default function PermohonanTamuAdminView({
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
                       >
                         <Sparkles className="w-3 h-3" aria-hidden="true" />
-                        <span>Isi Otomatis</span>
+                        <span>Urutkan Ulang</span>
                       </button>
                     </div>
                     <input
@@ -1186,10 +1445,19 @@ export default function PermohonanTamuAdminView({
                       maxLength={120}
                       value={replyNomor}
                       onChange={(e) => setReplyNomor(e.target.value)}
-                      placeholder="Contoh: SMKTEL.015/HUM/DOY/HM.00/12/2026"
+                      placeholder="Contoh: SMKTEL.015/KUR/DOY/KR.00/12/2026"
                       className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
+
+                  {!isSuratMasukMode && (
+                    <PenandatanganFieldset
+                      value={replySig}
+                      onChange={setReplySig}
+                      pegawaiList={pegawaiList}
+                      compact
+                    />
+                  )}
 
                   <div className="space-y-1.5">
                     <label htmlFor="reply-note" className="block text-xs font-semibold text-zinc-800">
@@ -1268,7 +1536,30 @@ export default function PermohonanTamuAdminView({
             </div>
 
             {/* Footer Modal */}
-            <div className="px-6 py-3.5 border-t border-zinc-200/80 bg-zinc-50/50 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-6 py-3.5 border-t border-zinc-200/80 bg-zinc-50/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              {!isSuratMasukMode && onPrintTicket ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPrintTicket({
+                      ...replyTarget,
+                      nomor_registrasi: replyNomor.trim() || replyTarget.nomor_registrasi,
+                      tgl_penandatanganan: replySig.tanggal_surat || replyTarget.tgl_penandatanganan,
+                      penandatangan_tipe: replySig.penandatangan_tipe,
+                      jabatan_penandatangan: replySig.jabatan_penandatangan,
+                      nama_penandatangan: replySig.nama_penandatangan,
+                      nip_penandatangan: replySig.nip_penandatangan,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Pratinjau / Word</span>
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setReplyTarget(null)}
@@ -1293,6 +1584,7 @@ export default function PermohonanTamuAdminView({
                   </span>
                 </button>
               )}
+              </div>
             </div>
           </div>
         </div>

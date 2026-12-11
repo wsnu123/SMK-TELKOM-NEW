@@ -18,6 +18,7 @@ import { ADMIN_ROLE_OPTIONS, isSuperAdminEmail, UNIT_OPTIONS } from '../firebase
 
 function getRoleBadgeClass(role) {
   switch (role) {
+    case 'Petugas Administrasi':
     case 'Super Admin':
       return 'bg-red-50 text-[#CD0B20] border-red-200';
     case 'Kepala Sekolah':
@@ -67,14 +68,18 @@ export default function KelolaAdminView({
 
   const stats = useMemo(() => {
     const activeCount = admins.filter((a) => a.aktif !== false).length;
-    const superAdminCount = admins.filter((a) => a.role === 'Super Admin').length;
+    const superAdminCount = admins.filter(
+      (a) => a.role === 'Petugas Administrasi' || a.role === 'Super Admin'
+    ).length;
     return { total: admins.length, activeCount, superAdminCount };
   }, [admins]);
 
   const filteredAdmins = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return admins.filter((a) => {
-      if (roleFilter !== 'ALL' && (a.role || 'Admin TU') !== roleFilter) return false;
+      const normalizedRole =
+        (a.role || 'Admin TU') === 'Super Admin' ? 'Petugas Administrasi' : a.role || 'Admin TU';
+      if (roleFilter !== 'ALL' && normalizedRole !== roleFilter) return false;
       if (!q) return true;
       return (
         String(a.nama || '').toLowerCase().includes(q) ||
@@ -261,7 +266,7 @@ export default function KelolaAdminView({
           <p className="text-xs text-zinc-500 mt-2">Dapat mengakses portal</p>
         </div>
         <div className="p-6">
-          <p className="text-sm font-medium text-zinc-500">Super Admin</p>
+          <p className="text-sm font-medium text-zinc-500">Petugas Administrasi</p>
           <p className="font-display text-3xl sm:text-[34px] font-bold text-[#CD0B20] tabular-nums mt-2 leading-none">
             {loading ? '—' : stats.superAdminCount}
           </p>
@@ -405,7 +410,11 @@ export default function KelolaAdminView({
                           )}`}
                         >
                           <Shield className="w-3 h-3" aria-hidden="true" />
-                          <span>{acc.role || 'Admin TU'}</span>
+                          <span>
+                            {(acc.role || 'Admin TU') === 'Super Admin'
+                              ? 'Petugas Administrasi'
+                              : acc.role || 'Admin TU'}
+                          </span>
                         </span>
                       </td>
 

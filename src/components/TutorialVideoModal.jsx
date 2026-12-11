@@ -37,7 +37,7 @@ const VIDEO_SCENES = [
     title: 'Pilih Jalur: Layanan Tamu atau Login NIP',
     duration: 7,
     subtitle:
-      'Tamu, siswa, dan alumni cukup klik Layanan Tamu tanpa akun. Guru, Kepala Sekolah, dan Super Admin masuk memakai NIP resmi.',
+      'Tamu, siswa, dan alumni cukup klik Layanan Tamu tanpa akun. Guru, Kepala Sekolah, dan Petugas Administrasi masuk memakai NIP resmi.',
     who: 'Tamu / Siswa / Alumni (tanpa login) · Pegawai Sekolah (login NIP).',
     how: 'Klik "Layanan Tamu / Umum" untuk publik, atau "Login Internal NIP" untuk pegawai SMK Telkom Purwokerto.',
     result: 'Setiap pengguna langsung masuk ke ruang kerja yang sesuai tanpa halaman yang rumit.',
@@ -71,14 +71,14 @@ const VIDEO_SCENES = [
   {
     id: 'scene-4-superadmin',
     step: '04',
-    shortLabel: 'Pusat Super Admin',
+    shortLabel: 'Pusat Petugas Administrasi',
     topicTag: 'Pemegang Penuh Administrasi',
-    title: 'Semua Kiriman Langsung Masuk ke Super Admin TU',
+    title: 'Semua Kiriman Langsung Masuk ke Petugas Administrasi TU',
     duration: 8,
     subtitle:
-      'Setiap tiket tamu, booking ruangan, pengajuan guru, surat masuk/keluar, dan sertifikat otomatis tersinkron ke Super Admin sebagai pemegang kendali penuh.',
-    who: 'Super Admin (staf administrasi / Tata Usaha pemegang penuh sistem).',
-    how: 'Super Admin memverifikasi seluruh berkas masuk, menerbitkan nomor surat resmi, mengelola data siswa/guru, dan meneruskan surat ke Kepala Sekolah.',
+      'Setiap tiket tamu, booking ruangan, pengajuan guru, surat masuk/keluar, dan sertifikat otomatis tersinkron ke Petugas Administrasi sebagai pemegang kendali penuh.',
+    who: 'Petugas Administrasi (staf administrasi / Tata Usaha pemegang penuh sistem).',
+    how: 'Petugas Administrasi memverifikasi seluruh berkas masuk, menerbitkan nomor surat resmi, mengelola data siswa/guru, dan meneruskan surat ke Kepala Sekolah.',
     result: 'Tidak ada permohonan yang terlewat karena semua saluran terkumpul rapi dalam satu dashboard real-time.',
   },
   {
@@ -89,8 +89,8 @@ const VIDEO_SCENES = [
     title: 'Kepala Sekolah Fokus Disposisi · 1.003 Data Siswa Tersinkron',
     duration: 8,
     subtitle:
-      'Kepala Sekolah fokus di Meja Disposisi untuk memberi ACC ke Waka/TU. Seluruh Guru, Kepala Sekolah, dan Super Admin dapat mengakses direktori 1.003 siswa resmi.',
-    who: 'Kepala Sekolah (khusus Disposisi & Data Siswa) serta semua Guru & Super Admin.',
+      'Kepala Sekolah fokus di Meja Disposisi untuk memberi ACC ke Waka/TU. Seluruh Guru, Kepala Sekolah, dan Petugas Administrasi dapat mengakses direktori 1.003 siswa resmi.',
+    who: 'Kepala Sekolah (khusus Disposisi & Data Siswa) serta semua Guru & Petugas Administrasi.',
     how: 'Kepala Sekolah ACC disposisi 1 klik dari Meja Disposisi. Semua Guru & KS dapat mencari NIS dan nama 1.003 siswa pada 35 rombel di menu Data Siswa.',
     result: 'Disposisi pimpinan berjalan cepat dan seluruh pendidik memiliki akses direktori siswa TP 2026/2027 yang akurat.',
   },
@@ -268,7 +268,7 @@ function buildFullGuidePrintHtml() {
 </head>
 <body>
   <h1>PANDUAN SINGKAT PENGGUNAAN — ${escapeHtml(KOP_SEKOLAH.namaSekolah)}</h1>
-  <p class="sub">Alur Lengkap Layanan Tamu, Pengajuan Guru, Pusat Kendali Super Admin, Disposisi Kepala Sekolah &amp; Data Siswa</p>
+  <p class="sub">Alur Lengkap Layanan Tamu, Pengajuan Guru, Pusat Kendali Petugas Administrasi, Disposisi Kepala Sekolah &amp; Data Siswa</p>
   <table>
     <thead>
       <tr>
@@ -344,7 +344,7 @@ function AnimatedVideoStage({ sceneIndex, isPlaying }) {
               Dashboard Pegawai &amp; Guru
             </p>
             <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">
-              Super Admin TU, Kepala Sekolah, Waka, dan seluruh Guru masuk sesuai hak akses masing-masing.
+              Petugas Administrasi TU, Kepala Sekolah, Waka, dan seluruh Guru masuk sesuai hak akses masing-masing.
             </p>
             <div className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-300 bg-zinc-50 text-zinc-800 text-xs font-semibold">
               <span>Masuk dengan NIP</span>
@@ -386,7 +386,7 @@ function AnimatedVideoStage({ sceneIndex, isPlaying }) {
             <span className="text-zinc-500">Mendukung format PDF, Word (.docx), dan gambar</span>
             <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Tercatat Real-Time di Super Admin</span>
+              <span>Tercatat Real-Time di Petugas Administrasi</span>
             </span>
           </div>
         </div>
@@ -438,7 +438,7 @@ function AnimatedVideoStage({ sceneIndex, isPlaying }) {
         </div>
       )}
 
-      {/* SCENE 04: SEMUA DATA MASUK KE SUPER ADMIN */}
+      {/* SCENE 04: SEMUA DATA MASUK KE PETUGAS ADMINISTRASI */}
       {sceneIndex === 3 && (
         <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
@@ -480,7 +480,7 @@ function AnimatedVideoStage({ sceneIndex, isPlaying }) {
               <div className="flex items-center gap-2 text-[#CD0B20]">
                 <ShieldCheck className="w-5 h-5 shrink-0" />
                 <span className="font-display font-bold text-base text-zinc-950">
-                  Super Admin (Staf Administrasi TU)
+                  Petugas Administrasi (Staf Administrasi TU)
                 </span>
               </div>
               <p className="text-xs text-zinc-600 leading-relaxed">
@@ -531,11 +531,11 @@ function AnimatedVideoStage({ sceneIndex, isPlaying }) {
               </div>
               <div>
                 <p className="font-display text-sm font-bold text-zinc-950">1.003 Data Siswa Resmi</p>
-                <p className="text-[11px] text-zinc-500">Semua Guru · Kepala Sekolah · Super Admin</p>
+                <p className="text-[11px] text-zinc-500">Semua Guru · Kepala Sekolah · Petugas Administrasi</p>
               </div>
             </div>
             <p className="text-xs text-zinc-600 leading-relaxed">
-              Seluruh Guru, Waka, Kepala Sekolah, dan Super Admin dapat mencari NIS 9 digit, nama lengkap, dan kelas pada 35 rombel Kelas X, XI, dan XII.
+              Seluruh Guru, Waka, Kepala Sekolah, dan Petugas Administrasi dapat mencari NIS 9 digit, nama lengkap, dan kelas pada 35 rombel Kelas X, XI, dan XII.
             </p>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
               <CheckCircle2 className="w-4 h-4 text-[#CD0B20]" />

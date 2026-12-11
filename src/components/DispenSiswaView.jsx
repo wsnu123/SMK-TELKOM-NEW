@@ -12,6 +12,13 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  autoFormatFieldByName,
+  formatIdNumber,
+  formatKelas,
+  formatPersonName,
+  formatSuratRecord,
+} from '../utils/letterAutoFormat';
 
 function getTodayIso() {
   const now = new Date();
@@ -129,6 +136,16 @@ export default function DispenSiswaView({
     }
   };
 
+  const handleFieldBlur = (field) => {
+    setForm((prev) => {
+      const current = prev[field];
+      if (!current || !String(current).trim()) return prev;
+      const formatted = autoFormatFieldByName(field, current);
+      if (formatted === current) return prev;
+      return { ...prev, [field]: formatted };
+    });
+  };
+
   const handlePesertaChange = (idx, field, value) => {
     setForm((prev) => ({
       ...prev,
@@ -139,6 +156,24 @@ export default function DispenSiswaView({
     if (errors.daftar_peserta) {
       setErrors((prev) => ({ ...prev, daftar_peserta: undefined }));
     }
+  };
+
+  const handlePesertaBlur = (idx, field) => {
+    setForm((prev) => ({
+      ...prev,
+      daftar_peserta: prev.daftar_peserta.map((row, i) => {
+        if (i !== idx) return row;
+        const val = row[field];
+        if (!val || !String(val).trim()) return row;
+        const formatted =
+          field === 'nama'
+            ? formatPersonName(val)
+            : field === 'kelas'
+            ? formatKelas(val)
+            : formatIdNumber(val);
+        return formatted === val ? row : { ...row, [field]: formatted };
+      }),
+    }));
   };
 
   const handleAddPeserta = () => {
@@ -251,7 +286,7 @@ export default function DispenSiswaView({
 
     setSubmitting(true);
     try {
-      const payload = {
+      const payload = formatSuratRecord({
         jenis_template: 'dispen_siswa',
         kota_surat: form.kota_surat.trim(),
         tgl_surat: form.tgl_surat.trim(),
@@ -259,7 +294,7 @@ export default function DispenSiswaView({
         perihal: form.perihal.trim() || 'Rekomendasi Dispensasi / Izin',
         penerima_tujuan: form.penerima_tujuan.trim(),
         nama_sekolah: form.nama_sekolah.trim(),
-        tempat_tujuan: form.tempat_tujuan.trim() || 'Di tempat',
+        tempat_tujuan: form.tempat_tujuan.trim() || 'di Tempat',
         nama_kegiatan: form.nama_kegiatan.trim(),
         penyelenggara: form.penyelenggara.trim(),
         tanggal_kegiatan: form.tanggal_kegiatan.trim(),
@@ -268,7 +303,7 @@ export default function DispenSiswaView({
         keterangan_kegiatan: form.keterangan_kegiatan.trim() || '-',
         daftar_peserta: cleanPeserta,
         unit_pengirim: user?.unit || 'Kesiswaan/SIS',
-      };
+      });
 
       if (editingItem) {
         await onUpdateDispenSiswa(editingItem, payload);
@@ -317,7 +352,7 @@ export default function DispenSiswaView({
             Surat Dispen Siswa
           </h1>
           <p className="text-sm text-zinc-500">
-            Isi seluruh data rekomendasi dispensasi / izin siswa sesuai template resmi sekolah. Nomor surat dan penandatangan ditetapkan oleh Super Admin saat ACC.
+            Isi seluruh data rekomendasi dispensasi / izin siswa sesuai template resmi sekolah. Nomor surat dan penandatangan ditetapkan oleh Petugas Administrasi saat ACC.
           </p>
         </div>
       </div>
@@ -339,7 +374,7 @@ export default function DispenSiswaView({
           <p className="font-display text-3xl font-semibold text-amber-600 tabular-nums mt-1.5 leading-none">
             {loading ? '—' : summary.menunggu}
           </p>
-          <p className="text-xs text-zinc-500 mt-2">Diproses Super Admin</p>
+          <p className="text-xs text-zinc-500 mt-2">Diproses Petugas Administrasi</p>
         </div>
         <div className="lg:pl-8">
           <p className="text-sm text-zinc-500">Sudah ACC / Selesai</p>
@@ -369,7 +404,7 @@ export default function DispenSiswaView({
                   : 'Formulir Surat Dispen Siswa (Sesuai Template Resmi)'}
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                Mengikuti format resmi Rekomendasi Dispensasi / Izin. Nomor surat dan penandatangan (Jabatan, Nama, NIP) ditentukan oleh Super Admin saat ACC.
+                Mengikuti format resmi Rekomendasi Dispensasi / Izin. Nomor surat dan penandatangan (Jabatan, Nama, NIP) ditentukan oleh Petugas Administrasi saat ACC.
               </p>
             </div>
           </div>
@@ -398,6 +433,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.lampiran}
                 onChange={(e) => handleFieldChange('lampiran', e.target.value)}
+                onBlur={() => handleFieldBlur('lampiran')}
                 placeholder="-"
                 className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
               />
@@ -412,6 +448,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.perihal}
                 onChange={(e) => handleFieldChange('perihal', e.target.value)}
+                onBlur={() => handleFieldBlur('perihal')}
                 placeholder="Rekomendasi Dispensasi / Izin"
                 className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                   errors.perihal
@@ -431,6 +468,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.kota_surat}
                 onChange={(e) => handleFieldChange('kota_surat', e.target.value)}
+                onBlur={() => handleFieldBlur('kota_surat')}
                 placeholder="Purwokerto"
                 className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                   errors.kota_surat
@@ -471,6 +509,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.penerima_tujuan}
                 onChange={(e) => handleFieldChange('penerima_tujuan', e.target.value)}
+                onBlur={() => handleFieldBlur('penerima_tujuan')}
                 placeholder="Contoh: Bapak/Ibu Guru Kelas XI PPLG 1 & XII TJKT 2"
                 className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                   errors.penerima_tujuan
@@ -492,6 +531,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.nama_sekolah}
                 onChange={(e) => handleFieldChange('nama_sekolah', e.target.value)}
+                onBlur={() => handleFieldBlur('nama_sekolah')}
                 placeholder="SMK Telkom Purwokerto"
                 className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                   errors.nama_sekolah
@@ -513,6 +553,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.tempat_tujuan}
                 onChange={(e) => handleFieldChange('tempat_tujuan', e.target.value)}
+                onBlur={() => handleFieldBlur('tempat_tujuan')}
                 placeholder="Di tempat"
                 className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
               />
@@ -530,6 +571,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.nama_kegiatan}
                 onChange={(e) => handleFieldChange('nama_kegiatan', e.target.value)}
+                onBlur={() => handleFieldBlur('nama_kegiatan')}
                 placeholder="Contoh: Lomba Kompetensi Siswa (LKS) Bidang Cloud Computing"
                 className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                   errors.nama_kegiatan
@@ -551,6 +593,7 @@ export default function DispenSiswaView({
                 type="text"
                 value={form.penyelenggara}
                 onChange={(e) => handleFieldChange('penyelenggara', e.target.value)}
+                onBlur={() => handleFieldBlur('penyelenggara')}
                 placeholder="Contoh: Dinas Pendidikan dan Kebudayaan Provinsi Jawa Tengah"
                 className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                   errors.penyelenggara
@@ -612,6 +655,7 @@ export default function DispenSiswaView({
                       type="text"
                       value={row.nama}
                       onChange={(e) => handlePesertaChange(idx, 'nama', e.target.value)}
+                      onBlur={() => handlePesertaBlur(idx, 'nama')}
                       placeholder={`Nama lengkap peserta ${idx + 1}`}
                       aria-label={`Nama peserta ${idx + 1}`}
                       className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
@@ -623,6 +667,7 @@ export default function DispenSiswaView({
                       type="text"
                       value={row.nis}
                       onChange={(e) => handlePesertaChange(idx, 'nis', e.target.value)}
+                      onBlur={() => handlePesertaBlur(idx, 'nis')}
                       placeholder="NIS"
                       aria-label={`NIS peserta ${idx + 1}`}
                       className="w-full h-9 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
@@ -634,6 +679,7 @@ export default function DispenSiswaView({
                       type="text"
                       value={row.kelas}
                       onChange={(e) => handlePesertaChange(idx, 'kelas', e.target.value)}
+                      onBlur={() => handlePesertaBlur(idx, 'kelas')}
                       placeholder="Kelas (mis. XI PPLG 1)"
                       aria-label={`Kelas peserta ${idx + 1}`}
                       className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
@@ -681,6 +727,7 @@ export default function DispenSiswaView({
                   type="text"
                   value={form.tanggal_kegiatan}
                   onChange={(e) => handleFieldChange('tanggal_kegiatan', e.target.value)}
+                  onBlur={() => handleFieldBlur('tanggal_kegiatan')}
                   placeholder="Contoh: Kamis, 15 Desember 2026"
                   className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                     errors.tanggal_kegiatan
@@ -702,6 +749,7 @@ export default function DispenSiswaView({
                   type="text"
                   value={form.waktu_kegiatan}
                   onChange={(e) => handleFieldChange('waktu_kegiatan', e.target.value)}
+                  onBlur={() => handleFieldBlur('waktu_kegiatan')}
                   placeholder="Contoh: 08.00 WIB s.d selesai"
                   className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                     errors.waktu_kegiatan
@@ -723,6 +771,7 @@ export default function DispenSiswaView({
                   type="text"
                   value={form.tempat_kegiatan}
                   onChange={(e) => handleFieldChange('tempat_kegiatan', e.target.value)}
+                  onBlur={() => handleFieldBlur('tempat_kegiatan')}
                   placeholder="Contoh: Aula SMK Telkom Purwokerto"
                   className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
                     errors.tempat_kegiatan
@@ -744,6 +793,7 @@ export default function DispenSiswaView({
                   type="text"
                   value={form.keterangan_kegiatan}
                   onChange={(e) => handleFieldChange('keterangan_kegiatan', e.target.value)}
+                  onBlur={() => handleFieldBlur('keterangan_kegiatan')}
                   placeholder="Contoh: Latihan intensif / Pembinaan"
                   className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
                 />
@@ -753,7 +803,7 @@ export default function DispenSiswaView({
 
           <div className="pt-2 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-zinc-500">
-              Pengaju: <strong className="text-zinc-800">{user?.nama}</strong> ({user?.nip}) · Penandatangan &amp; Nomor Surat ditetapkan Super Admin
+              Pengaju: <strong className="text-zinc-800">{user?.nama}</strong> ({user?.nip}) · Penandatangan &amp; Nomor Surat ditetapkan Petugas Administrasi
             </p>
             <div className="flex items-center gap-2.5 ml-auto">
               {editingItem && (
@@ -801,7 +851,7 @@ export default function DispenSiswaView({
               Riwayat Pengajuan Surat Dispen Siswa
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Setelah di-ACC oleh Super Admin, nomor surat &amp; penandatangan muncul otomatis dan dokumen siap dicetak atau diunduh sebagai Word (.doc).
+              Setelah di-ACC oleh Petugas Administrasi, nomor surat &amp; penandatangan muncul otomatis dan dokumen siap dicetak atau diunduh sebagai Word (.doc).
             </p>
           </div>
           <span className="font-mono text-xs text-zinc-500 tabular-nums shrink-0">
@@ -820,7 +870,7 @@ export default function DispenSiswaView({
               Belum Ada Pengajuan Surat Dispen Siswa
             </p>
             <p className="text-xs text-zinc-500 max-w-md mx-auto">
-              Lengkapi formulir di atas untuk mengajukan Surat Dispen Siswa ke Super Admin Tata Usaha.
+              Lengkapi formulir di atas untuk mengajukan Surat Dispen Siswa ke Petugas Administrasi Tata Usaha.
             </p>
           </div>
         ) : (
@@ -853,7 +903,7 @@ export default function DispenSiswaView({
                       </span>
 
                       <span className="font-mono text-xs font-semibold text-zinc-800">
-                        {item.nomor_surat ? item.nomor_surat : 'Nomor menunggu ACC Super Admin'}
+                        {item.nomor_surat ? item.nomor_surat : 'Nomor menunggu ACC Petugas Administrasi'}
                       </span>
 
                       <span className="text-xs text-zinc-400 font-mono tabular-nums">
@@ -890,7 +940,7 @@ export default function DispenSiswaView({
                     </p>
                     {item.catatan_admin && (
                       <p className="text-xs text-zinc-700 bg-zinc-50 border border-zinc-200/80 rounded-lg px-3 py-1.5">
-                        <strong className="text-zinc-900">Catatan Super Admin:</strong>{' '}
+                        <strong className="text-zinc-900">Catatan Petugas Administrasi:</strong>{' '}
                         {item.catatan_admin}
                       </p>
                     )}

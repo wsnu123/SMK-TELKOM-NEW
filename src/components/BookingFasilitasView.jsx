@@ -124,7 +124,7 @@ export default function BookingFasilitasView({
   });
   const [formError, setFormError] = useState('');
 
-  // Modal Keputusan Super Admin (ACC / Tolak / Batalkan)
+  // Modal Keputusan Petugas Administrasi (ACC / Tolak / Batalkan)
   const [decisionTarget, setDecisionTarget] = useState(null);
   const [decisionStatus, setDecisionStatus] = useState('Disetujui');
   const [decisionNote, setDecisionNote] = useState('');
@@ -190,7 +190,7 @@ export default function BookingFasilitasView({
     };
   }, [normalizedList, form.fasilitas, form.tgl_pemakaian, form.jam_mulai, form.jam_selesai]);
 
-  // Cek bentrok ketika Super Admin ingin ACC suatu pengajuan
+  // Cek bentrok ketika Petugas Administrasi ingin ACC suatu pengajuan
   const decisionConflict = useMemo(() => {
     if (!decisionTarget || decisionStatus !== 'Disetujui') return null;
     return (
@@ -238,7 +238,7 @@ export default function BookingFasilitasView({
         );
       })
       .sort((a, b) => {
-        // Prioritaskan pengajuan Menunggu Verifikasi di paling atas agar Super Admin cepat menindaklanjuti
+        // Prioritaskan pengajuan Menunggu Verifikasi di paling atas agar Petugas Administrasi cepat menindaklanjuti
         const aPending = a.status_booking === 'Menunggu Verifikasi' ? 0 : 1;
         const bPending = b.status_booking === 'Menunggu Verifikasi' ? 0 : 1;
         if (aPending !== bPending) return aPending - bPending;
@@ -425,8 +425,8 @@ export default function BookingFasilitasView({
             {isKepsek
               ? 'Pemantauan jadwal penggunaan aula, ruang rapat, lapangan, dan laboratorium SMK Telkom Purwokerto (mode hanya lihat).'
               : canCrud
-              ? 'Super Admin dapat menyetujui (ACC) atau menolak pengajuan booking fasilitas. Perubahan status otomatis tersinkron ke Lacak Resi tamu.'
-              : 'Penjadwalan aula, lapangan, dan laboratorium secara anti-bentrok. Pengajuan baru akan diverifikasi oleh Super Admin.'}
+              ? 'Petugas Administrasi dapat menyetujui (ACC) atau menolak pengajuan booking fasilitas. Perubahan status otomatis tersinkron ke Lacak Resi tamu.'
+              : 'Penjadwalan aula, lapangan, dan laboratorium secara anti-bentrok. Pengajuan baru akan diverifikasi oleh Petugas Administrasi.'}
           </p>
         </div>
 
@@ -463,7 +463,7 @@ export default function BookingFasilitasView({
           <p className="font-display text-3xl sm:text-[34px] font-bold text-amber-600 tabular-nums mt-2 leading-none">
             {loading ? '—' : stats.menunggu}
           </p>
-          <p className="text-xs text-zinc-500 mt-2">Menunggu keputusan Super Admin</p>
+          <p className="text-xs text-zinc-500 mt-2">Menunggu keputusan Petugas Administrasi</p>
         </div>
         <div className="p-6">
           <p className="text-sm font-medium text-zinc-500">Disetujui (ACC)</p>
@@ -567,7 +567,7 @@ export default function BookingFasilitasView({
                     <p className="font-semibold text-zinc-800">Belum ada jadwal booking fasilitas</p>
                     <p className="text-sm text-zinc-500">
                       {isKepsek
-                        ? 'Jadwal peminjaman fasilitas dari Super Admin, unit, maupun tamu akan tampil otomatis di sini.'
+                        ? 'Jadwal peminjaman fasilitas dari Petugas Administrasi, unit, maupun tamu akan tampil otomatis di sini.'
                         : 'Klik "Ajukan Booking" untuk menjadwalkan lapangan, aula, atau lab.'}
                     </p>
                   </td>
@@ -711,7 +711,7 @@ export default function BookingFasilitasView({
         </div>
       </section>
 
-      {/* Modal Keputusan Super Admin (ACC / Tolak) */}
+      {/* Modal Keputusan Petugas Administrasi (ACC / Tolak) */}
       {canCrud && !isKepsek && decisionTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
@@ -757,7 +757,7 @@ export default function BookingFasilitasView({
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-2">
-                  Keputusan Super Admin
+                  Keputusan Petugas Administrasi
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
@@ -967,7 +967,7 @@ export default function BookingFasilitasView({
                 <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-2 text-xs text-blue-800">
                   <Clock className="w-4 h-4 text-blue-600 shrink-0" />
                   <span>
-                    Pengajuan akan dikirim ke Super Admin dengan status{' '}
+                    Pengajuan akan dikirim ke Petugas Administrasi dengan status{' '}
                     <strong>Menunggu ACC</strong>.
                   </span>
                 </div>

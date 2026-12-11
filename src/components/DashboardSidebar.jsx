@@ -247,6 +247,7 @@ export default function DashboardSidebar({
                     <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
                     <span className="truncate">Sertifikat</span>
                   </span>
+                  {renderPendingBadge(notifBadges.sertifikat)}
                 </button>
               </nav>
             </section>
@@ -363,6 +364,7 @@ export default function DashboardSidebar({
                     <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
                     <span className="truncate">Sertifikat</span>
                   </span>
+                  {renderPendingBadge(notifBadges.sertifikat)}
                 </button>
                 <button
                   type="button"

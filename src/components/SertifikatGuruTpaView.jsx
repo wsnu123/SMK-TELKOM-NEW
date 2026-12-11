@@ -104,6 +104,21 @@ function getStatusBadgeClass(status) {
   }
 }
 
+function getSertifikatJp(item) {
+  const rawJumlah = item?.jumlah_jp;
+  if (rawJumlah !== undefined && rawJumlah !== null && rawJumlah !== '') {
+    const num = Number(rawJumlah);
+    if (!Number.isNaN(num) && num > 0) return num;
+  }
+  const rawDurasi = item?.durasi_jp;
+  if (rawDurasi !== undefined && rawDurasi !== null && rawDurasi !== '') {
+    const num = Number(rawDurasi);
+    if (!Number.isNaN(num) && num >= 0) return num;
+  }
+  const fallback = Number(rawJumlah);
+  return Number.isNaN(fallback) ? 0 : Math.max(0, fallback);
+}
+
 export default function SertifikatGuruTpaView({
   user,
   sertifikatList = [],
@@ -117,7 +132,7 @@ export default function SertifikatGuruTpaView({
   onPreviewAttachment,
   showToast,
 }) {
-  const [scopeTab, setScopeTab] = useState(isStafUnit ? 'saya' : 'semua'); // 'saya' | 'semua'
+  const [scopeTab, setScopeTab] = useState(canCrud ? 'semua' : 'saya'); // 'saya' | 'semua'
   const [searchQuery, setSearchQuery] = useState('');
   const [kategoriFilter, setKategoriFilter] = useState('ALL');
   const [triwulanFilter, setTriwulanFilter] = useState('ALL');
@@ -188,9 +203,11 @@ export default function SertifikatGuruTpaView({
     [sertifikatList, user?.nip, user?.nama]
   );
 
+  const effectiveScopeTab = canCrud ? scopeTab : 'saya';
+
   const scopedList = useMemo(
-    () => (scopeTab === 'saya' ? myCertificates : sertifikatList),
-    [scopeTab, myCertificates, sertifikatList]
+    () => (effectiveScopeTab === 'saya' ? myCertificates : sertifikatList),
+    [effectiveScopeTab, myCertificates, sertifikatList]
   );
 
   const summary = useMemo(() => {
@@ -198,7 +215,7 @@ export default function SertifikatGuruTpaView({
     const total = base.length;
     const guruCount = base.filter((s) => s.kategori_pegawai === 'Guru').length;
     const tpaCount = base.filter((s) => s.kategori_pegawai === 'TPA').length;
-    const totalJp = base.reduce((acc, s) => acc + (Number(s.jumlah_jp) || 0), 0);
+    const totalJp = base.reduce((acc, s) => acc + getSertifikatJp(s), 0);
     const verified = base.filter((s) => s.status_verifikasi === 'Terverifikasi').length;
     const pending = base.filter(
       (s) => !s.status_verifikasi || s.status_verifikasi === 'Menunggu Verifikasi'
@@ -278,7 +295,7 @@ export default function SertifikatGuruTpaView({
       lingkup: item.lingkup || 'Nasional',
       tgl_mulai: item.tgl_mulai || new Date().toISOString().slice(0, 10),
       tgl_selesai: item.tgl_selesai || item.tgl_mulai || new Date().toISOString().slice(0, 10),
-      jumlah_jp: String(item.jumlah_jp ?? ''),
+      jumlah_jp: String(getSertifikatJp(item)),
       nomor_sertifikat: item.nomor_sertifikat || '',
       keterangan: item.keterangan || '',
       berkas_nama: item.berkas_nama || '',
@@ -399,6 +416,7 @@ export default function SertifikatGuruTpaView({
       tgl_mulai: formState.tgl_mulai,
       tgl_selesai: formState.tgl_selesai || formState.tgl_mulai,
       jumlah_jp: jpVal,
+      durasi_jp: String(jpVal),
       nomor_sertifikat: formState.nomor_sertifikat.trim() || '-',
       keterangan: formState.keterangan.trim(),
       berkas_nama: formState.berkas_nama || '',
@@ -469,7 +487,7 @@ export default function SertifikatGuruTpaView({
         s.lingkup,
         s.tgl_mulai,
         s.tgl_selesai,
-        s.jumlah_jp,
+        getSertifikatJp(s),
         s.nomor_sertifikat,
         s.berkas_nama || '-',
         s.status_verifikasi || 'Menunggu Verifikasi',
@@ -495,7 +513,7 @@ export default function SertifikatGuruTpaView({
   };
 
   const handlePrintReport = () => {
-    const totalJpFiltered = filteredList.reduce((acc, s) => acc + (Number(s.jumlah_jp) || 0), 0);
+    const totalJpFiltered = filteredList.reduce((acc, s) => acc + getSertifikatJp(s), 0);
     const periodeLabel = `${triwulanFilter === 'ALL' ? 'Semua Triwulan' : triwulanFilter} · Tahun ${
       tahunFilter === 'ALL' ? '2026' : tahunFilter
     }`;
@@ -517,7 +535,7 @@ export default function SertifikatGuruTpaView({
         )}<br/><span style="font-size:10px;color:#52525b;">${escapeHtml(
           formatTanggalIndo(s.tgl_mulai)
         )}</span></td>
-          <td style="text-align:right;font-weight:600;">${Number(s.jumlah_jp) || 0} JP</td>
+          <td style="text-align:right;font-weight:600;">${getSertifikatJp(s)} JP</td>
           <td style="text-align:center;">${escapeHtml(s.status_verifikasi || 'Menunggu')}</td>
         </tr>`
       )
@@ -620,8 +638,9 @@ export default function SertifikatGuruTpaView({
             Pengelolaan Sertifikat Guru &amp; TPA
           </h1>
           <p className="text-sm text-zinc-500 max-w-2xl">
-            Pendataan, unggah berkas sertifikat pelatihan/bimtek/BNSP Bapak/Ibu Guru dan TPA per
-            triwulan (TW I–TW IV) beserta verifikasi SDM &amp; Tata Usaha.
+            {canCrud
+              ? 'Pendataan, unggah berkas sertifikat pelatihan/bimtek/BNSP Bapak/Ibu Guru dan TPA per triwulan (TW I–TW IV) beserta verifikasi Petugas Administrasi.'
+              : 'Tambahkan dan unggah berkas sertifikat pelatihan, workshop, bimtek, atau BNSP Anda (PDF/JPG/PNG). Verifikasi dilakukan oleh Petugas Administrasi Tata Usaha.'}
           </p>
         </div>
 
@@ -650,7 +669,7 @@ export default function SertifikatGuruTpaView({
             className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>{isStafUnit ? 'Unggah Sertifikat' : 'Tambah Sertifikat'}</span>
+            <span>{canCrud ? 'Tambah Sertifikat' : 'Tambah / Upload Sertifikat'}</span>
           </button>
         </div>
       </div>
@@ -659,7 +678,7 @@ export default function SertifikatGuruTpaView({
       <section className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden">
         <div className="p-6">
           <p className="text-sm font-medium text-zinc-500">
-            {scopeTab === 'saya' ? 'Sertifikat Saya' : 'Total Sertifikat'}
+            {effectiveScopeTab === 'saya' ? 'Sertifikat Saya' : 'Total Sertifikat'}
           </p>
           <p className="font-display text-3xl sm:text-[34px] font-bold text-zinc-950 tabular-nums mt-2 leading-none">
             {summary.total}
@@ -695,30 +714,37 @@ export default function SertifikatGuruTpaView({
       <section className="bg-white rounded-2xl border border-zinc-200/90 overflow-hidden">
         {/* Baris 1: Switcher Saya vs Rekap Sekolah & Filter Cepat Triwulan */}
         <div className="px-5 py-3.5 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 bg-zinc-100 rounded-xl">
-            <button
-              type="button"
-              onClick={() => setScopeTab('saya')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                scopeTab === 'saya'
-                  ? 'bg-white text-zinc-950 shadow-xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              Sertifikat Saya ({myCertificates.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setScopeTab('semua')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                scopeTab === 'semua'
-                  ? 'bg-white text-zinc-950 shadow-xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              Rekap Semua Guru &amp; TPA ({sertifikatList.length})
-            </button>
-          </div>
+          {canCrud ? (
+            <div className="inline-flex items-center gap-1 p-1 bg-zinc-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setScopeTab('saya')}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  effectiveScopeTab === 'saya'
+                    ? 'bg-white text-zinc-950 shadow-xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                Sertifikat Saya ({myCertificates.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeTab('semua')}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  effectiveScopeTab === 'semua'
+                    ? 'bg-white text-zinc-950 shadow-xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                Rekap Semua Guru &amp; TPA ({sertifikatList.length})
+              </button>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-zinc-100 rounded-xl text-xs font-semibold text-zinc-900">
+              <Award className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+              <span>Sertifikat Saya ({myCertificates.length})</span>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-1.5">
             {['ALL', ...PERIODE_TRIWULAN_OPTIONS].map((tw) => (
@@ -810,12 +836,12 @@ export default function SertifikatGuruTpaView({
               <Award className="w-5 h-5" aria-hidden="true" />
             </div>
             <p className="font-display text-base font-bold text-zinc-900">
-              {scopeTab === 'saya'
+              {effectiveScopeTab === 'saya'
                 ? 'Anda Belum Mengunggah Sertifikat'
                 : 'Tidak Ada Data Sertifikat yang Cocok'}
             </p>
             <p className="text-sm text-zinc-500 max-w-md mx-auto">
-              Klik tombol <strong>{isStafUnit ? 'Unggah Sertifikat' : 'Tambah Sertifikat'}</strong>{' '}
+              Klik tombol <strong>{canCrud ? 'Tambah Sertifikat' : 'Tambah / Upload Sertifikat'}</strong>{' '}
               untuk melaporkan kegiatan pelatihan, workshop, bimtek, atau sertifikasi kompetensi.
             </p>
             <button
@@ -938,11 +964,11 @@ export default function SertifikatGuruTpaView({
                         </p>
                       </td>
                       <td className="py-3 px-3 align-top text-right whitespace-nowrap font-mono font-semibold text-zinc-900 tabular-nums">
-                        {Number(item.jumlah_jp) || 0} JP
+                        {getSertifikatJp(item)} JP
                       </td>
-                      <td className="py-3 px-3 align-top whitespace-nowrap">
+                      <td className="py-3 px-3 align-top">
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${getStatusBadgeClass(
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap ${getStatusBadgeClass(
                             status
                           )}`}
                         >
@@ -955,6 +981,11 @@ export default function SertifikatGuruTpaView({
                           )}
                           <span>{status}</span>
                         </span>
+                        {status === 'Perlu Revisi' && item.catatan_verifikasi && (
+                          <p className="text-[11px] text-[#CD0B20] mt-1 max-w-[180px] leading-snug">
+                            Catatan: {item.catatan_verifikasi}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3 pl-3 pr-4 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
@@ -967,16 +998,27 @@ export default function SertifikatGuruTpaView({
                             <Eye className="w-4 h-4" />
                           </button>
 
-                          {canCrud && (
-                            <button
-                              type="button"
-                              onClick={() => openVerifyModal(item)}
-                              title="Verifikasi sertifikat"
-                              className="w-8 h-8 rounded-lg text-emerald-700 hover:bg-emerald-50 inline-flex items-center justify-center transition-colors"
-                            >
-                              <ShieldCheck className="w-4 h-4" />
-                            </button>
-                          )}
+                          {canCrud &&
+                            (status !== 'Terverifikasi' ? (
+                              <button
+                                type="button"
+                                onClick={() => openVerifyModal(item)}
+                                title="Verifikasi sertifikat"
+                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Verifikasi</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openVerifyModal(item)}
+                                title="Ubah status verifikasi"
+                                className="w-8 h-8 rounded-lg text-emerald-700 hover:bg-emerald-50 inline-flex items-center justify-center transition-colors"
+                              >
+                                <ShieldCheck className="w-4 h-4" />
+                              </button>
+                            ))}
 
                           {canEditRow && (
                             <button
@@ -1064,6 +1106,18 @@ export default function SertifikatGuruTpaView({
                 </div>
               )}
 
+              {/* Info Alur Verifikasi untuk Karyawan / Guru / TPA */}
+              {!canCrud && (
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-2">
+                  <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Sertifikat yang Anda tambahkan/unggah akan otomatis masuk ke daftar{' '}
+                    <strong>Menunggu Verifikasi</strong> untuk diperiksa dan diverifikasi oleh{' '}
+                    <strong>Petugas Administrasi</strong>.
+                  </span>
+                </div>
+              )}
+
               {/* Preset Cepat Pegawai khusus Admin */}
               {canCrud && guruList.length > 0 && (
                 <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80">
@@ -1133,8 +1187,9 @@ export default function SertifikatGuruTpaView({
                     type="text"
                     value={formState.nama_pegawai}
                     onChange={(e) => setFormState((p) => ({ ...p, nama_pegawai: e.target.value }))}
+                    readOnly={!canCrud && Boolean(user?.nama)}
                     placeholder="Contoh: Sutri Aniroh, S.Kom"
-                    className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                    className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none read-only:bg-zinc-50"
                   />
                 </div>
 
@@ -1587,7 +1642,7 @@ export default function SertifikatGuruTpaView({
                 <div>
                   <p className="text-[11px] text-zinc-400">Durasi &amp; No Sertifikat</p>
                   <p className="font-mono text-zinc-900 tabular-nums">
-                    {Number(detailTarget.jumlah_jp) || 0} JP · {detailTarget.nomor_sertifikat || '-'}
+                    {getSertifikatJp(detailTarget)} JP · {detailTarget.nomor_sertifikat || '-'}
                   </p>
                 </div>
               </div>
@@ -1706,7 +1761,7 @@ export default function SertifikatGuruTpaView({
         </div>
       )}
 
-      {/* ==================== MODAL VERIFIKASI (KHUSUS SUPER ADMIN) ==================== */}
+      {/* ==================== MODAL VERIFIKASI (KHUSUS PETUGAS ADMINISTRASI) ==================== */}
       {verifyTarget && canCrud && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"

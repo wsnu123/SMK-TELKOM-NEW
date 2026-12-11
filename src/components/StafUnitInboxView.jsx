@@ -599,7 +599,7 @@ export default function StafUnitInboxView({
               Tidak Ada Surat Masuk Menunggu ACC
             </p>
             <p className="text-xs text-zinc-500 max-w-md mx-auto">
-              Surat masuk yang dikirim Super Admin / Admin TU kepada Anda, POH Kepala Sekolah, atau
+              Surat masuk yang dikirim Petugas Administrasi / Admin TU kepada Anda, POH Kepala Sekolah, atau
               Kepala Sekolah &amp; Waka akan tampil di sini untuk Anda ACC dan disposisikan.
             </p>
           </div>

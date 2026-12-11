@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { DEFAULT_PEGAWAI_DIRECTORY } from '../seeds/pegawaiDirectory';
+import {
+  formatIdNumber,
+  formatPersonName,
+  formatSentenceCase,
+} from '../utils/letterAutoFormat';
 
 export const MAX_PETUGAS = 10;
 
@@ -10,9 +15,12 @@ export function normalizeDaftarPetugas(source = [], fallbackPrimary = null) {
     for (const p of source) {
       if (!p || (!String(p.nama || '').trim() && !String(p.nip || '').trim())) continue;
       rows.push({
-        nama: String(p.nama || '').trim(),
-        nip: String(p.nip || '').trim(),
-        keterangan: String(p.keterangan || '').trim() === '-' ? '' : String(p.keterangan || '').trim(),
+        nama: formatPersonName(String(p.nama || '').trim()),
+        nip: formatIdNumber(String(p.nip || '').trim()),
+        keterangan:
+          String(p.keterangan || '').trim() === '-'
+            ? ''
+            : formatSentenceCase(String(p.keterangan || '').trim(), { multiline: false }),
       });
       if (rows.length >= MAX_PETUGAS) break;
     }
@@ -166,6 +174,22 @@ export default function DaftarPetugasEditor({
     onChange(updated);
   };
 
+  const handleBlurRow = (index, field) => {
+    const row = rows[index];
+    if (!row) return;
+    const raw = String(row[field] || '');
+    if (!raw.trim()) return;
+    const formatted =
+      field === 'nama'
+        ? formatPersonName(raw)
+        : field === 'nip'
+        ? formatIdNumber(raw)
+        : formatSentenceCase(raw, { multiline: false });
+    if (formatted !== raw) {
+      handleUpdateRow(index, field, formatted);
+    }
+  };
+
   const handleRemoveRow = (index) => {
     if (lockFirstRow && index === 0) return;
     onChange(rows.filter((_, i) => i !== index));
@@ -258,6 +282,7 @@ export default function DaftarPetugasEditor({
                     readOnly={locked}
                     value={row.nama || ''}
                     onChange={(e) => handleUpdateRow(idx, 'nama', e.target.value)}
+                    onBlur={() => !locked && handleBlurRow(idx, 'nama')}
                     placeholder="Nama lengkap & gelar"
                     aria-label={`Nama pegawai ke-${idx + 1}`}
                     className={`w-full h-8 px-2.5 text-xs rounded-md border outline-none ${
@@ -274,6 +299,7 @@ export default function DaftarPetugasEditor({
                     readOnly={locked}
                     value={row.nip || ''}
                     onChange={(e) => handleUpdateRow(idx, 'nip', e.target.value)}
+                    onBlur={() => !locked && handleBlurRow(idx, 'nip')}
                     placeholder="NIP"
                     aria-label={`NIP pegawai ke-${idx + 1}`}
                     className={`w-full h-8 px-2.5 text-xs font-mono rounded-md border outline-none ${
@@ -290,6 +316,7 @@ export default function DaftarPetugasEditor({
                     maxLength={100}
                     value={row.keterangan || ''}
                     onChange={(e) => handleUpdateRow(idx, 'keterangan', e.target.value)}
+                    onBlur={() => handleBlurRow(idx, 'keterangan')}
                     placeholder="Keterangan (opsional)"
                     aria-label={`Keterangan pegawai ke-${idx + 1}`}
                     className="w-full h-8 px-2.5 text-xs bg-white border border-zinc-200 focus:border-[#CD0B20] rounded-md text-zinc-900 outline-none"

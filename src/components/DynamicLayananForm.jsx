@@ -20,6 +20,7 @@ import {
 import { getSchemasByKategori } from '../seeds/layananSuratSchemas';
 import { generateAutoNomorSuratTamu } from '../firebase';
 import { downloadTemplateSuratDoc } from '../utils/exportAndPrint';
+import { autoFormatFieldByName } from '../utils/letterAutoFormat';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 
 const MAX_UPLOAD_BYTES = MAX_SERVER_UPLOAD_BYTES; // 10 MB
@@ -82,20 +83,19 @@ export default function DynamicLayananForm({
 
   const handleSelectSchema = (schema) => {
     setSelectedSchemaId(schema.id);
-    if (defaultValues && schema.kategori === 'guru') {
-      const prefilled = {};
-      schema.fields.forEach((f) => {
-        if (defaultValues[f.name]) {
-          prefilled[f.name] = defaultValues[f.name];
-        }
-      });
-      if (!prefilled.waktu_kegiatan && schema.id === 'guru-surat-tugas') {
-        prefilled.waktu_kegiatan = 'Pukul 08.00 WIB s.d selesai';
+    const prefilled = {};
+    schema.fields.forEach((f) => {
+      if (f.defaultValue !== undefined && f.defaultValue !== null && String(f.defaultValue).trim()) {
+        prefilled[f.name] = String(f.defaultValue);
       }
-      setValues(prefilled);
-    } else {
-      setValues({});
+      if (defaultValues && schema.kategori === 'guru' && defaultValues[f.name]) {
+        prefilled[f.name] = defaultValues[f.name];
+      }
+    });
+    if (schema.id === 'guru-surat-tugas' && !prefilled.waktu_kegiatan) {
+      prefilled.waktu_kegiatan = 'Pukul 08.00 WIB s.d selesai';
     }
+    setValues(prefilled);
     setAutoNomorSurat(
       generateAutoNomorSuratTamu({
         unitTujuan: schema.unit_tujuan || 'Umum/UM',
@@ -125,6 +125,16 @@ export default function DynamicLayananForm({
   const handleFieldChange = (name, value) => {
     setValues((prev) => ({ ...prev, [name]: value }));
     if (formError) setFormError('');
+  };
+
+  const handleFieldBlur = (field) => {
+    setValues((prev) => {
+      const current = prev[field.name];
+      if (current === undefined || current === null || !String(current).trim()) return prev;
+      const formatted = autoFormatFieldByName(field.name, current, field.type);
+      if (formatted === current) return prev;
+      return { ...prev, [field.name]: formatted };
+    });
   };
 
   const handleDownloadTemplate = (schema, e) => {
@@ -195,10 +205,21 @@ export default function DynamicLayananForm({
     setTemplateNotice('Slot template dikembalikan ke template standar SMK Telkom Purwokerto.');
   };
 
-  const handleFileChange = async (event) => {
+  const handleFileChange = async (event, field = null) => {
     const file = event.target.files?.[0];
     setFileError('');
     if (!file) return;
+
+    if (field?.imageOnly) {
+      const lower = String(file.name || '').toLowerCase();
+      const isImg =
+        String(file.type || '').startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(lower);
+      if (!isImg) {
+        setFileError('Kolom ini khusus pas foto. Unggah gambar JPG, JPEG, PNG, atau WEBP.');
+        event.target.value = '';
+        return;
+      }
+    }
 
     if (file.size > MAX_UPLOAD_BYTES) {
       setFileError('Ukuran berkas melebihi batas maksimal 10 MB.');
@@ -228,6 +249,19 @@ export default function DynamicLayananForm({
     if (!selectedSchema) return;
     setFormError('');
 
+    // Auto-rapikan seluruh isian teks sebelum validasi & simpan
+    const cleanValues = { ...values };
+    for (const field of selectedSchema.fields) {
+      if (field.type !== 'file' && cleanValues[field.name] !== undefined) {
+        cleanValues[field.name] = autoFormatFieldByName(
+          field.name,
+          cleanValues[field.name],
+          field.type
+        );
+      }
+    }
+    setValues(cleanValues);
+
     // Validasi setiap field wajib sesuai skema
     for (const field of selectedSchema.fields) {
       if (field.type === 'file') {
@@ -236,7 +270,7 @@ export default function DynamicLayananForm({
           return;
         }
       } else if (field.required) {
-        const val = String(values[field.name] || '').trim();
+        const val = String(cleanValues[field.name] || '').trim();
         if (!val) {
           setFormError(`Kolom "${field.label}" wajib diisi.`);
           return;
@@ -244,7 +278,7 @@ export default function DynamicLayananForm({
       }
     }
 
-    const nama = String(values.nama || '').trim();
+    const nama = String(cleanValues.nama || '').trim();
     if (nama.length < 2) {
       setFormError('Nama lengkap minimal 2 karakter.');
       return;
@@ -261,9 +295,9 @@ export default function DynamicLayananForm({
               }
             : null;
         }
-        const val = String(values[field.name] || '').trim();
+        const val = String(cleanValues[field.name] || '').trim();
         if (!val) return null;
-        return { label: field.label, value: val };
+        return { key: field.name, label: field.label, value: val };
       })
       .filter(Boolean);
 
@@ -277,37 +311,47 @@ export default function DynamicLayananForm({
     // Tentukan instansi / identitas ringkas & kontak
     let instansiLabel = 'SMK Telkom Purwokerto';
     if (selectedSchema.kategori === 'guru') {
-      const unitInfo = String(values.jabatan_unit || values.instansi_tujuan || '').trim();
-      const nipInfo = String(values.nip || '').trim();
+      const unitInfo = String(cleanValues.jabatan_unit || cleanValues.instansi_tujuan || '').trim();
+      const nipInfo = String(cleanValues.nip || '').trim();
       instansiLabel = unitInfo
         ? `Guru/Pegawai (${nipInfo || '-'}) · ${unitInfo}`
         : `Guru/Pegawai (${nipInfo || '-'}) · SMK Telkom Purwokerto`;
     } else if (selectedSchema.kategori === 'mahasiswa') {
-      instansiLabel = String(values.lembaga || values.universitas || 'Perguruan Tinggi').trim();
-    } else if (selectedSchema.id === 'surat-alumni') {
-      instansiLabel = `Alumni SMK Telkom (${String(values.tahun_lulus || '-').trim()})`;
-    } else if (values.kelas) {
-      instansiLabel = `Siswa ${String(values.kelas).trim()} · SMK Telkom`;
-    } else if (values.tahun_lulus) {
-      instansiLabel = `Siswa / Alumni (${String(values.tahun_lulus).trim()}) · SMK Telkom`;
+      instansiLabel = String(cleanValues.lembaga || cleanValues.universitas || 'Perguruan Tinggi').trim();
+    } else if (cleanValues.kelas) {
+      instansiLabel = `Siswa ${String(cleanValues.kelas).trim()} · SMK Telkom`;
+    } else if (cleanValues.kelas_program) {
+      instansiLabel = `Siswa ${String(cleanValues.kelas_program).trim()} · SMK Telkom`;
+    } else if (cleanValues.tahun_ajaran) {
+      instansiLabel = `Lulusan TA ${String(cleanValues.tahun_ajaran).trim()} · SMK Telkom`;
+    } else if (cleanValues.tahun_pelajaran) {
+      instansiLabel = `Siswa / Lulusan TP ${String(cleanValues.tahun_pelajaran).trim()} · SMK Telkom`;
+    } else if (cleanValues.tahun_lulus) {
+      instansiLabel = `Siswa / Alumni (${String(cleanValues.tahun_lulus).trim()}) · SMK Telkom`;
     }
 
-    const rawKontak = String(values.no_hp || '').trim();
+    const rawKontak = String(cleanValues.no_hp || '').trim();
     const kontakSafe = rawKontak.length >= 5 ? rawKontak.slice(0, 60) : 'Konfirmasi Loket TU';
 
     // Ringkasan perihal untuk pratinjau cepat
     const summaryParts = [selectedSchema.title, `a.n. ${nama}`];
-    if (values.nip) summaryParts.push(`NIP ${String(values.nip).trim()}`);
-    if (values.nama_kegiatan) summaryParts.push(String(values.nama_kegiatan).trim());
-    if (values.jenis_izin) summaryParts.push(String(values.jenis_izin).trim());
-    if (values.ditujukan_kepada) summaryParts.push(`Kepada: ${String(values.ditujukan_kepada).trim()}`);
-    if (values.kelas) summaryParts.push(`Kelas ${String(values.kelas).trim()}`);
-    if (values.nis_nisn) summaryParts.push(`NIS/NISN ${String(values.nis_nisn).trim()}`);
-    else if (values.nis) summaryParts.push(`NIS ${String(values.nis).trim()}`);
-    if (values.nim) summaryParts.push(`NIM ${String(values.nim).trim()}`);
-    if (values.keperluan) summaryParts.push(`Keperluan: ${String(values.keperluan).trim()}`);
-    if (values.surat_diminta) summaryParts.push(String(values.surat_diminta).trim());
-    if (values.permintaan_surat) summaryParts.push(String(values.permintaan_surat).trim());
+    if (cleanValues.nip) summaryParts.push(`NIP ${String(cleanValues.nip).trim()}`);
+    if (cleanValues.nama_kegiatan) summaryParts.push(String(cleanValues.nama_kegiatan).trim());
+    if (cleanValues.jenis_izin) summaryParts.push(String(cleanValues.jenis_izin).trim());
+    if (cleanValues.ditujukan_kepada) summaryParts.push(`Kepada: ${String(cleanValues.ditujukan_kepada).trim()}`);
+    if (cleanValues.kelas) summaryParts.push(`Kelas ${String(cleanValues.kelas).trim()}`);
+    if (cleanValues.nis_nisn) summaryParts.push(`NIS/NISN ${String(cleanValues.nis_nisn).trim()}`);
+    else if (cleanValues.nis) summaryParts.push(`NIS ${String(cleanValues.nis).trim()}`);
+    if (cleanValues.nim) summaryParts.push(`NIM ${String(cleanValues.nim).trim()}`);
+    if (cleanValues.nim_semester) summaryParts.push(`NIM/Smt ${String(cleanValues.nim_semester).trim()}`);
+    if (cleanValues.fakultas_prodi) summaryParts.push(String(cleanValues.fakultas_prodi).trim());
+    if (cleanValues.hari_tanggal) summaryParts.push(String(cleanValues.hari_tanggal).trim());
+    if (cleanValues.narasumber) summaryParts.push(`Narasumber: ${String(cleanValues.narasumber).trim()}`);
+    if (cleanValues.keperluan) summaryParts.push(`Keperluan: ${String(cleanValues.keperluan).trim()}`);
+    if (cleanValues.surat_diminta) summaryParts.push(String(cleanValues.surat_diminta).trim());
+    if (cleanValues.permintaan_surat) summaryParts.push(String(cleanValues.permintaan_surat).trim());
+    if (cleanValues.judul_penelitian) summaryParts.push(`Judul: ${String(cleanValues.judul_penelitian).trim()}`);
+    if (cleanValues.jadwal_penelitian) summaryParts.push(`Jadwal: ${String(cleanValues.jadwal_penelitian).trim()}`);
 
     const perihal = summaryParts.join(' · ').slice(0, 495);
 
@@ -340,11 +384,11 @@ export default function DynamicLayananForm({
         berkas_nama: uploadedFile?.name || null,
         berkas_tipe: uploadedFile?.type || null,
         berkas_url: uploadedFile?.dataUrl || null,
-        nama_kegiatan: values.nama_kegiatan ? String(values.nama_kegiatan).trim() : null,
-        tgl_pelaksanaan: values.tgl_pelaksanaan ? String(values.tgl_pelaksanaan).trim() : null,
-        waktu_kegiatan: values.waktu_kegiatan ? String(values.waktu_kegiatan).trim() : null,
-        tempat_kegiatan: values.penyelenggara ? String(values.penyelenggara).trim() : null,
-        peserta_tambahan: values.peserta_tambahan ? String(values.peserta_tambahan).trim() : null,
+        nama_kegiatan: cleanValues.nama_kegiatan ? String(cleanValues.nama_kegiatan).trim() : null,
+        tgl_pelaksanaan: cleanValues.tgl_pelaksanaan ? String(cleanValues.tgl_pelaksanaan).trim() : null,
+        waktu_kegiatan: cleanValues.waktu_kegiatan ? String(cleanValues.waktu_kegiatan).trim() : null,
+        tempat_kegiatan: cleanValues.penyelenggara ? String(cleanValues.penyelenggara).trim() : null,
+        peserta_tambahan: cleanValues.peserta_tambahan ? String(cleanValues.peserta_tambahan).trim() : null,
       });
       setSelectedSchemaId(null);
       setValues({});
@@ -584,6 +628,7 @@ export default function DynamicLayananForm({
                     rows={3}
                     value={values[field.name] || ''}
                     onChange={(e) => handleFieldChange(field.name, e.target.value)}
+                    onBlur={() => handleFieldBlur(field)}
                     placeholder={field.placeholder || ''}
                     className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none resize-y"
                   />
@@ -607,16 +652,25 @@ export default function DynamicLayananForm({
 
                   {uploadedFile ? (
                     <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                          <Paperclip className="w-4 h-4" />
-                        </div>
+                      <div className="flex items-center gap-3 min-w-0">
+                        {field.imageOnly && uploadedFile.dataUrl ? (
+                          <img
+                            src={uploadedFile.dataUrl}
+                            alt="Pratinjau Pas Foto 4x6"
+                            className="w-12 h-16 rounded-lg object-cover border border-emerald-300 bg-white shrink-0 shadow-2xs"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <Paperclip className="w-4 h-4" />
+                          </div>
+                        )}
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-zinc-900 truncate">
                             {uploadedFile.name}
                           </p>
                           <p className="text-[11px] text-emerald-700 font-mono">
-                            {formatBytes(uploadedFile.size)} · Siap dikirim
+                            {formatBytes(uploadedFile.size)} ·{' '}
+                            {field.imageOnly ? 'Pas foto 4x6 siap dicetak di surat' : 'Siap dikirim'}
                           </p>
                         </div>
                       </div>
@@ -639,7 +693,9 @@ export default function DynamicLayananForm({
                       </div>
                       <div>
                         <p className="text-xs sm:text-sm font-semibold text-zinc-800">
-                          Klik untuk unggah dokumen / file template yang sudah diisi
+                          {field.imageOnly
+                            ? 'Klik untuk unggah Pas Foto 4x6 (JPG / PNG / WEBP)'
+                            : 'Klik untuk unggah dokumen / file template yang sudah diisi'}
                         </p>
                         <p className="text-[11px] text-zinc-500 mt-0.5">
                           {field.helper || 'PDF, DOC/DOCX, JPG, PNG — Maksimal 10 MB'}
@@ -648,8 +704,8 @@ export default function DynamicLayananForm({
                       <input
                         id={inputId}
                         type="file"
-                        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                        onChange={handleFileChange}
+                        accept={field.accept || '.pdf,.jpg,.jpeg,.png,.doc,.docx'}
+                        onChange={(e) => handleFileChange(e, field)}
                         className="sr-only"
                       />
                     </label>
@@ -679,6 +735,7 @@ export default function DynamicLayananForm({
                   type={field.type || 'text'}
                   value={values[field.name] || ''}
                   onChange={(e) => handleFieldChange(field.name, e.target.value)}
+                  onBlur={() => handleFieldBlur(field)}
                   placeholder={field.placeholder || ''}
                   className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                 />
@@ -717,7 +774,7 @@ export default function DynamicLayananForm({
           <div className="flex items-center gap-2 text-xs text-zinc-500">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
             <span>
-              Tanda <strong className="text-[#CD0B20]">*</strong> wajib diisi. Pengajuan guru otomatis masuk ke Dashboard Super Admin &amp; Rekapitulasi.
+              Tanda <strong className="text-[#CD0B20]">*</strong> wajib diisi. Pengajuan guru otomatis masuk ke Dashboard Petugas Administrasi &amp; Rekapitulasi.
             </span>
           </div>
 

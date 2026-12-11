@@ -80,7 +80,7 @@ test('print HTML builders include Kop Sekolah, auto number, signature, QR SVG, a
   assert.ok(!suratHtml.includes('<script>alert(1)</script>'));
   assert.ok(suratHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
 
-  // Surat Masuk explicitly shows Kepala Sekolah & Super Admin recipient
+  // Surat Masuk explicitly shows Kepala Sekolah & Petugas Administrasi recipient
   const masukHtml = buildSuratResmiPrintHtml({
     surat: {
       no_urut: '002',
@@ -93,7 +93,7 @@ test('print HTML builders include Kop Sekolah, auto number, signature, QR SVG, a
     mode: 'masuk',
     qrSvg,
   });
-  assert.ok(masukHtml.includes('Kepala Sekolah &amp; Super Admin'));
+  assert.ok(masukHtml.includes('Kepala Sekolah &amp; Petugas Administrasi'));
 
   const dispHtml = buildLembarDisposisiPrintHtml({
     disposisi: {
@@ -225,7 +225,7 @@ test('buildUnifiedRekapRecords separates records into Surat Masuk, Surat Keluar,
 
   assert.equal(unified.length, 4);
   assert.equal(unified[0].kategori_rekap, 'Surat Masuk');
-  assert.equal(unified[0].ditujukan_kepada_utama, 'Kepala Sekolah & Super Admin');
+  assert.equal(unified[0].ditujukan_kepada_utama, 'Kepala Sekolah & Petugas Administrasi');
   assert.equal(unified[1].kategori_rekap, 'Surat Keluar');
   assert.equal(unified[2].kategori_rekap, 'Surat Tugas Karyawan SMK Telkom');
   assert.equal(unified[3].kategori_rekap, 'Surat Umum');

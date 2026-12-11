@@ -30,7 +30,7 @@ export function getResiCategoryFromCode(raw) {
  * - Kepala Sekolah (isKepsek): surat_masuk routed to Kepsek/POH/KS+Waka + active dispositions
  * - Waka / Kepala TU (isWaka / isKepalaTU): incoming surat_masuk routed to Waka/POH + dispositions routed to their units
  * - Staf Unit / Guru (isStafUnit): assigned dispositions not Selesai + own pending surat + own pending/revision certificates
- * - Admin TU / Super Admin (isAdminTU): pending guest tickets, surat_masuk waiting forwarding, active dispositions,
+ * - Admin TU / Petugas Administrasi (isAdminTU): pending guest tickets, surat_masuk waiting forwarding, active dispositions,
  *   waiting-list bookings, certificates awaiting verification
  *
  * @param {{
@@ -73,7 +73,7 @@ export function computeRoleNotificationBadges({
   const unitSet = new Set(Array.isArray(userUnits) ? userUnits : []);
   const receiverPseudoUser = {
     nip: normalizedNip,
-    role: isWaka ? 'Waka' : 'Super Admin',
+    role: isWaka ? 'Waka' : 'Petugas Administrasi',
     jabatan: isKepalaTU ? 'Kepala Tata Usaha' : '',
     unit: Array.from(unitSet)[0] || '',
   };

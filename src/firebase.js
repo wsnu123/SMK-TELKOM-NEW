@@ -207,7 +207,7 @@ export const JENIS_LAYANAN_TAMU_OPTIONS = [
 
 export const STATUS_TIKET_TAMU_OPTIONS = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak'];
 
-export const ADMIN_ROLE_OPTIONS = ['Super Admin', 'Admin TU', 'Kepala Sekolah', 'Waka', 'Staf Unit'];
+export const ADMIN_ROLE_OPTIONS = ['Petugas Administrasi', 'Admin TU', 'Kepala Sekolah', 'Waka', 'Staf Unit'];
 
 function readStorageArraySafe(storageKey, fallback = []) {
   if (typeof window === 'undefined' || !window.localStorage) return fallback;

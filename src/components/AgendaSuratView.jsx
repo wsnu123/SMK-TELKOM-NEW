@@ -380,7 +380,7 @@ export default function AgendaSuratView({
                         <p className="font-medium text-zinc-900">{pihakText || '-'}</p>
                         {isMasukView && (
                           <p className="text-[11px] font-semibold text-[#CD0B20] mt-1">
-                            Ditujukan: {surat.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin'}
+                            Ditujukan: {surat.ditujukan_kepada_utama || 'Kepala Sekolah & Petugas Administrasi'}
                           </p>
                         )}
                       </td>

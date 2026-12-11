@@ -175,7 +175,7 @@ test('computeRoleNotificationBadges counts surat_masuk routed to Waka, POH KS, a
   assert.equal(kepalaTu.sidebarBadges.disposisi, 0);
   assert.equal(kepalaTu.sidebarBadges['meja-kepsek'], 0);
 
-  // Super Admin biasa tidak memiliki badge Disposisi atau Meja Kepsek
+  // Petugas Administrasi biasa tidak memiliki badge Disposisi atau Meja Kepsek
   const regularSuperAdmin = computeRoleNotificationBadges({
     roleFlags: { isSuperAdmin: true, isAdminTU: true },
     suratMasukList,
@@ -187,7 +187,7 @@ test('computeRoleNotificationBadges counts surat_masuk routed to Waka, POH KS, a
   assert.equal(regularSuperAdmin.sidebarBadges['meja-kepsek'], 0);
 });
 
-test('computeRoleNotificationBadges counts pending pengantar_lomba for Super Admin and Staf Unit', () => {
+test('computeRoleNotificationBadges counts pending pengantar_lomba for Petugas Administrasi and Staf Unit', () => {
   const pengantarLombaList = [
     { id: 'pl1', status_surat: 'Menunggu ACC', nip_pemohon: '20860016' },
     { id: 'pl2', status_surat: 'Disetujui', nip_pemohon: '20860016' },
@@ -211,7 +211,7 @@ test('computeRoleNotificationBadges counts pending pengantar_lomba for Super Adm
   assert.equal(staf.pengantarLomba, 1);
 });
 
-test('computeRoleNotificationBadges counts pending dispen_siswa for Super Admin and Staf Unit', () => {
+test('computeRoleNotificationBadges counts pending dispen_siswa for Petugas Administrasi and Staf Unit', () => {
   const dispenSiswaList = [
     { id: 'ds1', status_surat: 'Menunggu ACC', nip_pemohon: '20860016' },
     { id: 'ds2', status_surat: 'Disetujui', nip_pemohon: '20860016' },

@@ -103,7 +103,7 @@ export default function DataSiswaView({
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Modal Tambah/Edit Siswa Individu (Super Admin)
+  // Modal Tambah/Edit Siswa Individu (Petugas Administrasi)
   const [siswaModalOpen, setSiswaModalOpen] = useState(false);
   const [editingSiswa, setEditingSiswa] = useState(null);
   const [deleteSiswaTarget, setDeleteSiswaTarget] = useState(null);
@@ -121,7 +121,7 @@ export default function DataSiswaView({
     status: 'Aktif',
   });
 
-  // Modal Rombel (Super Admin)
+  // Modal Rombel (Petugas Administrasi)
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -590,7 +590,7 @@ export default function DataSiswaView({
             Data Peserta Didik TP 2026/2027
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
-            Direktori resmi {summary.totalSiswa.toLocaleString('id-ID')} siswa aktif pada {summary.totalRombel} rombel (Kelas X, XI, XII) · tersinkron langsung untuk Guru, Kepala Sekolah, dan Super Admin.
+            Direktori resmi {summary.totalSiswa.toLocaleString('id-ID')} siswa aktif pada {summary.totalRombel} rombel (Kelas X, XI, XII) · tersinkron langsung untuk Guru, Kepala Sekolah, dan Petugas Administrasi.
           </p>
         </div>
 
@@ -848,7 +848,7 @@ export default function DataSiswaView({
         {showBlankNisHint && (
           <div className="px-5 py-3 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
             <p className="leading-relaxed">
-              <strong>Info NIS Kelas XII:</strong> Nama &amp; L/P 350 siswa Kelas XII sudah sesuai daftar resmi. Karena kolom NIS Kelas XII di lampiran Excel tampil sebagai <span className="font-mono">5,41E+08</span>, angka NIS tidak dikarang—{canCrud ? 'Super Admin dapat melengkapinya langsung per siswa atau via tombol Impor NIS CSV.' : 'Super Admin dapat melengkapinya agar akurat 100%.'}
+              <strong>Info NIS Kelas XII:</strong> Nama &amp; L/P 350 siswa Kelas XII sudah sesuai daftar resmi. Karena kolom NIS Kelas XII di lampiran Excel tampil sebagai <span className="font-mono">5,41E+08</span>, angka NIS tidak dikarang—{canCrud ? 'Petugas Administrasi dapat melengkapinya langsung per siswa atau via tombol Impor NIS CSV.' : 'Petugas Administrasi dapat melengkapinya agar akurat 100%.'}
             </p>
           </div>
         )}
@@ -1114,7 +1114,7 @@ export default function DataSiswaView({
         )}
       </div>
 
-      {/* ==================== MODAL TAMBAH / EDIT SISWA (SUPER ADMIN) ==================== */}
+      {/* ==================== MODAL TAMBAH / EDIT SISWA (PETUGAS ADMINISTRASI) ==================== */}
       {canCrud && siswaModalOpen && (
         <div
           role="dialog"
@@ -1133,7 +1133,7 @@ export default function DataSiswaView({
                     {editingSiswa ? `Edit Data Siswa` : 'Tambah Peserta Didik Baru'}
                   </h2>
                   <p className="text-xs text-zinc-500">
-                    Perubahan langsung tersinkron ke seluruh Guru, Kepala Sekolah &amp; Super Admin
+                    Perubahan langsung tersinkron ke seluruh Guru, Kepala Sekolah &amp; Petugas Administrasi
                   </p>
                 </div>
               </div>
@@ -1328,7 +1328,7 @@ export default function DataSiswaView({
         </div>
       )}
 
-      {/* ==================== MODAL TAMBAH / EDIT ROMBEL (SUPER ADMIN) ==================== */}
+      {/* ==================== MODAL TAMBAH / EDIT ROMBEL (PETUGAS ADMINISTRASI) ==================== */}
       {canCrud && modalOpen && (
         <div
           role="dialog"

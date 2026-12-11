@@ -41,7 +41,7 @@ function inferGender(nama) {
 function inferProfesi(pegawai) {
   if (pegawai.role === 'Kepala Sekolah') return 'Kepala Sekolah';
   if (pegawai.jabatan) return pegawai.jabatan;
-  if (pegawai.role === 'Super Admin') return 'Staf Administrasi & Tata Usaha';
+  if (pegawai.role === 'Petugas Administrasi') return 'Staf Administrasi & Tata Usaha';
   if (pegawai.unit === 'Kesiswaan/SIS') return 'Guru Bimbingan Konseling / Kesiswaan';
   if (pegawai.unit === 'Umum/UM') return 'Tenaga Kependidikan / Administrasi';
   if (String(pegawai.nama || '').includes('S.Kom')) return 'Guru Produktif RPL / TKJ';

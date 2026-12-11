@@ -27,6 +27,12 @@ import DaftarPetugasEditor, {
   buildInitialPetugasFromRecord,
   normalizeDaftarPetugas,
 } from './DaftarPetugasEditor';
+import {
+  formatPersonName,
+  formatTimeText,
+  formatTitleCase,
+  normalizeWhitespaceAndPunctuation,
+} from '../utils/letterAutoFormat';
 
 const getTodayString = () => {
   const now = new Date();
@@ -517,7 +523,7 @@ export default function SuratModal({
       unit_pengirim: formData.unit_pengirim || UNIT_OPTIONS[0],
       nomor_surat: uniquePair.nomor_surat,
       lampiran: formData.berkas_nama ? '1 Berkas Scan' : '-',
-      perihal: formData.perihal.trim(),
+      perihal: formatTitleCase(formData.perihal),
       sifat_surat: SIFAT_SURAT_OPTIONS.includes(formData.sifat_surat)
         ? formData.sifat_surat
         : 'Biasa',
@@ -545,9 +551,9 @@ export default function SuratModal({
             keepStatus === 'Diteruskan ke POH KS'
               ? 'Diterima'
               : keepStatus,
-          asal_surat: formData.pihak_terkait.trim(),
+          asal_surat: formatTitleCase(formData.pihak_terkait),
           kategori_surat_masuk: formData.kategori_surat_masuk,
-          ditujukan_kepada_utama: 'Super Admin / Tata Usaha',
+          ditujukan_kepada_utama: 'Petugas Administrasi / Tata Usaha',
           tujuan_disposisi_role: 'admin_tu',
           tujuan_poh_nip: '',
           tujuan_poh_nama: '',
@@ -586,7 +592,7 @@ export default function SuratModal({
       await onSubmit({
         ...basePayload,
         status_surat: finalStatusMasuk,
-        asal_surat: formData.pihak_terkait.trim(),
+        asal_surat: formatTitleCase(formData.pihak_terkait),
         kategori_surat_masuk: formData.kategori_surat_masuk || 'kepsek',
         ditujukan_kepada_utama:
           formData.ditujukan_kepada_utama ||
@@ -605,19 +611,21 @@ export default function SuratModal({
       });
     } else {
       const cleanPetugas = normalizeDaftarPetugas(formData.daftar_petugas);
+      const cleanTempat = formatTitleCase(formData.tempat_kegiatan);
       await onSubmit({
         ...basePayload,
-        ditujukan_kepada: formData.pihak_terkait.trim(),
+        ditujukan_kepada: formatTitleCase(formData.pihak_terkait),
         kategori_rekap: formData.kategori_rekap || 'Surat Keluar',
-        judul_surat: String(formData.judul_surat || '').trim().toUpperCase() || 'SURAT TUGAS',
+        judul_surat:
+          normalizeWhitespaceAndPunctuation(formData.judul_surat).toUpperCase() || 'SURAT TUGAS',
         tgl_penandatanganan: formData.tgl_penandatanganan || formData.tgl_surat.trim(),
         penandatangan_tipe: formData.penandatangan_tipe || 'ks',
-        jabatan_penandatangan: String(formData.jabatan_penandatangan || '').trim(),
-        nama_penandatangan: String(formData.nama_penandatangan || '').trim(),
+        jabatan_penandatangan: formatTitleCase(formData.jabatan_penandatangan),
+        nama_penandatangan: formatPersonName(formData.nama_penandatangan),
         nip_penandatangan: String(formData.nip_penandatangan || '').trim(),
-        ...(formData.waktu_kegiatan ? { waktu_kegiatan: formData.waktu_kegiatan.trim() } : {}),
-        ...(formData.tempat_kegiatan
-          ? { tempat_kegiatan: formData.tempat_kegiatan.trim(), tempat: formData.tempat_kegiatan.trim() }
+        ...(formData.waktu_kegiatan ? { waktu_kegiatan: formatTimeText(formData.waktu_kegiatan) } : {}),
+        ...(cleanTempat
+          ? { tempat_kegiatan: cleanTempat, tempat: cleanTempat }
           : {}),
         ...(cleanPetugas.length > 0 ? { daftar_petugas: cleanPetugas } : {}),
       });
@@ -732,8 +740,8 @@ export default function SuratModal({
                     <span className="text-zinc-500 shrink-0">Tujuan ACC</span>
                     <span className="text-emerald-400 font-semibold text-right">
                       {isPermintaanMasuk
-                        ? 'Langsung Super Admin TU'
-                        : formData.ditujukan_kepada_utama || 'Kepala Sekolah & Super Admin'}
+                        ? 'Langsung Petugas Administrasi TU'
+                        : formData.ditujukan_kepada_utama || 'Kepala Sekolah & Petugas Administrasi'}
                     </span>
                   </div>
                   {!isPermintaanMasuk && (
@@ -879,7 +887,7 @@ export default function SuratModal({
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'siswa-alumni', label: 'Siswa & Alumni', hint: 'Surat Keterangan, SKKB, Alumni' },
+                    { id: 'siswa-alumni', label: 'Siswa & Alumni', hint: 'Surat Keterangan, SKKB Tel-U & UTBK' },
                     { id: 'mahasiswa', label: 'Mahasiswa', hint: 'Observasi, Penelitian, Magang' },
                   ].map((opt) => {
                     const active = formData.kategori_surat_masuk === opt.id;
@@ -910,14 +918,15 @@ export default function SuratModal({
                   <span className="text-[11px] text-zinc-400 mr-1">Isi cepat perihal:</span>
                   {(formData.kategori_surat_masuk === 'mahasiswa'
                     ? [
-                        'Permintaan Surat Mahasiswa (Observasi / Penelitian / Magang)',
+                        'Surat Mahasiswa Observasi',
+                        'Mahasiswa Penelitian',
                       ]
                     : [
                         'Surat Keterangan Siswa Aktif',
                         'Surat Pengganti Kartu Pelajar',
-                        'Surat SKKB (Kelakuan Baik)',
-                        'Surat Rekomendasi DIGI UP',
-                        'Surat Keterangan Alumni',
+                        'Surat Keterangan Tidak Ada UN / SKHUN',
+                        'Surat SKKB Tel-U',
+                        'Surat SKKB UTBK',
                       ]
                   ).map((preset) => (
                     <button
@@ -1047,10 +1056,10 @@ export default function SuratModal({
               </div>
             </div>
 
-            {/* Tujuan Surat Masuk: Kepala Sekolah atau Waka (khusus Surat Masuk Dinas; Permintaan Surat langsung di-ACC Super Admin) */}
+            {/* Tujuan Surat Masuk: Kepala Sekolah atau Waka (khusus Surat Masuk Dinas; Permintaan Surat langsung di-ACC Petugas Administrasi) */}
             {isMasuk && isPermintaanMasuk ? (
               <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
-                <strong className="text-zinc-900">ACC Langsung Super Admin:</strong> Permintaan surat ini tidak memerlukan ACC Kepala Sekolah atau Waka dan langsung diproses oleh Tata Usaha.
+                <strong className="text-zinc-900">ACC Langsung Petugas Administrasi:</strong> Permintaan surat ini tidak memerlukan ACC Kepala Sekolah atau Waka dan langsung diproses oleh Tata Usaha.
               </div>
             ) : isMasuk ? (
               <div className="p-3.5 rounded-xl bg-red-50/60 border border-red-200/80 space-y-3">
@@ -1228,10 +1237,10 @@ export default function SuratModal({
                   <option value="Surat Siswa Aktif">Surat Siswa Aktif</option>
                   <option value="Surat Pengganti Kartu Pelajar">Surat Pengganti Kartu Pelajar</option>
                   <option value="Surat Tidak Ada UN / SKHUN">Surat Tidak Ada UN / SKHUN</option>
-                  <option value="Surat SKKB">Surat SKKB (Kelakuan Baik)</option>
-                  <option value="Permintaan Surat Mahasiswa">Permintaan Surat Mahasiswa</option>
-                  <option value="Surat Rekomendasi DIGI UP">Surat Rekomendasi DIGI UP</option>
-                  <option value="Surat Alumni">Surat Alumni</option>
+                  <option value="Surat SKKB Tel-U">Surat SKKB Tel-U</option>
+                  <option value="Surat SKKB UTBK">Surat SKKB UTBK</option>
+                  <option value="Surat Mahasiswa Observasi">Surat Mahasiswa Observasi</option>
+                  <option value="Mahasiswa Penelitian">Mahasiswa Penelitian</option>
                   <option value="Surat Keluar Lainnya">Surat Keluar Lainnya</option>
                 </select>
               </div>
@@ -1251,6 +1260,10 @@ export default function SuratModal({
                 maxLength={150}
                 value={formData.pihak_terkait}
                 onChange={(e) => handleChange('pihak_terkait', e.target.value)}
+                onBlur={() =>
+                  formData.pihak_terkait.trim() &&
+                  handleChange('pihak_terkait', formatTitleCase(formData.pihak_terkait))
+                }
                 placeholder={
                   isMasuk
                     ? formData.kategori_surat_masuk === 'siswa-alumni'
@@ -1290,6 +1303,10 @@ export default function SuratModal({
                 maxLength={500}
                 value={formData.perihal}
                 onChange={(e) => handleChange('perihal', e.target.value)}
+                onBlur={() =>
+                  formData.perihal.trim() &&
+                  handleChange('perihal', formatTitleCase(formData.perihal))
+                }
                 placeholder={
                   isMasuk
                     ? 'Tuliskan ringkasan isi surat masuk, mis. Undangan koordinasi LKS'
@@ -1322,6 +1339,13 @@ export default function SuratModal({
                     maxLength={120}
                     value={formData.judul_surat}
                     onChange={(e) => handleChange('judul_surat', e.target.value)}
+                    onBlur={() =>
+                      formData.judul_surat.trim() &&
+                      handleChange(
+                        'judul_surat',
+                        normalizeWhitespaceAndPunctuation(formData.judul_surat).toUpperCase()
+                      )
+                    }
                     placeholder="Contoh: SURAT TUGAS / SURAT REKOMENDASI / SURAT PENGANTAR LOMBA"
                     className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide rounded-xl border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none"
                   />
@@ -1373,6 +1397,10 @@ export default function SuratModal({
                         type="text"
                         value={formData.waktu_kegiatan}
                         onChange={(e) => handleChange('waktu_kegiatan', e.target.value)}
+                        onBlur={() =>
+                          formData.waktu_kegiatan.trim() &&
+                          handleChange('waktu_kegiatan', formatTimeText(formData.waktu_kegiatan))
+                        }
                         placeholder="Contoh: 08:00 WIB s.d. Selesai atau 08:00 - 12:00 WIB"
                         className="w-full h-9 px-3 text-xs rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
                       />
@@ -1389,6 +1417,10 @@ export default function SuratModal({
                         type="text"
                         value={formData.tempat_kegiatan}
                         onChange={(e) => handleChange('tempat_kegiatan', e.target.value)}
+                        onBlur={() =>
+                          formData.tempat_kegiatan.trim() &&
+                          handleChange('tempat_kegiatan', formatTitleCase(formData.tempat_kegiatan))
+                        }
                         placeholder="Contoh: Ruang D.1.2 SMK Telkom Purwokerto"
                         className="w-full h-9 px-3 text-xs rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
                       />

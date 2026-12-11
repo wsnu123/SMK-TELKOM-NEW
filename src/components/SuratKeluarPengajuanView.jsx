@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -7,25 +7,42 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  Eye,
   FileCheck2,
+  FileText,
   Loader2,
   MapPin,
+  Paperclip,
   Pencil,
   Plus,
   Printer,
   ScrollText,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Trophy,
+  Upload,
   User,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
-import { ensureUniqueSequentialSurat, generateAutoNomorSurat, UNIT_OPTIONS } from '../firebase';
+import {
+  ensureUniqueSequentialSurat,
+  generateAutoNomorSurat,
+  UNIT_OPTIONS,
+  WAKA_PEJABAT_CONFIG,
+} from '../firebase';
+import { getDisposisiUnitsForUser } from '../seeds/pegawaiDirectory';
+import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 import { resolveJudulSurat } from '../utils/exportAndPrint';
+import {
+  formatSentenceCase,
+  formatTitleCase,
+  normalizeWhitespaceAndPunctuation,
+} from '../utils/letterAutoFormat';
 import ReportExportBar from './ReportExportBar';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
 import DaftarPetugasEditor, {
@@ -186,6 +203,28 @@ function getStatusBadgeMeta(rawStatus) {
 
 const ADMIN_STATUS_OPTIONS = ['Menunggu Diproses', 'Disetujui', 'Selesai', 'Ditolak'];
 
+const WAKA_MONITOR_OPTIONS = Object.values(WAKA_PEJABAT_CONFIG);
+
+function buildTujuanPengajuanLabel(tujuanPengajuan, tujuanWakaUnits = []) {
+  if (tujuanPengajuan !== 'waka_super_admin') return 'Petugas Administrasi';
+  const units = Array.isArray(tujuanWakaUnits) ? tujuanWakaUnits.filter(Boolean) : [];
+  if (units.length === 0 || units.includes('ALL')) {
+    return 'Waka & Petugas Administrasi (Semua Waka)';
+  }
+  const names = units
+    .map((u) => WAKA_MONITOR_OPTIONS.find((w) => w.unit === u)?.jabatan || u.split('/')[0])
+    .filter(Boolean);
+  return `Waka & Petugas Administrasi (${names.join(', ')})`;
+}
+
+function toggleWakaUnitSelection(currentUnits = [], targetUnit) {
+  const withoutAll = (currentUnits || []).filter((u) => u !== 'ALL');
+  const next = withoutAll.includes(targetUnit)
+    ? withoutAll.filter((u) => u !== targetUnit)
+    : [...withoutAll, targetUnit];
+  return next.length > 0 ? next : ['ALL'];
+}
+
 export default function SuratKeluarPengajuanView({
   user,
   loading = false,
@@ -213,12 +252,16 @@ export default function SuratKeluarPengajuanView({
   onCopyNomor,
   onPrintSurat,
   onOpenPrintPreview,
+  onPreviewAttachment,
   onShowToast,
 }) {
-  // Pemilah tab kategori untuk Super Admin: Surat Tugas vs Surat Pengantar Lomba vs Surat Dispen Siswa
+  // Pemilah tab kategori untuk Petugas Administrasi: Surat Tugas vs Surat Pengantar Lomba vs Surat Dispen Siswa
   const [adminCategoryTab, setAdminCategoryTab] = useState('surat-tugas');
+  // Pemilah tab khusus Waka: Pantauan Pengajuan Karyawan (read-only) vs Pengajuan Saya
+  const [wakaViewTab, setWakaViewTab] = useState('pantauan');
+  const [detailMonitorTarget, setDetailMonitorTarget] = useState(null);
 
-  // Form Pengajuan (Role Karyawan / Non-Super Admin)
+  // Form Pengajuan (Role Karyawan / Non-Petugas Administrasi)
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
   const [perihal, setPerihal] = useState('');
   const [tglKegiatan, setTglKegiatan] = useState(getTodayIso());
@@ -226,6 +269,12 @@ export default function SuratKeluarPengajuanView({
   const [jamSelesai, setJamSelesai] = useState('12:00');
   const [jamSampaiSelesai, setJamSampaiSelesai] = useState(false);
   const [tempat, setTempat] = useState('');
+  const [tujuanPengajuan, setTujuanPengajuan] = useState('super_admin'); // 'super_admin' | 'waka_super_admin'
+  const [tujuanWakaUnits, setTujuanWakaUnits] = useState(['ALL']);
+  const [lampiranFile, setLampiranFile] = useState(null); // { name, type, url }
+  const [lampiranUploading, setLampiranUploading] = useState(false);
+  const [lampiranError, setLampiranError] = useState('');
+  const lampiranInputRef = useRef(null);
   const [daftarPetugas, setDaftarPetugas] = useState(() =>
     user?.nama || user?.nip
       ? [{ nama: user?.nama || '', nip: user?.nip || '', keterangan: '' }]
@@ -243,6 +292,12 @@ export default function SuratKeluarPengajuanView({
   const [editOwnJamSelesai, setEditOwnJamSelesai] = useState('12:00');
   const [editOwnSampaiSelesai, setEditOwnSampaiSelesai] = useState(false);
   const [editOwnTempat, setEditOwnTempat] = useState('');
+  const [editOwnTujuanPengajuan, setEditOwnTujuanPengajuan] = useState('super_admin');
+  const [editOwnTujuanWakaUnits, setEditOwnTujuanWakaUnits] = useState(['ALL']);
+  const [editOwnLampiran, setEditOwnLampiran] = useState(null);
+  const [editOwnLampiranUploading, setEditOwnLampiranUploading] = useState(false);
+  const [editOwnLampiranError, setEditOwnLampiranError] = useState('');
+  const editOwnLampiranInputRef = useRef(null);
   const [editOwnDaftarPetugas, setEditOwnDaftarPetugas] = useState([]);
   const [editOwnError, setEditOwnError] = useState('');
   const [isSavingOwnEdit, setIsSavingOwnEdit] = useState(false);
@@ -269,7 +324,7 @@ export default function SuratKeluarPengajuanView({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  // Modal Proses / Setujui (Role Super Admin)
+  // Modal Proses / Setujui (Role Petugas Administrasi)
   const [processTarget, setProcessTarget] = useState(null);
   const [processStatus, setProcessStatus] = useState('Disetujui');
   const [processJudulSurat, setProcessJudulSurat] = useState('SURAT TUGAS');
@@ -287,7 +342,7 @@ export default function SuratKeluarPengajuanView({
   const [processError, setProcessError] = useState('');
   const [isSavingProcess, setIsSavingProcess] = useState(false);
 
-  // Pencarian, Filter & Modal ACC Surat Pengantar Lomba (Role Super Admin)
+  // Pencarian, Filter & Modal ACC Surat Pengantar Lomba (Role Petugas Administrasi)
   const [lombaSearchQuery, setLombaSearchQuery] = useState('');
   const [lombaStatusFilter, setLombaStatusFilter] = useState('ALL');
   const [lombaTarget, setLombaTarget] = useState(null);
@@ -300,7 +355,7 @@ export default function SuratKeluarPengajuanView({
   const [deleteLombaTarget, setDeleteLombaTarget] = useState(null);
   const [deletingLomba, setDeletingLomba] = useState(false);
 
-  // Pencarian, Filter & Modal ACC Surat Dispen Siswa (Role Super Admin)
+  // Pencarian, Filter & Modal ACC Surat Dispen Siswa (Role Petugas Administrasi)
   const [dispenSearchQuery, setDispenSearchQuery] = useState('');
   const [dispenStatusFilter, setDispenStatusFilter] = useState('ALL');
   const [dispenTarget, setDispenTarget] = useState(null);
@@ -324,33 +379,11 @@ export default function SuratKeluarPengajuanView({
     return map;
   }, [pegawaiList]);
 
-  // Daftar surat keluar yang diurutkan dari pengajuan paling baru
-  const scopedList = useMemo(() => {
-    const myNip = String(user?.nip || '').trim().toLowerCase();
-    const base = canManageCrud
-      ? suratKeluarList
-      : suratKeluarList.filter((item) => {
-          const ownerCandidates = [
-            item.nip_pemohon,
-            item.pengaju_nip,
-            item.created_by,
-            item.created_by_nip,
-            item.submitted_by_nip,
-            item.nip,
-          ];
-          const inPetugas =
-            Array.isArray(item.daftar_petugas) &&
-            item.daftar_petugas.some(
-              (p) => String(p?.nip || '').trim().toLowerCase() === myNip
-            );
-          return (
-            Boolean(myNip) &&
-            (ownerCandidates.some((c) => String(c || '').trim().toLowerCase() === myNip) ||
-              inPetugas)
-          );
-        });
+  const isWakaMonitorMode = isWaka && !canManageCrud;
+  const isWakaMonitorTab = isWakaMonitorMode && wakaViewTab === 'pantauan';
 
-    return [...base].sort((a, b) => {
+  const sortSuratKeluarDesc = (list) =>
+    [...list].sort((a, b) => {
       const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
       if (timeDiff !== 0) return timeDiff;
       const dateDiff = String(b.tgl_kegiatan || b.tgl_surat || '').localeCompare(
@@ -361,7 +394,53 @@ export default function SuratKeluarPengajuanView({
         numeric: true,
       });
     });
-  }, [suratKeluarList, canManageCrud, user?.nip]);
+
+  // Daftar pengajuan milik akun yang sedang login (atau ikut ditugaskan)
+  const myOwnList = useMemo(() => {
+    const myNip = String(user?.nip || '').trim().toLowerCase();
+    const filtered = suratKeluarList.filter((item) => {
+      const ownerCandidates = [
+        item.nip_pemohon,
+        item.pengaju_nip,
+        item.created_by,
+        item.created_by_nip,
+        item.submitted_by_nip,
+        item.nip,
+      ];
+      const inPetugas =
+        Array.isArray(item.daftar_petugas) &&
+        item.daftar_petugas.some(
+          (p) => String(p?.nip || '').trim().toLowerCase() === myNip
+        );
+      return (
+        Boolean(myNip) &&
+        (ownerCandidates.some((c) => String(c || '').trim().toLowerCase() === myNip) || inPetugas)
+      );
+    });
+    return sortSuratKeluarDesc(filtered);
+  }, [suratKeluarList, user?.nip]);
+
+  // Daftar pengajuan karyawan yang ditujukan ke Waka & Petugas Administrasi (khusus pantauan Waka - read only)
+  const wakaMonitoredList = useMemo(() => {
+    if (!isWakaMonitorMode) return [];
+    const wakaUnits = getDisposisiUnitsForUser(user);
+    const filtered = suratKeluarList.filter((item) => {
+      if (String(item.tujuan_pengajuan || '') !== 'waka_super_admin') return false;
+      const targetUnits = Array.isArray(item.tujuan_waka_units)
+        ? item.tujuan_waka_units.filter(Boolean)
+        : [];
+      if (targetUnits.length === 0 || targetUnits.includes('ALL')) return true;
+      return targetUnits.some((u) => wakaUnits.includes(u));
+    });
+    return sortSuratKeluarDesc(filtered);
+  }, [suratKeluarList, isWakaMonitorMode, user]);
+
+  // Daftar surat keluar aktif sesuai peran & tab
+  const scopedList = useMemo(() => {
+    if (canManageCrud) return sortSuratKeluarDesc(suratKeluarList);
+    if (isWakaMonitorTab) return wakaMonitoredList;
+    return myOwnList;
+  }, [canManageCrud, isWakaMonitorTab, suratKeluarList, wakaMonitoredList, myOwnList]);
 
   const metrics = useMemo(() => {
     let menunggu = 0;
@@ -416,7 +495,7 @@ export default function SuratKeluarPengajuanView({
     });
   }, [scopedList, searchQuery, statusFilter, pegawaiByNip]);
 
-  // Daftar Surat Pengantar Lomba (urut terbaru — khusus Super Admin pada menu Surat Keluar)
+  // Daftar Surat Pengantar Lomba (urut terbaru — khusus Petugas Administrasi pada menu Surat Keluar)
   const sortedLombaList = useMemo(() => {
     return [...(pengantarLombaList || [])].sort((a, b) => {
       const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
@@ -471,7 +550,7 @@ export default function SuratKeluarPengajuanView({
     });
   }, [sortedLombaList, lombaSearchQuery, lombaStatusFilter]);
 
-  // Daftar Surat Dispen Siswa (urut terbaru — khusus Super Admin pada menu Surat Keluar)
+  // Daftar Surat Dispen Siswa (urut terbaru — khusus Petugas Administrasi pada menu Surat Keluar)
   const sortedDispenList = useMemo(() => {
     return [...(dispenSiswaList || [])].sort((a, b) => {
       const timeDiff = getCreatedMillis(b) - getCreatedMillis(a);
@@ -588,20 +667,38 @@ export default function SuratKeluarPengajuanView({
         nip: user?.nip || '',
         keterangan: '',
       });
+      const cleanJudul =
+        normalizeWhitespaceAndPunctuation(judulSurat).toUpperCase() || 'SURAT TUGAS';
+      const cleanPerihal = formatTitleCase(perihal);
+      const cleanTempat = formatTitleCase(tempat);
+      const resolvedWakaUnits =
+        tujuanPengajuan === 'waka_super_admin'
+          ? tujuanWakaUnits.length > 0
+            ? tujuanWakaUnits
+            : ['ALL']
+          : [];
+      const resolvedTujuanLabel = buildTujuanPengajuanLabel(tujuanPengajuan, resolvedWakaUnits);
       await onSubmitPengajuan({
         nip_pemohon: user?.nip || '',
         nama_pemohon: user?.nama || '',
         unit_pengirim: user?.unit || UNIT_OPTIONS[0],
-        judul_surat: judulSurat.trim().toUpperCase() || 'SURAT TUGAS',
-        perihal: perihal.trim(),
+        judul_surat: cleanJudul,
+        perihal: cleanPerihal,
         tgl_kegiatan: tglKegiatan,
         tgl_surat: tglKegiatan,
         tgl_surat_masuk: getTodayIso(),
         jam_mulai: normMulai,
         jam_selesai: jamSampaiSelesai ? 'selesai' : normSelesai,
         waktu_kegiatan: waktuFormatted,
-        tempat: tempat.trim(),
-        ditujukan_kepada: tempat.trim(),
+        tempat: cleanTempat,
+        ditujukan_kepada: cleanTempat,
+        tujuan_pengajuan: tujuanPengajuan,
+        tujuan_waka_units: resolvedWakaUnits,
+        tujuan_waka_label: resolvedTujuanLabel,
+        lampiran: lampiranFile?.name ? '1 Berkas Lampiran' : '-',
+        berkas_nama: lampiranFile?.name || null,
+        berkas_tipe: lampiranFile?.type || null,
+        berkas_url: lampiranFile?.url || null,
         keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
         daftar_petugas: cleanPetugas,
         sumber_pengajuan: 'karyawan',
@@ -615,6 +712,10 @@ export default function SuratKeluarPengajuanView({
       setJudulSurat('SURAT TUGAS');
       setPerihal('');
       setTempat('');
+      setTujuanPengajuan('super_admin');
+      setTujuanWakaUnits(['ALL']);
+      setLampiranFile(null);
+      setLampiranError('');
       setDaftarPetugas(
         user?.nama || user?.nip
           ? [{ nama: user?.nama || '', nip: user?.nip || '', keterangan: '' }]
@@ -626,6 +727,49 @@ export default function SuratKeluarPengajuanView({
       setJamSampaiSelesai(false);
     } finally {
       setIsSubmittingForm(false);
+    }
+  };
+
+  const handleUploadLampiran = async (event, mode = 'create') => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const setErr = mode === 'edit' ? setEditOwnLampiranError : setLampiranError;
+    const setBusy = mode === 'edit' ? setEditOwnLampiranUploading : setLampiranUploading;
+    const setFile = mode === 'edit' ? setEditOwnLampiran : setLampiranFile;
+    setErr('');
+
+    const lower = String(file.name || '').toLowerCase();
+    const validType =
+      file.type === 'application/pdf' ||
+      file.type.startsWith('image/') ||
+      file.type === 'application/msword' ||
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      /\.(pdf|jpe?g|png|webp|docx?)$/i.test(lower);
+
+    if (!validType) {
+      setErr('Format lampiran harus PDF, JPG, PNG, WEBP, DOC, atau DOCX.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > MAX_SERVER_UPLOAD_BYTES) {
+      setErr('Ukuran lampiran maksimal 10 MB.');
+      event.target.value = '';
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const uploaded = await uploadAttachmentFile(file);
+      setFile({
+        name: uploaded.name || file.name.slice(0, 175),
+        type: uploaded.type || file.type || 'application/octet-stream',
+        url: uploaded.url,
+      });
+    } catch (err) {
+      setErr(err?.message || 'Gagal mengunggah berkas lampiran ke server.');
+    } finally {
+      setBusy(false);
+      event.target.value = '';
     }
   };
 
@@ -641,6 +785,24 @@ export default function SuratKeluarPengajuanView({
     setEditOwnJamSelesai(parsedWaktu.jamSelesai);
     setEditOwnSampaiSelesai(parsedWaktu.sampaiSelesai);
     setEditOwnTempat(item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || '');
+    setEditOwnTujuanPengajuan(
+      item.tujuan_pengajuan === 'waka_super_admin' ? 'waka_super_admin' : 'super_admin'
+    );
+    setEditOwnTujuanWakaUnits(
+      Array.isArray(item.tujuan_waka_units) && item.tujuan_waka_units.length > 0
+        ? item.tujuan_waka_units
+        : ['ALL']
+    );
+    setEditOwnLampiran(
+      item.berkas_nama
+        ? {
+            name: item.berkas_nama,
+            type: item.berkas_tipe || 'application/octet-stream',
+            url: item.berkas_url || null,
+          }
+        : null
+    );
+    setEditOwnLampiranError('');
     setEditOwnDaftarPetugas(buildInitialPetugasFromRecord(item, pegawaiByNip));
     setEditOwnError('');
   };
@@ -690,16 +852,37 @@ export default function SuratKeluarPengajuanView({
         normOwnSelesai,
         editOwnSampaiSelesai
       );
+      const cleanOwnJudul =
+        normalizeWhitespaceAndPunctuation(editOwnJudulSurat).toUpperCase() || 'SURAT TUGAS';
+      const cleanOwnPerihal = formatTitleCase(editOwnPerihal);
+      const cleanOwnTempat = formatTitleCase(editOwnTempat);
+      const resolvedEditWakaUnits =
+        editOwnTujuanPengajuan === 'waka_super_admin'
+          ? editOwnTujuanWakaUnits.length > 0
+            ? editOwnTujuanWakaUnits
+            : ['ALL']
+          : [];
+      const resolvedEditTujuanLabel = buildTujuanPengajuanLabel(
+        editOwnTujuanPengajuan,
+        resolvedEditWakaUnits
+      );
       await onProcessPengajuan(editOwnTarget, {
-        judul_surat: editOwnJudulSurat.trim().toUpperCase() || 'SURAT TUGAS',
-        perihal: editOwnPerihal.trim(),
+        judul_surat: cleanOwnJudul,
+        perihal: cleanOwnPerihal,
         tgl_kegiatan: editOwnTgl,
         tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTarget.tgl_surat || editOwnTgl,
         jam_mulai: normOwnMulai,
         jam_selesai: editOwnSampaiSelesai ? 'selesai' : normOwnSelesai,
         waktu_kegiatan: waktuFormatted,
-        tempat: editOwnTempat.trim(),
-        ditujukan_kepada: editOwnTempat.trim(),
+        tempat: cleanOwnTempat,
+        ditujukan_kepada: cleanOwnTempat,
+        tujuan_pengajuan: editOwnTujuanPengajuan,
+        tujuan_waka_units: resolvedEditWakaUnits,
+        tujuan_waka_label: resolvedEditTujuanLabel,
+        lampiran: editOwnLampiran?.name ? '1 Berkas Lampiran' : '-',
+        berkas_nama: editOwnLampiran?.name || null,
+        berkas_tipe: editOwnLampiran?.type || null,
+        berkas_url: editOwnLampiran?.url || null,
         keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
         daftar_petugas: cleanPetugas,
         peserta_tambahan: '',
@@ -713,7 +896,7 @@ export default function SuratKeluarPengajuanView({
     }
   };
 
-  // ==================== PROSES / SETUJUI (SUPER ADMIN) ====================
+  // ==================== PROSES / SETUJUI (PETUGAS ADMINISTRASI) ====================
 
   const openProcessModal = (item) => {
     const currentNorm = normalizeStatusPengajuan(item.status_surat);
@@ -805,9 +988,12 @@ export default function SuratKeluarPengajuanView({
         processTglKegiatan ||
         getTodayIso();
 
+      const cleanProcJudul =
+        normalizeWhitespaceAndPunctuation(processJudulSurat).toUpperCase() || 'SURAT TUGAS';
+      const cleanProcTempat = formatTitleCase(processTempat) || processTarget.tempat || '';
       await onProcessPengajuan(processTarget, {
         status_surat: processStatus,
-        judul_surat: processJudulSurat.trim().toUpperCase() || 'SURAT TUGAS',
+        judul_surat: cleanProcJudul,
         nomor_surat: processNomor.trim(),
         tgl_kegiatan: processTglKegiatan || processTarget.tgl_kegiatan || resolvedTglSurat,
         tgl_surat: resolvedTglSurat,
@@ -815,9 +1001,9 @@ export default function SuratKeluarPengajuanView({
         jam_mulai: normProcMulai,
         jam_selesai: processJamSampaiSelesai ? 'selesai' : normProcSelesai,
         waktu_kegiatan: waktuFormatted,
-        tempat: processTempat.trim() || processTarget.tempat || '',
-        ditujukan_kepada: processTempat.trim() || processTarget.ditujukan_kepada || '',
-        catatan_admin: processCatatan.trim(),
+        tempat: cleanProcTempat,
+        ditujukan_kepada: cleanProcTempat || processTarget.ditujukan_kepada || '',
+        catatan_admin: formatSentenceCase(processCatatan, { multiline: false }),
         keterangan_petugas: cleanPetugas[0]?.keterangan || '-',
         daftar_petugas: cleanPetugas,
         peserta_tambahan: '',
@@ -825,7 +1011,7 @@ export default function SuratKeluarPengajuanView({
         jabatan_penandatangan: String(processPenandatangan.jabatan_penandatangan || '').trim(),
         nama_penandatangan: String(processPenandatangan.nama_penandatangan || '').trim(),
         nip_penandatangan: String(processPenandatangan.nip_penandatangan || '').trim(),
-        diproses_oleh: user?.nama || 'Super Admin',
+        diproses_oleh: user?.nama || 'Petugas Administrasi',
         diproses_pada: new Date().toISOString(),
       });
       setProcessTarget(null);
@@ -836,7 +1022,7 @@ export default function SuratKeluarPengajuanView({
     }
   };
 
-  // ==================== PROSES / ACC PENGANTAR LOMBA (SUPER ADMIN) ====================
+  // ==================== PROSES / ACC PENGANTAR LOMBA (PETUGAS ADMINISTRASI) ====================
 
   const buildNextLombaPair = (item, tglSuratOverride) => {
     const combinedExisting = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
@@ -924,7 +1110,7 @@ export default function SuratKeluarPengajuanView({
   const isAdminLombaTab = canManageCrud && adminCategoryTab === 'pengantar-lomba';
   const isAdminDispenTab = canManageCrud && adminCategoryTab === 'dispen-siswa';
 
-  // ==================== PROSES / ACC SURAT DISPEN SISWA (SUPER ADMIN) ====================
+  // ==================== PROSES / ACC SURAT DISPEN SISWA (PETUGAS ADMINISTRASI) ====================
 
   const buildNextDispenPair = (item, tglSuratOverride) => {
     const combinedExisting = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
@@ -986,8 +1172,10 @@ export default function SuratKeluarPengajuanView({
         status_surat: dispenStatus,
         no_urut: dispenNoUrut.trim(),
         nomor_surat: dispenNomor.trim(),
-        keterangan_kegiatan: dispenKeterangan.trim() || '-',
-        catatan_admin: dispenNote.trim(),
+        keterangan_kegiatan: dispenKeterangan.trim()
+          ? formatSentenceCase(dispenKeterangan, { multiline: false })
+          : '-',
+        catatan_admin: formatSentenceCase(dispenNote, { multiline: false }),
         tgl_penandatanganan: dispenSig.tanggal_surat || dispenTarget.tgl_surat,
         penandatangan_tipe: dispenSig.penandatangan_tipe,
         jabatan_penandatangan: dispenSig.jabatan_penandatangan,
@@ -1034,12 +1222,18 @@ export default function SuratKeluarPengajuanView({
           </div>
 
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
-            {canManageCrud ? 'Surat Keluar' : 'Pengajuan Surat Keluar'}
+            {canManageCrud
+              ? 'Surat Keluar'
+              : isWakaMonitorMode
+              ? 'Surat Keluar & Pantauan Waka'
+              : 'Pengajuan Surat Keluar'}
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             {canManageCrud
               ? 'Kelola pengajuan Surat Tugas, Surat Pengantar Lomba, dan Surat Dispen Siswa secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
-              : 'Ajukan surat kegiatan secara langsung ke Tata Usaha (Super Admin) dan pantau status serta nomor surat yang diterbitkan.'}
+              : isWakaMonitorTab
+              ? 'Mode Pantau Waka (Lihat Saja): memantau pengajuan surat keluar karyawan beserta lampiran. Pengeditan, penomoran, dan pencetakan hanya oleh Petugas Administrasi.'
+              : 'Ajukan surat kegiatan beserta lampiran ke Petugas Administrasi (atau sekalian pantauan Waka). Penerbitan nomor, pengeditan akhir, dan cetak dilakukan oleh Petugas Administrasi.'}
           </p>
         </div>
 
@@ -1055,7 +1249,62 @@ export default function SuratKeluarPengajuanView({
         )}
       </div>
 
-      {/* PEMILAH JENIS SURAT KELUAR (KHUSUS SUPER ADMIN: SURAT TUGAS vs SURAT PENGANTAR LOMBA) */}
+      {/* Tab Pemilah Khusus Waka: Pantauan Pengajuan Karyawan (Read-Only) vs Pengajuan Saya */}
+      {isWakaMonitorMode && (
+        <div
+          role="tablist"
+          aria-label="Pilah tampilan Surat Keluar Waka"
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-100 border border-zinc-200/80 rounded-xl"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wakaViewTab === 'pantauan'}
+            onClick={() => setWakaViewTab('pantauan')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
+              wakaViewTab === 'pantauan'
+                ? 'bg-white text-zinc-950 shadow-xs'
+                : 'text-zinc-600 hover:text-zinc-950'
+            }`}
+          >
+            <Eye
+              className={`w-4 h-4 shrink-0 ${
+                wakaViewTab === 'pantauan' ? 'text-indigo-600' : 'text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>Pantauan Pengajuan Karyawan</span>
+            <span className="font-mono text-xs tabular-nums text-zinc-500">
+              {wakaMonitoredList.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wakaViewTab === 'saya'}
+            onClick={() => setWakaViewTab('saya')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
+              wakaViewTab === 'saya'
+                ? 'bg-white text-zinc-950 shadow-xs'
+                : 'text-zinc-600 hover:text-zinc-950'
+            }`}
+          >
+            <Send
+              className={`w-4 h-4 shrink-0 ${
+                wakaViewTab === 'saya' ? 'text-[#CD0B20]' : 'text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>Pengajuan Saya</span>
+            <span className="font-mono text-xs tabular-nums text-zinc-500">
+              {myOwnList.length}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* PEMILAH JENIS SURAT KELUAR (KHUSUS PETUGAS ADMINISTRASI: SURAT TUGAS vs SURAT PENGANTAR LOMBA) */}
       {canManageCrud && (
         <div
           role="tablist"
@@ -1199,7 +1448,7 @@ export default function SuratKeluarPengajuanView({
                   Daftar Surat Pengantar Lomba
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Super Admin.
+                  Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Petugas Administrasi.
                 </p>
               </div>
 
@@ -1487,7 +1736,7 @@ export default function SuratKeluarPengajuanView({
                   Daftar Surat Dispen Siswa
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Super Admin.
+                  Diisi manual oleh karyawan, lalu di-ACC, diberi nomor resmi, dan dicetak langsung oleh Petugas Administrasi.
                 </p>
               </div>
 
@@ -1782,8 +2031,19 @@ export default function SuratKeluarPengajuanView({
         </div>
       </section>
 
-      {/* FORM PENGAJUAN SURAT KELUAR (KHUSUS ROLE KARYAWAN / NON-SUPER ADMIN) */}
-      {!canManageCrud && (
+      {/* Info Mode Pantau Khusus Waka */}
+      {isWakaMonitorTab && (
+        <div className="rounded-xl bg-indigo-50/70 border border-indigo-200/80 px-4 py-3 flex items-start gap-2.5 text-xs text-indigo-950">
+          <Eye className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="leading-relaxed">
+            <strong>Mode Pantau Waka (Lihat Saja):</strong> Menampilkan pengajuan surat keluar karyawan yang dikirim ke{' '}
+            <strong>Waka &amp; Petugas Administrasi</strong>. Anda dapat melihat detail dan berkas lampiran. Pengeditan, penerbitan nomor surat, dan cetak dokumen hanya dapat dilakukan oleh <strong>Petugas Administrasi</strong>.
+          </p>
+        </div>
+      )}
+
+      {/* FORM PENGAJUAN SURAT KELUAR (KHUSUS ROLE KARYAWAN / NON-PETUGAS ADMINISTRASI) */}
+      {!canManageCrud && !isWakaMonitorTab && (
         <section
           aria-labelledby="form-pengajuan-sk-heading"
           className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
@@ -1797,7 +2057,7 @@ export default function SuratKeluarPengajuanView({
                 Formulir Pengajuan Surat Kegiatan
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                Data pengajuan akan otomatis masuk ke dashboard Super Admin Tata Usaha dengan status{' '}
+                Data pengajuan akan otomatis masuk ke dashboard Petugas Administrasi Tata Usaha dengan status{' '}
                 <span className="font-semibold text-amber-700">Menunggu Diproses</span>.
               </p>
             </div>
@@ -1860,6 +2120,7 @@ export default function SuratKeluarPengajuanView({
                   setPerihal(e.target.value);
                   if (formErrors.perihal) setFormErrors((p) => ({ ...p, perihal: undefined }));
                 }}
+                onBlur={() => perihal.trim() && setPerihal(formatTitleCase(perihal))}
                 placeholder="Contoh: Surat Tugas Pendampingan LKS Tingkat Provinsi Jawa Tengah"
                 className={`w-full h-10 px-3.5 text-sm rounded-lg border outline-none transition-all ${
                   formErrors.perihal
@@ -2048,6 +2309,7 @@ export default function SuratKeluarPengajuanView({
                       setTempat(e.target.value);
                       if (formErrors.tempat) setFormErrors((p) => ({ ...p, tempat: undefined }));
                     }}
+                    onBlur={() => tempat.trim() && setTempat(formatTitleCase(tempat))}
                     placeholder="Contoh: Aula SMK Telkom Purwokerto / Dinas Pendidikan Kab. Banyumas"
                     className={`w-full h-10 pl-9 pr-3.5 text-sm rounded-lg border outline-none transition-all ${
                       formErrors.tempat
@@ -2074,6 +2336,10 @@ export default function SuratKeluarPengajuanView({
                   maxLength={120}
                   value={judulSurat}
                   onChange={(e) => setJudulSurat(e.target.value)}
+                  onBlur={() =>
+                    judulSurat.trim() &&
+                    setJudulSurat(normalizeWhitespaceAndPunctuation(judulSurat).toUpperCase())
+                  }
                   placeholder="SURAT TUGAS"
                   className="w-full h-10 px-3.5 text-sm font-semibold uppercase tracking-wide rounded-lg border bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900 outline-none transition-all"
                 />
@@ -2090,9 +2356,199 @@ export default function SuratKeluarPengajuanView({
               label="Daftar Pegawai yang Ditugaskan (Bisa Ajak Rekan, Maks. 10 Orang)"
             />
 
+            {/* Baris 6: Pilihan Tujuan Pengajuan (Petugas Administrasi Saja vs Waka & Petugas Administrasi) */}
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 space-y-3">
+              <div>
+                <p className="text-xs font-semibold text-zinc-800">
+                  Tujuan Pengajuan Surat <span className="text-[#CD0B20]">*</span>
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  Pilih apakah pengajuan hanya ke Petugas Administrasi, atau sekalian dapat dipantau (lihat saja) oleh Waka.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setTujuanPengajuan('super_admin')}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    tujuanPengajuan === 'super_admin'
+                      ? 'bg-red-50/70 border-[#CD0B20] ring-1 ring-[#CD0B20]/20'
+                      : 'bg-white border-zinc-200 hover:border-zinc-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck
+                      className={`w-4 h-4 shrink-0 ${
+                        tujuanPengajuan === 'super_admin' ? 'text-[#CD0B20]' : 'text-zinc-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="text-xs font-bold text-zinc-900">Petugas Administrasi Saja</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 mt-1 leading-snug">
+                    Langsung diproses, diberi nomor, dan dicetak oleh Petugas Administrasi Tata Usaha.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTujuanPengajuan('waka_super_admin')}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    tujuanPengajuan === 'waka_super_admin'
+                      ? 'bg-indigo-50/70 border-indigo-500 ring-1 ring-indigo-500/20'
+                      : 'bg-white border-zinc-200 hover:border-zinc-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Eye
+                      className={`w-4 h-4 shrink-0 ${
+                        tujuanPengajuan === 'waka_super_admin' ? 'text-indigo-600' : 'text-zinc-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="text-xs font-bold text-zinc-900">Waka &amp; Petugas Administrasi</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 mt-1 leading-snug">
+                    Diproses &amp; dicetak Petugas Administrasi, sekaligus bisa dipantau (lihat saja) oleh Waka.
+                  </p>
+                </button>
+              </div>
+
+              {tujuanPengajuan === 'waka_super_admin' && (
+                <div className="pt-2 border-t border-zinc-200/70 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-zinc-700">
+                      Pilih Waka yang Memantau:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTujuanWakaUnits(['ALL'])}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                        tujuanWakaUnits.includes('ALL') || tujuanWakaUnits.length === 0
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-zinc-700 border-zinc-200 hover:border-indigo-400'
+                      }`}
+                    >
+                      Semua Waka
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {WAKA_MONITOR_OPTIONS.map((waka) => {
+                      const isAll = tujuanWakaUnits.includes('ALL') || tujuanWakaUnits.length === 0;
+                      const active = !isAll && tujuanWakaUnits.includes(waka.unit);
+                      return (
+                        <button
+                          key={waka.nip}
+                          type="button"
+                          onClick={() =>
+                            setTujuanWakaUnits((prev) => toggleWakaUnitSelection(prev, waka.unit))
+                          }
+                          className={`px-3 py-2 rounded-lg border text-left transition-all ${
+                            active
+                              ? 'bg-white border-indigo-500 ring-1 ring-indigo-500/25 text-zinc-950'
+                              : isAll
+                              ? 'bg-white/90 border-indigo-200/80 text-zinc-800 hover:border-indigo-400'
+                              : 'bg-white border-zinc-200 text-zinc-600 hover:border-indigo-400'
+                          }`}
+                        >
+                          <p className="text-xs font-bold text-zinc-900 truncate">{waka.jabatan}</p>
+                          <p className="text-[11px] text-zinc-500 truncate">{waka.nama}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Baris 7: Upload Lampiran Berkas Pendukung (Opsional) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Lampiran Berkas Pendukung (Opsional)
+                </label>
+                <span className="text-[11px] text-zinc-400">
+                  PDF, JPG, PNG, DOC/DOCX · Maks. 10 MB
+                </span>
+              </div>
+              <input
+                ref={lampiranInputRef}
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
+                onChange={(e) => handleUploadLampiran(e, 'create')}
+                className="sr-only"
+              />
+              {lampiranUploading ? (
+                <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-center gap-2 text-xs text-zinc-600">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#CD0B20]" aria-hidden="true" />
+                  <span>Mengunggah berkas lampiran...</span>
+                </div>
+              ) : lampiranFile ? (
+                <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <Paperclip className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-900 truncate">
+                        {lampiranFile.name}
+                      </p>
+                      <p className="text-[11px] text-emerald-700">Lampiran siap dikirim</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {lampiranFile.url && onPreviewAttachment && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onPreviewAttachment({
+                            url: lampiranFile.url,
+                            name: lampiranFile.name,
+                            type: lampiranFile.type,
+                            subtitle: 'Lampiran Pengajuan Surat Keluar',
+                          })
+                        }
+                        className="px-2.5 py-1 text-[11px] font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-lg"
+                      >
+                        Lihat
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => lampiranInputRef.current?.click()}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-zinc-700 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg"
+                    >
+                      Ganti
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLampiranFile(null);
+                        setLampiranError('');
+                      }}
+                      className="px-2 py-1 text-[11px] font-semibold text-[#CD0B20] hover:bg-red-50 rounded-lg"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => lampiranInputRef.current?.click()}
+                  className="w-full p-4 rounded-xl border-2 border-dashed border-zinc-200 hover:border-[#CD0B20] hover:bg-red-50/25 flex items-center justify-center gap-2.5 text-xs font-semibold text-zinc-700 transition-colors"
+                >
+                  <Upload className="w-4 h-4 text-[#CD0B20]" aria-hidden="true" />
+                  <span>Klik untuk unggah lampiran (undangan, brosur lomba, jadwal, dll.)</span>
+                </button>
+              )}
+              {lampiranError && <p className="text-xs text-[#CD0B20]">{lampiranError}</p>}
+            </div>
+
             <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-zinc-500">
-                Nomor surat resmi akan diterbitkan oleh Super Admin setelah pengajuan disetujui.
+                Nomor surat resmi akan diterbitkan oleh Petugas Administrasi setelah pengajuan disetujui.
               </p>
               <button
                 type="submit"
@@ -2116,7 +2572,7 @@ export default function SuratKeluarPengajuanView({
         </section>
       )}
 
-      {/* Bar Export Laporan (Khusus Super Admin) */}
+      {/* Bar Export Laporan (Khusus Petugas Administrasi) */}
       {canManageCrud && (
         <ReportExportBar
           type="keluar"
@@ -2128,7 +2584,7 @@ export default function SuratKeluarPengajuanView({
         />
       )}
 
-      {/* TABEL DAFTAR PENGAJUAN (SUPER ADMIN) / RIWAYAT PENGAJUAN SAYA (KARYAWAN) */}
+      {/* TABEL DAFTAR PENGAJUAN (PETUGAS ADMINISTRASI) / RIWAYAT PENGAJUAN SAYA (KARYAWAN) */}
       <section
         aria-label={canManageCrud ? 'Tabel Pengajuan Surat Keluar Karyawan' : 'Riwayat Pengajuan Saya'}
         className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
@@ -2136,12 +2592,18 @@ export default function SuratKeluarPengajuanView({
         <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-zinc-950">
-              {canManageCrud ? 'Daftar Masuk Pengajuan Surat Keluar' : 'Riwayat Pengajuan Saya'}
+              {canManageCrud
+                ? 'Daftar Masuk Pengajuan Surat Keluar'
+                : isWakaMonitorTab
+                ? 'Pantauan Pengajuan Surat Keluar Karyawan (Lihat Saja)'
+                : 'Riwayat Pengajuan Saya'}
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
               {canManageCrud
                 ? 'Diurutkan dari pengajuan terbaru secara real-time dari seluruh akun karyawan.'
-                : 'Menampilkan pengajuan surat keluar milik akun Anda beserta nomor surat & status terbaru.'}
+                : isWakaMonitorTab
+                ? 'Daftar surat keluar karyawan yang ditembuskan ke Waka & Petugas Administrasi. Hanya untuk pemantauan (tidak dapat diedit/dicetak).'
+                : 'Menampilkan pengajuan surat keluar milik akun Anda beserta lampiran, nomor surat & status terbaru.'}
             </p>
           </div>
 
@@ -2188,12 +2650,12 @@ export default function SuratKeluarPengajuanView({
           <table className="w-full lg:table-fixed text-left border-collapse">
             <thead>
               <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
-                {canManageCrud ? (
+                {canManageCrud || isWakaMonitorTab ? (
                   <th className="py-3 px-3.5 lg:w-[17%]">Karyawan</th>
                 ) : (
                   <th className="py-3 px-3.5 lg:w-[6%]">No.</th>
                 )}
-                <th className={`py-3 px-3.5 ${canManageCrud ? 'lg:w-[32%]' : 'lg:w-[40%]'}`}>
+                <th className={`py-3 px-3.5 ${canManageCrud || isWakaMonitorTab ? 'lg:w-[32%]' : 'lg:w-[40%]'}`}>
                   Perihal &amp; Tempat
                 </th>
                 <th className="py-3 px-3.5 lg:w-[23%]">Jadwal &amp; Nomor Surat</th>
@@ -2253,7 +2715,7 @@ export default function SuratKeluarPengajuanView({
                       key={item.id}
                       className="hover:bg-zinc-50/80 transition-colors align-top group"
                     >
-                      {canManageCrud ? (
+                      {canManageCrud || isWakaMonitorTab ? (
                         <td className="py-3.5 px-3.5 break-words">
                           <p className="font-semibold text-zinc-900 leading-snug">{pemohon.nama}</p>
                           <p className="font-mono text-[11px] text-zinc-500 mt-0.5">
@@ -2288,6 +2750,43 @@ export default function SuratKeluarPengajuanView({
                             </span>{' '}
                             {petugasListRow.map((p) => p.nama).filter(Boolean).join(', ')}
                           </p>
+                        )}
+                        {item.tujuan_pengajuan === 'waka_super_admin' && (
+                          <div className="mt-1.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700">
+                              <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>
+                                {item.tujuan_waka_label ||
+                                  buildTujuanPengajuanLabel(
+                                    item.tujuan_pengajuan,
+                                    item.tujuan_waka_units
+                                  )}
+                              </span>
+                            </span>
+                          </div>
+                        )}
+                        {item.berkas_nama && (
+                          <div className="mt-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (item.berkas_url && onPreviewAttachment) {
+                                  onPreviewAttachment({
+                                    url: item.berkas_url,
+                                    name: item.berkas_nama,
+                                    type: item.berkas_tipe || 'application/octet-stream',
+                                    subtitle: `${pemohon.nama} · ${item.perihal || 'Lampiran'}`,
+                                  });
+                                } else {
+                                  setDetailMonitorTarget(item);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline bg-red-50/70 border border-red-200/70 px-2 py-0.5 rounded-md max-w-full"
+                            >
+                              <Paperclip className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate max-w-[200px]">{item.berkas_nama}</span>
+                            </button>
+                          </div>
                         )}
                         {item.catatan_admin && (
                           <p className="text-[11px] text-zinc-500 mt-1.5 bg-zinc-50 border border-zinc-200/70 rounded-md px-2 py-1">
@@ -2359,11 +2858,34 @@ export default function SuratKeluarPengajuanView({
                             </button>
                           )}
 
-                          {!canManageCrud && normStatus !== 'Ditolak' && (
+                          {isWakaMonitorTab && (
+                            <button
+                              type="button"
+                              onClick={() => setDetailMonitorTarget(item)}
+                              title="Lihat detail & lampiran (Mode Pantau)"
+                              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors whitespace-nowrap"
+                            >
+                              <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Pantau</span>
+                            </button>
+                          )}
+
+                          {!canManageCrud && !isWakaMonitorTab && (
+                            <button
+                              type="button"
+                              onClick={() => setDetailMonitorTarget(item)}
+                              title="Lihat detail pengajuan"
+                              className="w-7 h-7 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 inline-flex items-center justify-center transition-colors"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {!canManageCrud && !isWakaMonitorTab && isPending && (
                             <button
                               type="button"
                               onClick={() => openEditOwnModal(item)}
-                              title="Edit tanggal, jam, tempat, judul & daftar pegawai"
+                              title="Edit pengajuan sebelum diproses Petugas Administrasi"
                               className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200 transition-colors whitespace-nowrap"
                             >
                               <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -2371,7 +2893,7 @@ export default function SuratKeluarPengajuanView({
                             </button>
                           )}
 
-                          {hasNomor && onPrintSurat && (
+                          {canManageCrud && hasNomor && onPrintSurat && (
                             <button
                               type="button"
                               onClick={() => onPrintSurat('keluar', item)}
@@ -2383,7 +2905,7 @@ export default function SuratKeluarPengajuanView({
                             </button>
                           )}
 
-                          {(canManageCrud || isPending) && onDeleteRequest && (
+                          {(canManageCrud || (!isWakaMonitorTab && isPending)) && onDeleteRequest && (
                             <button
                               type="button"
                               onClick={() => onDeleteRequest({ mode: 'keluar', item })}
@@ -2417,7 +2939,7 @@ export default function SuratKeluarPengajuanView({
         </>
       )}
 
-      {/* MODAL PROSES / SETUJUI PENGAJUAN (KHUSUS SUPER ADMIN) */}
+      {/* MODAL PROSES / SETUJUI PENGAJUAN (KHUSUS PETUGAS ADMINISTRASI) */}
       {canManageCrud && processTarget && (
         <div
           role="dialog"
@@ -2433,7 +2955,7 @@ export default function SuratKeluarPengajuanView({
             <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#CD0B20]">
-                  Verifikasi Super Admin Tata Usaha
+                  Verifikasi Petugas Administrasi Tata Usaha
                 </p>
                 <h2
                   id="proses-sk-modal-title"
@@ -2485,6 +3007,41 @@ export default function SuratKeluarPengajuanView({
                     <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
                     <span>{processTarget.tempat || processTarget.ditujukan_kepada || '-'}</span>
                   </p>
+                  <p className="sm:col-span-2 inline-flex items-center gap-1.5 text-[11px] text-zinc-600">
+                    <Eye className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-hidden="true" />
+                    <span>
+                      Tujuan:{' '}
+                      <strong className="text-zinc-900">
+                        {processTarget.tujuan_waka_label ||
+                          buildTujuanPengajuanLabel(
+                            processTarget.tujuan_pengajuan,
+                            processTarget.tujuan_waka_units
+                          )}
+                      </strong>
+                    </span>
+                  </p>
+                  {processTarget.berkas_nama && (
+                    <div className="sm:col-span-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          processTarget.berkas_url &&
+                          onPreviewAttachment?.({
+                            url: processTarget.berkas_url,
+                            name: processTarget.berkas_nama,
+                            type: processTarget.berkas_tipe || 'application/octet-stream',
+                            subtitle: `${resolvePemohon(processTarget).nama} · Lampiran Pengajuan`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-[#CD0B20] hover:bg-red-50 transition-colors"
+                      >
+                        <Paperclip className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate max-w-[320px]">
+                          Lihat Lampiran: {processTarget.berkas_nama}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2578,7 +3135,7 @@ export default function SuratKeluarPengajuanView({
                 </p>
               </div>
 
-              {/* Jadwal, Jam & Tempat Kegiatan (Bisa Diedit Super Admin) */}
+              {/* Jadwal, Jam & Tempat Kegiatan (Bisa Diedit Petugas Administrasi) */}
               <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-zinc-800">
@@ -2989,6 +3546,128 @@ export default function SuratKeluarPengajuanView({
                 label="Daftar Pegawai Ditugaskan (Maks. 10 Orang)"
               />
 
+              {/* Tujuan Pengajuan di Modal Edit */}
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3.5 space-y-2.5">
+                <p className="text-xs font-semibold text-zinc-800">Tujuan Pengajuan Surat</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditOwnTujuanPengajuan('super_admin')}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                      editOwnTujuanPengajuan === 'super_admin'
+                        ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                        : 'bg-white border-zinc-200 text-zinc-600'
+                    }`}
+                  >
+                    Petugas Administrasi Saja
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditOwnTujuanPengajuan('waka_super_admin')}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                      editOwnTujuanPengajuan === 'waka_super_admin'
+                        ? 'bg-indigo-50 border-indigo-500 text-indigo-700'
+                        : 'bg-white border-zinc-200 text-zinc-600'
+                    }`}
+                  >
+                    Waka &amp; Petugas Administrasi
+                  </button>
+                </div>
+                {editOwnTujuanPengajuan === 'waka_super_admin' && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditOwnTujuanWakaUnits(['ALL'])}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${
+                        editOwnTujuanWakaUnits.includes('ALL') || editOwnTujuanWakaUnits.length === 0
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-zinc-700 border-zinc-200'
+                      }`}
+                    >
+                      Semua Waka
+                    </button>
+                    {WAKA_MONITOR_OPTIONS.map((waka) => {
+                      const isAll =
+                        editOwnTujuanWakaUnits.includes('ALL') || editOwnTujuanWakaUnits.length === 0;
+                      const active = !isAll && editOwnTujuanWakaUnits.includes(waka.unit);
+                      return (
+                        <button
+                          key={waka.nip}
+                          type="button"
+                          onClick={() =>
+                            setEditOwnTujuanWakaUnits((prev) =>
+                              toggleWakaUnitSelection(prev, waka.unit)
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${
+                            active
+                              ? 'bg-indigo-50 border-indigo-500 text-indigo-800'
+                              : 'bg-white border-zinc-200 text-zinc-600'
+                          }`}
+                        >
+                          {waka.jabatan}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Lampiran di Modal Edit */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Lampiran Berkas (Opsional)
+                </label>
+                <input
+                  ref={editOwnLampiranInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
+                  onChange={(e) => handleUploadLampiran(e, 'edit')}
+                  className="sr-only"
+                />
+                {editOwnLampiranUploading ? (
+                  <div className="p-3 rounded-lg border border-zinc-200 bg-zinc-50 flex items-center gap-2 text-xs text-zinc-600">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#CD0B20]" />
+                    <span>Mengunggah berkas lampiran...</span>
+                  </div>
+                ) : editOwnLampiran ? (
+                  <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 truncate max-w-[260px]">
+                      <Paperclip className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span className="truncate">{editOwnLampiran.name}</span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => editOwnLampiranInputRef.current?.click()}
+                        className="px-2 py-1 text-[11px] font-semibold bg-white border border-zinc-200 rounded-md hover:border-[#CD0B20]"
+                      >
+                        Ganti
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditOwnLampiran(null)}
+                        className="px-2 py-1 text-[11px] font-semibold text-[#CD0B20] hover:bg-red-50 rounded-md"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => editOwnLampiranInputRef.current?.click()}
+                    className="w-full p-3 rounded-lg border border-dashed border-zinc-300 hover:border-[#CD0B20] text-xs font-semibold text-zinc-700 inline-flex items-center justify-center gap-2"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#CD0B20]" />
+                    <span>Unggah Lampiran (PDF / JPG / PNG / DOCX)</span>
+                  </button>
+                )}
+                {editOwnLampiranError && (
+                  <p className="text-xs text-[#CD0B20]">{editOwnLampiranError}</p>
+                )}
+              </div>
+
               <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -3012,7 +3691,162 @@ export default function SuratKeluarPengajuanView({
         </div>
       )}
 
-      {/* MODAL ACC & PENOMORAN SURAT PENGANTAR LOMBA (KHUSUS SUPER ADMIN) */}
+      {/* MODAL DETAIL PANTAUAN (READ-ONLY UNTUK WAKA & DETAIL KARYAWAN) */}
+      {detailMonitorTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="detail-monitor-sk-title"
+          onClick={() => setDetailMonitorTarget(null)}
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
+                  {isWakaMonitorTab ? 'Mode Pantau Waka (Lihat Saja)' : 'Rincian Pengajuan Surat Keluar'}
+                </p>
+                <h2
+                  id="detail-monitor-sk-title"
+                  className="font-display text-base font-bold text-zinc-950"
+                >
+                  {detailMonitorTarget.perihal || 'Detail Pengajuan Surat'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailMonitorTarget(null)}
+                aria-label="Tutup detail"
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 inline-flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs overflow-y-auto">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-[11px] text-zinc-400">Pengaju</p>
+                  <p className="font-semibold text-zinc-900">
+                    {resolvePemohon(detailMonitorTarget).nama}
+                  </p>
+                  <p className="font-mono text-[11px] text-zinc-500">
+                    NIP {resolvePemohon(detailMonitorTarget).nip}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-zinc-400">Status &amp; Nomor Surat</p>
+                  <p className="font-semibold text-zinc-900">
+                    {normalizeStatusPengajuan(detailMonitorTarget.status_surat)}
+                  </p>
+                  <p className="font-mono text-[11px] text-zinc-600 break-all">
+                    {detailMonitorTarget.nomor_surat || 'Belum diterbitkan'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-zinc-400">Tanggal &amp; Waktu</p>
+                  <p className="font-medium text-zinc-900">
+                    {formatTanggalIndo(detailMonitorTarget.tgl_kegiatan || detailMonitorTarget.tgl_surat)}
+                  </p>
+                  <p className="font-mono text-[11px] text-zinc-500">
+                    {formatWaktuKegiatan(detailMonitorTarget)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-zinc-400">Tempat</p>
+                  <p className="font-medium text-zinc-900">
+                    {detailMonitorTarget.tempat || detailMonitorTarget.ditujukan_kepada || '-'}
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-[11px] text-zinc-400">Tujuan Pengajuan</p>
+                  <p className="font-semibold text-indigo-700">
+                    {detailMonitorTarget.tujuan_waka_label ||
+                      buildTujuanPengajuanLabel(
+                        detailMonitorTarget.tujuan_pengajuan,
+                        detailMonitorTarget.tujuan_waka_units
+                      )}
+                  </p>
+                </div>
+              </div>
+
+              {buildInitialPetugasFromRecord(detailMonitorTarget, pegawaiByNip).length > 0 && (
+                <div className="pt-2 border-t border-zinc-100 space-y-1.5">
+                  <p className="text-[11px] font-semibold text-zinc-500">Daftar Pegawai Ditugaskan</p>
+                  <div className="space-y-1">
+                    {buildInitialPetugasFromRecord(detailMonitorTarget, pegawaiByNip).map((p, i) => (
+                      <div
+                        key={`mon-petugas-${i}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 border border-zinc-200/70"
+                      >
+                        <span className="font-medium text-zinc-900">
+                          {i + 1}. {p.nama}
+                        </span>
+                        <span className="font-mono text-[11px] text-zinc-500">
+                          {p.nip}
+                          {p.keterangan ? ` · ${p.keterangan}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {detailMonitorTarget.berkas_nama && (
+                <div className="p-3 rounded-xl bg-red-50/40 border border-red-200/80 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Paperclip className="w-4 h-4 text-[#CD0B20] shrink-0" aria-hidden="true" />
+                    <span className="font-semibold text-zinc-900 truncate">
+                      {detailMonitorTarget.berkas_nama}
+                    </span>
+                  </div>
+                  {detailMonitorTarget.berkas_url && onPreviewAttachment && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPreviewAttachment({
+                          url: detailMonitorTarget.berkas_url,
+                          name: detailMonitorTarget.berkas_nama,
+                          type: detailMonitorTarget.berkas_tipe || 'application/octet-stream',
+                          subtitle: `${resolvePemohon(detailMonitorTarget).nama} · Lampiran`,
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-[#CD0B20] hover:bg-[#A8091A] text-white text-xs font-semibold whitespace-nowrap"
+                    >
+                      Lihat Lampiran
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {detailMonitorTarget.catatan_admin && (
+                <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <p className="text-[11px] font-semibold text-zinc-500">Catatan Petugas Administrasi</p>
+                  <p className="text-zinc-800 mt-0.5">{detailMonitorTarget.catatan_admin}</p>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
+                <p className="text-[11px] text-zinc-400">
+                  Pengeditan &amp; cetak surat hanya dilakukan oleh Petugas Administrasi.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDetailMonitorTarget(null)}
+                  className="px-4 py-2 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ACC & PENOMORAN SURAT PENGANTAR LOMBA (KHUSUS PETUGAS ADMINISTRASI) */}
       {canManageCrud && lombaTarget && (
         <div
           role="dialog"
@@ -3113,7 +3947,7 @@ export default function SuratKeluarPengajuanView({
               <form id="sk-lomba-acc-form" onSubmit={handleSaveLombaAcc} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-zinc-800">
-                    Keputusan ACC Super Admin
+                    Keputusan ACC Petugas Administrasi
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {['Menunggu ACC', 'Disetujui', 'Selesai', 'Ditolak'].map((st) => {
@@ -3176,7 +4010,7 @@ export default function SuratKeluarPengajuanView({
 
                 <div className="space-y-1.5">
                   <label htmlFor="sk-lomba-note" className="block text-xs font-semibold text-zinc-800">
-                    Catatan Super Admin untuk Pengaju (Opsional)
+                    Catatan Petugas Administrasi untuk Pengaju (Opsional)
                   </label>
                   <textarea
                     id="sk-lomba-note"
@@ -3282,7 +4116,7 @@ export default function SuratKeluarPengajuanView({
         </div>
       )}
 
-      {/* MODAL ACC & PENOMORAN SURAT DISPEN SISWA (KHUSUS SUPER ADMIN) */}
+      {/* MODAL ACC & PENOMORAN SURAT DISPEN SISWA (KHUSUS PETUGAS ADMINISTRASI) */}
       {canManageCrud && dispenTarget && (
         <div
           role="dialog"
@@ -3390,7 +4224,7 @@ export default function SuratKeluarPengajuanView({
               <form id="sk-dispen-acc-form" onSubmit={handleSaveDispenAcc} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-zinc-800">
-                    Keputusan ACC Super Admin
+                    Keputusan ACC Petugas Administrasi
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {['Menunggu ACC', 'Disetujui', 'Selesai', 'Ditolak'].map((st) => {
@@ -3468,7 +4302,7 @@ export default function SuratKeluarPengajuanView({
 
                 <div className="space-y-1.5">
                   <label htmlFor="sk-dispen-note" className="block text-xs font-semibold text-zinc-800">
-                    Catatan Super Admin untuk Pengaju (Opsional)
+                    Catatan Petugas Administrasi untuk Pengaju (Opsional)
                   </label>
                   <textarea
                     id="sk-dispen-note"

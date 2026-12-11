@@ -16,7 +16,6 @@ const KOP_TOP_STORAGE_KEY = 'smktel_kop_surat_top_cm';
 const JUDUL_SURAT_PRESETS = [
   'SURAT TUGAS',
   'SURAT PENGANTAR LOMBA',
-  'SURAT REKOMENDASI DIGI UP',
   'SURAT KETERANGAN',
   'SURAT PERINTAH',
   'SURAT DISPENSASI',
@@ -117,7 +116,21 @@ export default function PrintPreviewModal({
     suratContext?.mode === 'pengantar_lomba' ||
       suratContext?.surat?.jenis_template === 'pengantar_lomba' ||
       suratContext?.mode === 'dispen_siswa' ||
-      suratContext?.surat?.jenis_template === 'dispen_siswa'
+      suratContext?.surat?.jenis_template === 'dispen_siswa' ||
+      suratContext?.mode === 'tidak_ada_un' ||
+      suratContext?.surat?.jenis_template === 'tidak_ada_un' ||
+      suratContext?.mode === 'mahasiswa_observasi' ||
+      suratContext?.surat?.jenis_template === 'mahasiswa_observasi' ||
+      suratContext?.mode === 'mahasiswa_penelitian' ||
+      suratContext?.surat?.jenis_template === 'mahasiswa_penelitian' ||
+      suratContext?.mode === 'skkb_telu' ||
+      suratContext?.surat?.jenis_template === 'skkb_telu' ||
+      suratContext?.mode === 'skkb_utbk' ||
+      suratContext?.surat?.jenis_template === 'skkb_utbk' ||
+      suratContext?.mode === 'siswa_aktif' ||
+      suratContext?.surat?.jenis_template === 'siswa_aktif' ||
+      suratContext?.mode === 'pengganti_kartu_pelajar' ||
+      suratContext?.surat?.jenis_template === 'pengganti_kartu_pelajar'
   );
 
   const handlePrint = () => {
@@ -134,16 +147,44 @@ export default function PrintPreviewModal({
     printHtmlViaIframe(effectiveHtml);
   };
 
-  const handleDownloadWord = () => {
+  const handleDownloadWord = async () => {
     const safeName = String(
       suratContext?.surat?.nomor_surat || title || 'Surat-Resmi-SMK-Telkom'
     )
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/-+/g, '-')
       .slice(0, 80);
-    const wordHtml = effectiveSuratPayload
+
+    let payloadForWord = effectiveSuratPayload;
+    if (
+      payloadForWord?.berkas_url &&
+      !payloadForWord.foto_data_url &&
+      (suratContext?.mode === 'skkb_utbk' || payloadForWord?.jenis_template === 'skkb_utbk')
+    ) {
+      try {
+        const res = await fetch(payloadForWord.berkas_url, { credentials: 'include' });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob.type.startsWith('image/')) {
+            const dataUrl = await new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+              reader.onerror = () => resolve('');
+              reader.readAsDataURL(blob);
+            });
+            if (dataUrl) {
+              payloadForWord = { ...payloadForWord, foto_data_url: dataUrl };
+            }
+          }
+        }
+      } catch {
+        // fallback to existing URL
+      }
+    }
+
+    const wordHtml = payloadForWord
       ? buildSuratResmiPrintHtml({
-          surat: effectiveSuratPayload,
+          surat: payloadForWord,
           mode: suratContext.mode || 'keluar',
           qrSvg: suratContext.qrSvg || '',
           kopTopCm,

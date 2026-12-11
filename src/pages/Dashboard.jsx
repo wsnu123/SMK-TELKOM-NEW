@@ -577,7 +577,7 @@ export default function Dashboard({
     () =>
       computeRoleNotificationBadges({
         roleFlags: {
-          isSuperAdmin: user?.role === 'Super Admin',
+          isSuperAdmin: user?.role === 'Petugas Administrasi',
           isAdminTU,
           isKepsek,
           isWaka,
@@ -629,7 +629,7 @@ export default function Dashboard({
     if (view === 'kelola-admin' && !canManageAdmin) {
       showToast(
         'error',
-        'Akses Kelola Admin terbatas untuk Super Admin resmi.'
+        'Akses Kelola Admin terbatas untuk Petugas Administrasi resmi.'
       );
       return;
     }
@@ -1146,7 +1146,7 @@ export default function Dashboard({
       showToast(
         'success',
         payload.status_booking === 'Menunggu Verifikasi'
-          ? `Pengajuan booking ${payload.fasilitas} dikirim dan menunggu ACC Super Admin.`
+          ? `Pengajuan booking ${payload.fasilitas} dikirim dan menunggu ACC Petugas Administrasi.`
           : payload.status_booking === 'Daftar Tunggu'
           ? `Slot sudah dipakai — ${payload.pemohon} masuk Daftar Tunggu otomatis.`
           : `Booking ${payload.fasilitas} (${payload.nomor_surat}) langsung Disetujui.`
@@ -1185,9 +1185,9 @@ export default function Dashboard({
       nextStatus === 'Disetujui'
         ? `Pengajuan booking ${bookingItem.fasilitas} DISETUJUI (ACC)${resolvedNomor ? ` dengan nomor izin ${resolvedNomor}` : ''}.`
         : nextStatus === 'Ditolak'
-        ? `Pengajuan booking ${bookingItem.fasilitas} DITOLAK oleh Super Admin.`
+        ? `Pengajuan booking ${bookingItem.fasilitas} DITOLAK oleh Petugas Administrasi.`
         : nextStatus === 'Dibatalkan'
-        ? `Jadwal booking ${bookingItem.fasilitas} dibatalkan oleh Super Admin.`
+        ? `Jadwal booking ${bookingItem.fasilitas} dibatalkan oleh Petugas Administrasi.`
         : nextStatus === 'Daftar Tunggu'
         ? `Slot jadwal penuh; pengajuan ${bookingItem.fasilitas} masuk Daftar Tunggu.`
         : `Kegiatan booking ${bookingItem.fasilitas} telah selesai dilaksanakan.`;
@@ -1263,7 +1263,7 @@ export default function Dashboard({
       await replaceCollectionItems('booking_fasilitas', finalList);
       setBookingList(finalList);
 
-      // Sinkronkan keputusan Super Admin kembali ke kode resi Lacak Resi (jika dari Portal Layanan Tamu)
+      // Sinkronkan keputusan Petugas Administrasi kembali ke kode resi Lacak Resi (jika dari Portal Layanan Tamu)
       await syncBookingDecisionToGuestTicket(item, nextStatus, catatanAdmin, resolvedNomor);
       if (promoted) {
         await syncBookingDecisionToGuestTicket(promoted, 'Disetujui', undefined, promoted.nomor_surat);
@@ -1323,6 +1323,21 @@ export default function Dashboard({
       catatan_admin: updates.catatan_admin ?? null,
       ...(updates.nomor_registrasi !== undefined
         ? { nomor_registrasi: updates.nomor_registrasi }
+        : {}),
+      ...(updates.tgl_penandatanganan !== undefined
+        ? { tgl_penandatanganan: updates.tgl_penandatanganan }
+        : {}),
+      ...(updates.penandatangan_tipe !== undefined
+        ? { penandatangan_tipe: updates.penandatangan_tipe }
+        : {}),
+      ...(updates.jabatan_penandatangan !== undefined
+        ? { jabatan_penandatangan: updates.jabatan_penandatangan }
+        : {}),
+      ...(updates.nama_penandatangan !== undefined
+        ? { nama_penandatangan: updates.nama_penandatangan }
+        : {}),
+      ...(updates.nip_penandatangan !== undefined
+        ? { nip_penandatangan: updates.nip_penandatangan }
         : {}),
     };
 
@@ -1399,7 +1414,7 @@ export default function Dashboard({
         unit_pengirim: ticket.unit_tujuan,
         nomor_surat: uniquePair.nomor_surat,
         asal_surat: `${ticket.instansi} (${ticket.nama_pengirim})`.slice(0, 150),
-        ditujukan_kepada_utama: 'Kepala Sekolah & Super Admin',
+        ditujukan_kepada_utama: 'Kepala Sekolah & Petugas Administrasi',
         kategori_rekap: 'Surat Masuk',
         lampiran: `Tiket ${ticket.kode_tiket}`,
         perihal: ticket.perihal,
@@ -1752,7 +1767,7 @@ export default function Dashboard({
 
   const handleCreateAdmin = async (payload) => {
     if (!canManageAdmin) {
-      showToast('error', 'Akses ditolak. Hanya Super Admin resmi yang dapat menambah akun.');
+      showToast('error', 'Akses ditolak. Hanya Petugas Administrasi resmi yang dapat menambah akun.');
       return;
     }
     try {
@@ -1778,7 +1793,7 @@ export default function Dashboard({
 
   const handleUpdateAdmin = async (adminItem, payload) => {
     if (!canManageAdmin) {
-      showToast('error', 'Akses ditolak. Hanya Super Admin resmi yang dapat mengubah akun.');
+      showToast('error', 'Akses ditolak. Hanya Petugas Administrasi resmi yang dapat mengubah akun.');
       return;
     }
     try {
@@ -1817,7 +1832,7 @@ export default function Dashboard({
 
   const handleDeleteAdmin = async (adminItem) => {
     if (!canManageAdmin) {
-      showToast('error', 'Akses ditolak. Hanya Super Admin resmi yang dapat menghapus akun.');
+      showToast('error', 'Akses ditolak. Hanya Petugas Administrasi resmi yang dapat menghapus akun.');
       return;
     }
     try {
@@ -1954,7 +1969,7 @@ export default function Dashboard({
       const saved = await createCollectionItem('sertifikat_guru', {
         ...payload,
         status_verifikasi: canManageCrud ? 'Terverifikasi' : 'Menunggu Verifikasi',
-        catatan_verifikasi: canManageCrud ? 'Diinput langsung oleh Super Admin.' : '',
+        catatan_verifikasi: canManageCrud ? 'Diinput langsung oleh Petugas Administrasi.' : '',
         created_by_nip: user?.nip || '',
       });
       if (saved) setSertifikatList((prev) => [saved, ...prev]);
@@ -1981,11 +1996,15 @@ export default function Dashboard({
   };
 
   const handleVerifySertifikat = async (id, { status_verifikasi, catatan_verifikasi }) => {
+    if (!canManageCrud) {
+      showToast('error', 'Hanya Petugas Administrasi yang berwenang memverifikasi sertifikat.');
+      return;
+    }
     try {
       const saved = await updateCollectionItem('sertifikat_guru', id, {
         status_verifikasi,
         catatan_verifikasi,
-        verified_by: user?.nama || 'Super Admin',
+        verified_by: user?.nama || 'Petugas Administrasi',
         verified_at: new Date().toISOString(),
       });
       if (saved) setSertifikatList((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
@@ -2005,7 +2024,7 @@ export default function Dashboard({
     }
   };
 
-  // ==================== PENGANTAR LOMBA (KARYAWAN -> ACC SUPER ADMIN) ====================
+  // ==================== PENGANTAR LOMBA (KARYAWAN -> ACC PETUGAS ADMINISTRASI) ====================
 
   const handleCreatePengantarLomba = async (payload) => {
     try {
@@ -2023,7 +2042,7 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        'Pengajuan Surat Pengantar Lomba berhasil dikirim dan menunggu ACC Super Admin.'
+        'Pengajuan Surat Pengantar Lomba berhasil dikirim dan menunggu ACC Petugas Administrasi.'
       );
       return saved;
     } catch (error) {
@@ -2050,7 +2069,7 @@ export default function Dashboard({
     try {
       const saved = await updateCollectionItem('pengantar_lomba', item.id, {
         ...updates,
-        diproses_oleh: user?.nama || 'Super Admin',
+        diproses_oleh: user?.nama || 'Petugas Administrasi',
         diproses_pada: new Date().toISOString(),
       });
       if (saved) {
@@ -2095,7 +2114,7 @@ export default function Dashboard({
     });
   }, []);
 
-  // ==================== SURAT DISPEN SISWA (KARYAWAN -> ACC SUPER ADMIN) ====================
+  // ==================== SURAT DISPEN SISWA (KARYAWAN -> ACC PETUGAS ADMINISTRASI) ====================
 
   const handleCreateDispenSiswa = async (payload) => {
     try {
@@ -2113,7 +2132,7 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        'Pengajuan Surat Dispen Siswa berhasil dikirim dan menunggu ACC Super Admin.'
+        'Pengajuan Surat Dispen Siswa berhasil dikirim dan menunggu ACC Petugas Administrasi.'
       );
       return saved;
     } catch (error) {
@@ -2140,7 +2159,7 @@ export default function Dashboard({
     try {
       const saved = await updateCollectionItem('dispen_siswa', item.id, {
         ...updates,
-        diproses_oleh: user?.nama || 'Super Admin',
+        diproses_oleh: user?.nama || 'Petugas Administrasi',
         diproses_pada: new Date().toISOString(),
       });
       if (saved) {
@@ -2226,6 +2245,211 @@ export default function Dashboard({
       open: true,
       title: `Cetak Lembar Disposisi — ${disposisi.nomor_surat || ''}`,
       subtitle: 'Kop Sekolah SMK Telkom Purwokerto · Instruksi Pimpinan · TTD & QR Verifikasi',
+      html,
+    });
+  }, []);
+
+  const handlePrintPermintaanTicket = useCallback(async (ticket) => {
+    const kode = String(ticket?.kode_formulir || ticket?.kode_layanan || '').trim().toLowerCase();
+    const layananText = `${ticket?.jenis_layanan || ''} ${ticket?.perihal || ''}`.toLowerCase();
+    const isSiswaAktif =
+      kode === 'surat-siswa-aktif' ||
+      layananText.includes('siswa aktif');
+    const isPenggantiKartuPelajar =
+      kode === 'pengganti-kartu-pelajar' ||
+      layananText.includes('kartu pelajar');
+    const isTidakAdaUn =
+      kode === 'tidak-ada-un' ||
+      layananText.includes('tidak ada un') ||
+      layananText.includes('skhun');
+    const isSkkbUtbk =
+      kode === 'surat-skkb-utbk' ||
+      layananText.includes('skkb utbk') ||
+      (layananText.includes('skkb') && layananText.includes('utbk'));
+    const isSkkbTelu =
+      !isSkkbUtbk &&
+      (kode === 'surat-skkb-telu' ||
+        layananText.includes('skkb tel-u') ||
+        layananText.includes('skkb telu') ||
+        (layananText.includes('skkb') && layananText.includes('tel')));
+    const isMahasiswaPenelitian =
+      kode === 'mahasiswa-penelitian' ||
+      layananText.includes('mahasiswa penelitian') ||
+      (layananText.includes('penelitian') && !layananText.includes('observasi'));
+    const isMahasiswaObservasi =
+      !isMahasiswaPenelitian &&
+      (kode === 'permintaan-surat-mahasiswa' ||
+        layananText.includes('observasi') ||
+        ticket?.kategori_pemohon === 'mahasiswa');
+
+    if (isSiswaAktif) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'siswa_aktif',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|SISWA_AKTIF|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'siswa_aktif',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat Keterangan Siswa Aktif — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat Keterangan Siswa Aktif · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'siswa_aktif', qrSvg },
+      });
+      return;
+    }
+
+    if (isPenggantiKartuPelajar) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'pengganti_kartu_pelajar',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|PENGGANTI_KARTU_PELAJAR|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'pengganti_kartu_pelajar',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat Pengganti Kartu Pelajar — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat Pengganti Kartu Pelajar · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'pengganti_kartu_pelajar', qrSvg },
+      });
+      return;
+    }
+
+    if (isSkkbTelu) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'skkb_telu',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|SKKB_TELU|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'skkb_telu',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat SKKB Tel-U — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat SKKB Tel-U (Lulusan) · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'skkb_telu', qrSvg },
+      });
+      return;
+    }
+
+    if (isSkkbUtbk) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'skkb_utbk',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|SKKB_UTBK|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'skkb_utbk',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat SKKB UTBK — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat SKKB UTBK (Siswa Aktif + Kotak Pas Foto 4x6) · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'skkb_utbk', qrSvg },
+      });
+      return;
+    }
+
+    if (isTidakAdaUn) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'tidak_ada_un',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|TIDAK_ADA_UN|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'tidak_ada_un',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat Keterangan Tidak Ada UN / SKHUN — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat Keterangan Tidak Ada UN / SKHUN · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'tidak_ada_un', qrSvg },
+      });
+      return;
+    }
+
+    if (isMahasiswaPenelitian) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'mahasiswa_penelitian',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|MAHASISWA_PENELITIAN|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'mahasiswa_penelitian',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat Keterangan Mahasiswa Penelitian — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Mahasiswa Penelitian / Riset Individu · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'mahasiswa_penelitian', qrSvg },
+      });
+      return;
+    }
+
+    if (isMahasiswaObservasi) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'mahasiswa_observasi',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || '',
+      };
+      const payload = `SMKTEL-PWT|MAHASISWA_OBSERVASI|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'mahasiswa_observasi',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Surat Keterangan Mahasiswa Observasi — ${contextSurat.nomor_surat || ticket.nama_pengirim || ''}`,
+        subtitle: 'Template Resmi Surat Mahasiswa Observasi · Atur Jarak Kop Fisik & Penandatangan',
+        html,
+        suratContext: { surat: contextSurat, mode: 'mahasiswa_observasi', qrSvg },
+      });
+      return;
+    }
+
+    const payload = `SMKTEL-PWT|RESI:${ticket.kode_tiket || '-'}|STATUS:${ticket.status_tiket || 'Diajukan'}`;
+    const qrSvg = await generateQrSvg(payload, 84);
+    const html = buildBuktiResiPrintHtml({ ticket, qrSvg });
+    setPrintPreview({
+      open: true,
+      title: `Pratinjau Permintaan Surat — ${ticket.kode_tiket || ''}`,
+      subtitle: `${ticket.jenis_layanan || 'Permintaan Surat'} · SMK Telkom Purwokerto`,
       html,
     });
   }, []);
@@ -2468,9 +2692,14 @@ export default function Dashboard({
               <RekapitulasiView
                 suratMasukList={suratMasukList}
                 suratKeluarList={suratKeluarList}
+                pengantarLombaList={pengantarLombaList}
+                dispenSiswaList={dispenSiswaList}
                 guestTickets={guestTickets}
                 onNavigateDashboard={() => handleNavigate(defaultHomeView)}
                 onOpenPrintPreview={handleOpenPrintPreview}
+                onPrintTicket={handlePrintPermintaanTicket}
+                onPrintPengantarLomba={handlePrintPengantarLomba}
+                onPrintDispenSiswa={handlePrintDispenSiswa}
                 showToast={showToast}
               />
             ) : activeView === 'disposisi' ? (
@@ -2539,7 +2768,7 @@ export default function Dashboard({
                     Akses Kelola Admin Terbatas
                   </h2>
                   <p className="text-sm text-zinc-500 leading-relaxed">
-                    Menu Kelola Admin hanya dapat diakses oleh Super Admin resmi yang ditunjuk.
+                    Menu Kelola Admin hanya dapat diakses oleh Petugas Administrasi resmi yang ditunjuk.
                   </p>
                   <button
                     type="button"
@@ -2578,6 +2807,7 @@ export default function Dashboard({
                 onCopyNomor={handleCopyNomor}
                 onPrintSurat={handlePrintSurat}
                 onOpenPrintPreview={handleOpenPrintPreview}
+                onPreviewAttachment={setPreviewAttachment}
                 onShowToast={showToast}
               />
             ) : activeView === 'permintaan-surat' && canManageCrud ? (
@@ -2586,9 +2816,12 @@ export default function Dashboard({
                 section="permintaan"
                 tickets={guestTickets}
                 suratMasukList={suratMasukList}
+                existingNomorList={[...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList]}
+                pegawaiList={adminList}
                 loading={loading}
                 onUpdateTicket={handleUpdateGuestTicket}
                 onDeleteTicket={handleDeleteGuestTicket}
+                onPrintTicket={handlePrintPermintaanTicket}
                 onOpenAddSuratMasuk={() => handleOpenAdd('masuk', 'siswa-alumni')}
                 onEditSuratMasuk={(surat) => handleOpenEdit('masuk', surat)}
                 onPrintSuratMasuk={(surat) => handlePrintSurat('masuk', surat)}

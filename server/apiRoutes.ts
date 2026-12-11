@@ -111,9 +111,39 @@ function filterCollectionForUser(
 
   const isExecutiveOrManager = isServerKepsek(user) || isServerWakaOrKepalaTu(user);
 
-  if (col === 'surat_masuk' || col === 'surat_keluar') {
+  if (col === 'surat_masuk') {
     if (isExecutiveOrManager) return rows;
     return rows.filter((row) => isRecordOwnedByUser(user, row));
+  }
+
+  if (col === 'surat_keluar') {
+    if (isServerKepsek(user)) return rows;
+    const userNipLower = String(user.nip || '').trim().toLowerCase();
+    const isOwnOrAssigned = (row: StoredRecord) =>
+      isRecordOwnedByUser(user, row) ||
+      (Boolean(userNipLower) &&
+        (String(row.nip_pemohon || '').trim().toLowerCase() === userNipLower ||
+          String(row.pengaju_nip || '').trim().toLowerCase() === userNipLower ||
+          (Array.isArray(row.daftar_petugas) &&
+            row.daftar_petugas.some(
+              (p: unknown) =>
+                String((p as { nip?: string })?.nip || '').trim().toLowerCase() === userNipLower
+            ))));
+
+    if (isServerWakaOrKepalaTu(user)) {
+      const wakaUnits = getDisposisiUnitsForUser(user);
+      return rows.filter((row) => {
+        if (isOwnOrAssigned(row)) return true;
+        if (String(row.tujuan_pengajuan || '') !== 'waka_super_admin') return false;
+        const targetUnits = Array.isArray(row.tujuan_waka_units)
+          ? row.tujuan_waka_units.map((u: unknown) => String(u || '').trim()).filter(Boolean)
+          : [];
+        if (targetUnits.length === 0 || targetUnits.includes('ALL')) return true;
+        return targetUnits.some((u) => wakaUnits.includes(u));
+      });
+    }
+
+    return rows.filter((row) => isOwnOrAssigned(row));
   }
 
   if (
@@ -235,8 +265,9 @@ function canMutateCollectionRecord(
       if (isServerKepsek(user)) return false;
       if (action === 'create') return true;
       if (!existing) return false;
-      const ownerNip = String(existing.nip || existing.created_by || '').trim().toLowerCase();
-      return ownerNip === user.nip.toLowerCase();
+      if (!isRecordOwnedByUser(user, existing)) return false;
+      const st = String(existing.status_verifikasi || 'Menunggu Verifikasi');
+      return st !== 'Terverifikasi';
     }
 
     default:
@@ -585,6 +616,14 @@ export function createApiRouter() {
         record.nomor_surat = '';
         record.no_urut = '';
       }
+      if (col === 'sertifikat_guru' && !isServerCrudAdmin(user)) {
+        record.nip = user.nip;
+        record.created_by_nip = user.nip;
+        record.status_verifikasi = 'Menunggu Verifikasi';
+        record.catatan_verifikasi = '';
+        record.verified_by = null;
+        record.verified_at = null;
+      }
 
       // Cegah bentrok no_urut lintas pengguna (terutama saat guru biasa hanya melihat surat miliknya sendiri)
       if (col === 'surat_masuk' || col === 'surat_keluar') {
@@ -693,7 +732,7 @@ export function createApiRouter() {
           created_at: existing.created_at,
         };
       } else if ((col === 'pengantar_lomba' || col === 'dispen_siswa') && !isServerCrudAdmin(user)) {
-        // Employees can edit manual fields on their own Pengantar Lomba; Super Admin controls ACC & letter numbering.
+        // Employees can edit manual fields on their own Pengantar Lomba; Petugas Administrasi controls ACC & letter numbering.
         const nextStatusForEmployee =
           existing.status_surat === 'Ditolak' ? 'Menunggu ACC' : existing.status_surat;
         sanitizedPatch = {
@@ -712,6 +751,19 @@ export function createApiRouter() {
           nip_pemohon: existing.nip_pemohon,
           nama_pemohon: existing.nama_pemohon,
           created_by: existing.created_by,
+          created_at: existing.created_at,
+        };
+      } else if (col === 'sertifikat_guru' && !isServerCrudAdmin(user)) {
+        // Employees can edit & re-upload their own unverified certificates; only Petugas Administrasi can verify.
+        sanitizedPatch = {
+          ...cleaned,
+          nip: existing.nip || user.nip,
+          status_verifikasi: 'Menunggu Verifikasi',
+          catatan_verifikasi: existing.catatan_verifikasi || '',
+          verified_by: existing.verified_by || null,
+          verified_at: existing.verified_at || null,
+          created_by: existing.created_by,
+          created_by_nip: existing.created_by_nip || existing.nip || user.nip,
           created_at: existing.created_at,
         };
       }
@@ -873,7 +925,7 @@ export function createApiRouter() {
 
     upsertRecord('permohonan_tamu', ticketRecord, { prepend: true });
 
-    // Jika permohonan tamu mencakup booking fasilitas, otomatis kirim juga ke daftar Booking Fasilitas Super Admin
+    // Jika permohonan tamu mencakup booking fasilitas, otomatis kirim juga ke daftar Booking Fasilitas Petugas Administrasi
     if (ticketRecord.fasilitas && ticketRecord.tgl_pemakaian) {
       const bookingRecord: StoredRecord = {
         id: `booking-tamu-${kodeTiket}`,

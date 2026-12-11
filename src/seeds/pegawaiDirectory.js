@@ -95,7 +95,7 @@ export function isAuthorizedCrudAdmin(user) {
   if (user.role === "Kepala Sekolah" || user.role === "Staf Unit" || user.role === "Waka") return false;
   const nipKey = String(user.nip || "").trim().toLowerCase();
   if (AUTHORIZED_ADMIN_NIP_SET.has(nipKey)) return true;
-  return user.role === "Super Admin";
+  return user.role === "Petugas Administrasi" || user.role === "Super Admin";
 }
 
 export const POH_PEJABAT_OPTIONS = [
@@ -189,7 +189,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "nama": "Wisnu (Developer)",
     "unit": "Umum/UM",
     "email": "wsnu568@gmail.com",
-    "role": "Super Admin",
+    "role": "Petugas Administrasi",
     "aktif": true,
     "passwordHash": "scrypt$3c5b221b8950809c5709c64c22396162$7dddf15c347b42190014b57b01545df9dfe9ae939368176b89306560e804680df04243fe62ababf52d6b9fc0c7ca133ffd952acd3d499d13d46598e574566011",
     "created_at": "2026-11-01T07:00:00.000Z",
@@ -215,7 +215,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "nama": "Sri Mulani Widayati, S.Pd, M.Pd",
     "unit": "Umum/UM",
     "email": "",
-    "role": "Super Admin",
+    "role": "Petugas Administrasi",
     "jabatan": "Kepala Tata Usaha",
     "aktif": true,
     "passwordHash": "f82ddd7a7791edfe30b0d4cc768a482ee64f4160c89080183dc12b391b89e7a9",
@@ -227,7 +227,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "nama": "Sutri Aniroh, S.Kom",
     "unit": "Umum/UM",
     "email": "",
-    "role": "Super Admin",
+    "role": "Petugas Administrasi",
     "aktif": true,
     "passwordHash": "ea8f1d9e6d246900b4a078748902ea78fc1dc81f8e4f1ad80f4ba8ae5e3c3e30",
     "created_at": "2026-11-01T07:10:00.000Z"
@@ -238,7 +238,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "nama": "Annisa Nur Rosita, S.Psi",
     "unit": "Kesiswaan/SIS",
     "email": "",
-    "role": "Super Admin",
+    "role": "Petugas Administrasi",
     "aktif": true,
     "passwordHash": "6d2d708847114eac3d25b76e164cac93de9e01deafe0790c714d39518f0d86c1",
     "created_at": "2026-11-01T07:11:00.000Z"
@@ -249,7 +249,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "nama": "Yuli Opiasari, S.E",
     "unit": "Umum/UM",
     "email": "",
-    "role": "Super Admin",
+    "role": "Petugas Administrasi",
     "aktif": true,
     "passwordHash": "scrypt$8138b49ecf9059936fb761da1e809166$32106221346f512932c636bdae2e13c3c2aa1351677afda303da794965c06fccf217d8b1fbfb009663c9b09be6dbb4c5765f3bae12cddabe292fe7caaf0498a9",
     "created_at": "2026-11-01T07:12:00.000Z",
