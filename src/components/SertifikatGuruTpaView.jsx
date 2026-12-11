@@ -854,7 +854,130 @@ export default function SertifikatGuruTpaView({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Tampilan Kartu Mobile (< lg) */}
+          <div className="lg:hidden divide-y divide-zinc-100">
+            {filteredList.map((item) => {
+              const status = item.status_verifikasi || 'Menunggu Verifikasi';
+              const owned = isOwnedByCurrentUser(item);
+              const canEditRow = canCrud || (owned && status !== 'Terverifikasi');
+              const canDeleteRow = canCrud || (owned && status !== 'Terverifikasi');
+
+              return (
+                <article key={`mob-${item.id}`} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-zinc-950 leading-snug">
+                        {item.nama_pelatihan}
+                      </p>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        {item.penyelenggara} · {item.lingkup}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${getStatusBadgeClass(
+                        status
+                      )}`}
+                    >
+                      <span>{status}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 bg-zinc-50 border border-zinc-200/70 rounded-lg px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-zinc-900 truncate">{item.nama_pegawai}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        <span className="font-mono">{item.nip}</span> · {item.kategori_pegawai}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono font-bold text-zinc-900">{getSertifikatJp(item)} JP</p>
+                      <p className="text-[11px] text-zinc-500 font-mono">
+                        {item.triwulan} {item.tahun}
+                      </p>
+                    </div>
+                  </div>
+
+                  {item.berkas_nama && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (item.berkas_url && onPreviewAttachment) {
+                          onPreviewAttachment({
+                            url: item.berkas_url,
+                            name: item.berkas_nama,
+                            type: item.berkas_tipe || 'application/octet-stream',
+                            subtitle: `${item.nama_pegawai} · ${item.triwulan} ${item.tahun}`,
+                          });
+                        } else {
+                          setDetailTarget(item);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200/70 px-2.5 py-1 rounded-lg max-w-full"
+                    >
+                      <Paperclip className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{item.berkas_nama}</span>
+                    </button>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setDetailTarget(item)}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Detail</span>
+                    </button>
+                    {canCrud && (
+                      <button
+                        type="button"
+                        onClick={() => openVerifyModal(item)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{status !== 'Terverifikasi' ? 'Verifikasi' : 'Status'}</span>
+                      </button>
+                    )}
+                    {canEditRow && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    {canDeleteRow &&
+                      (confirmDeleteId === item.id ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteSertifikat(item);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="h-8 px-2.5 rounded-lg text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] transition-colors"
+                        >
+                          Yakin Hapus?
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          aria-label="Hapus sertifikat"
+                          className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-xs font-semibold text-zinc-500">
@@ -1061,6 +1184,7 @@ export default function SertifikatGuruTpaView({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 

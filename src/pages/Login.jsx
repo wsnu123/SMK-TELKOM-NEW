@@ -43,10 +43,9 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
   };
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 grid grid-cols-1 lg:grid-cols-12">
-      {/* Panel Brand Merah Telkom (#CD0B20) Senada dengan Beranda Utama */}
+    <div className="min-h-screen bg-[#F7F8FA] lg:bg-white text-zinc-900 grid grid-cols-1 lg:grid-cols-12">
+      {/* Panel Brand Merah Telkom (#CD0B20) Desktop */}
       <aside className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-[#CD0B20] text-white flex-col justify-between p-10 xl:p-14">
-        {/* Latar Arsitektur Kaca Merah Telkom yang Sama dengan Lobby */}
         {!bgError && (
           <img
             src={HERO_EXECUTIVE_BG_IMG}
@@ -61,7 +60,6 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           aria-hidden="true"
         />
 
-        {/* Baris Logo Bersih (Putih Transparan Tanpa Kotak Stiker) */}
         <div className="relative z-10 flex items-center justify-between gap-4">
           <button
             type="button"
@@ -83,7 +81,6 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           />
         </div>
 
-        {/* Konten Tengah: Headline Editorial + Bingkai Foto Asli Gerbang SMK Telkom Purwokerto */}
         <div className="relative z-10 my-auto py-8 max-w-xl space-y-7">
           <div className="space-y-3.5">
             <div className="flex items-center gap-3">
@@ -107,7 +104,6 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
             </p>
           </div>
 
-          {/* Foto Asli Gerbang Kawasan Pendidikan Telkom dalam Rasio Proporsional */}
           {!gateError && (
             <figure className="overflow-hidden rounded-2xl border border-white/25 bg-black/15 shadow-[0_24px_50px_-16px_rgba(70,0,8,0.55)]">
               <div className="aspect-[16/9] w-full overflow-hidden">
@@ -128,24 +124,49 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           )}
         </div>
 
-        {/* Footer Panel Kiri */}
         <div className="relative z-10 pt-5 border-t border-white/20 flex items-center justify-between gap-4 text-xs text-white/80">
           <span>Jl. DI Panjaitan No. 128, Purwokerto</span>
           <span>Yayasan Pendidikan Telkom</span>
         </div>
       </aside>
 
-      {/* Panel Form Masuk Kanan */}
-      <div className="lg:col-span-6 xl:col-span-5 bg-white flex flex-col justify-between min-h-screen relative">
-        {/* Garis Aksen Merah Telkom Tipis di Atas */}
-        <div
-          className="h-1 w-full bg-gradient-to-r from-[#CD0B20] via-[#E11D35] to-[#A8091A] lg:hidden"
-          aria-hidden="true"
-        />
+      {/* Panel Form Masuk */}
+      <div className="lg:col-span-6 xl:col-span-5 bg-[#F7F8FA] lg:bg-white flex flex-col justify-between min-h-screen relative">
+        {/* Header Brand Mobile yang Rapi & Modern */}
+        <div className="lg:hidden relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#870514] text-white px-5 pt-5 pb-12">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onBackToLobby}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-semibold text-white transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Beranda</span>
+            </button>
 
-        <div className="flex-1 flex flex-col justify-between px-6 py-6 sm:px-10 lg:px-12 xl:px-16">
-          {/* Navigasi Atas Ringkas */}
-          <header className="flex items-center justify-between gap-4">
+            <img
+              src="/logo-smk-telkom.png"
+              alt="Logo SMK Telkom Purwokerto"
+              className="h-7 w-auto object-contain brightness-0 invert"
+            />
+          </div>
+
+          <div className="mt-6 space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFE082]">
+              Portal Internal Pegawai
+            </p>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-white">
+              SMK Telkom Purwokerto
+            </h2>
+            <p className="text-xs text-white/85 leading-relaxed">
+              Sistem Administrasi Persuratan &amp; Layanan Tata Usaha
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 flex flex-col justify-between px-4 sm:px-8 lg:px-12 xl:px-16 pb-6 lg:py-6">
+          {/* Navigasi Atas Desktop */}
+          <header className="hidden lg:flex items-center justify-between gap-4">
             <button
               type="button"
               onClick={onBackToLobby}
@@ -154,27 +175,21 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Beranda</span>
             </button>
-
-            <img
-              src="/logo-smk-telkom.png"
-              alt="Logo SMK Telkom Purwokerto"
-              className="h-7 w-auto object-contain lg:hidden"
-            />
           </header>
 
-          {/* Form Login Utama */}
-          <main className="w-full max-w-[390px] mx-auto my-auto py-10">
-            <div className="space-y-2.5 mb-8">
-              <div className="inline-flex items-center gap-2">
+          {/* Kartu Form Login Utama */}
+          <main className="w-full max-w-[410px] mx-auto -mt-7 lg:my-auto relative z-10 bg-white lg:bg-transparent rounded-2xl lg:rounded-none border border-zinc-200/90 lg:border-0 shadow-lg shadow-zinc-950/5 lg:shadow-none p-5 sm:p-7 lg:p-0 lg:py-10">
+            <div className="space-y-2 mb-6 sm:mb-8">
+              <div className="hidden lg:inline-flex items-center gap-2">
                 <span className="w-5 h-[2px] bg-[#CD0B20]" aria-hidden="true" />
                 <span className="text-xs font-bold tracking-[0.1em] uppercase text-[#CD0B20]">
                   Login Pegawai &amp; Staf
                 </span>
               </div>
-              <h1 className="font-display text-[30px] font-extrabold tracking-tight text-zinc-950 leading-tight">
+              <h1 className="font-display text-2xl sm:text-[30px] font-extrabold tracking-tight text-zinc-950 leading-tight">
                 Masuk ke Akun Anda
               </h1>
-              <p className="text-sm text-zinc-500 leading-relaxed">
+              <p className="text-xs sm:text-sm text-zinc-500 leading-relaxed">
                 Masukkan NIP atau username resmi beserta kata sandi dari Tata Usaha.
               </p>
             </div>
@@ -182,14 +197,14 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
             {errorMessage && (
               <div
                 role="alert"
-                className="mb-6 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-sm text-[#B40A1C] flex items-start gap-2.5"
+                className="mb-5 px-3.5 py-3 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-[#B40A1C] flex items-start gap-2.5"
               >
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
-            <form onSubmit={handleNipSubmit} noValidate className="space-y-5">
+            <form onSubmit={handleNipSubmit} noValidate className="space-y-4 sm:space-y-5">
               <div className="space-y-1.5">
                 <label
                   htmlFor="login-nip"
@@ -209,7 +224,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                     value={nip}
                     onChange={(e) => setNip(e.target.value)}
                     placeholder="Contoh: 07790022 atau username"
-                    className="w-full h-12 pl-10 pr-4 text-sm font-mono bg-zinc-50/70 border border-zinc-300 rounded-xl text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:bg-white focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
+                    className="w-full h-12 pl-10 pr-4 text-[15px] sm:text-sm font-mono bg-zinc-50/70 border border-zinc-300 rounded-xl text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:bg-white focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
                   />
                 </div>
               </div>
@@ -233,13 +248,13 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan kata sandi"
-                    className="w-full h-12 pl-10 pr-12 text-sm bg-zinc-50/70 border border-zinc-300 rounded-xl text-zinc-950 placeholder:text-zinc-400 focus:bg-white focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
+                    className="w-full h-12 pl-10 pr-12 text-[15px] sm:text-sm bg-zinc-50/70 border border-zinc-300 rounded-xl text-zinc-950 placeholder:text-zinc-400 focus:bg-white focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 flex items-center justify-center transition-colors cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -253,7 +268,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 inline-flex items-center justify-center gap-2 px-5 text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#AE091B] rounded-xl shadow-[0_10px_24px_-8px_rgba(205,11,32,0.5)] transition-all disabled:opacity-60 mt-2 cursor-pointer"
+                className="w-full h-12 inline-flex items-center justify-center gap-2 px-5 text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#AE091B] active:scale-[0.99] rounded-xl shadow-[0_10px_24px_-8px_rgba(205,11,32,0.5)] transition-all disabled:opacity-60 mt-2 cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -269,19 +284,21 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
               </button>
             </form>
 
-            <p className="mt-5 text-xs text-zinc-500 leading-relaxed">
+            <p className="mt-4 text-[11px] sm:text-xs text-zinc-500 leading-relaxed">
               Pendaftaran akun atau reset kata sandi hanya dilakukan oleh Petugas Administrasi Tata Usaha.
             </p>
 
             {onGoToPublic && (
-              <div className="mt-8 pt-6 border-t border-zinc-200/80 flex items-center justify-between gap-4">
-                <span className="text-[13px] text-zinc-500">Tamu, siswa, atau instansi luar?</span>
+              <div className="mt-6 pt-5 border-t border-zinc-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <span className="text-xs sm:text-[13px] text-zinc-500">
+                  Siswa, alumni, atau mahasiswa?
+                </span>
                 <button
                   type="button"
                   onClick={onGoToPublic}
-                  className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#CD0B20] hover:text-[#A8091A] transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center sm:justify-start gap-1.5 h-10 sm:h-auto px-4 sm:px-0 rounded-xl sm:rounded-none bg-red-50 sm:bg-transparent text-xs sm:text-[13px] font-bold text-[#CD0B20] hover:text-[#A8091A] transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <span>Portal Layanan Tamu</span>
+                  <span>Buka Portal Layanan Publik</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -289,7 +306,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           </main>
 
           {/* Footer Bawah */}
-          <footer className="flex items-center justify-between gap-4 text-xs text-zinc-400">
+          <footer className="mt-6 lg:mt-0 flex items-center justify-center sm:justify-between gap-4 text-xs text-zinc-400">
             <span>© 2026 SMK Telkom Purwokerto</span>
             <span className="hidden sm:inline">Tata Usaha &amp; Persuratan</span>
           </footer>

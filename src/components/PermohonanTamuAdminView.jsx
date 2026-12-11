@@ -789,7 +789,7 @@ export default function PermohonanTamuAdminView({
             <div
               role="tablist"
               aria-label="Filter jenis layanan permintaan surat"
-              className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5"
+              className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-2.5 pb-1 sm:pb-0"
             >
               {PERMINTAAN_LAYANAN_FILTERS.map((opt) => {
                 const active = layananFilter === opt.id;
@@ -804,7 +804,7 @@ export default function PermohonanTamuAdminView({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setLayananFilter((prev) => (prev === opt.id ? 'ALL' : opt.id))}
-                    className={`group rounded-xl border px-3.5 py-2.5 text-left transition-all flex items-start justify-between gap-2.5 min-h-[62px] ${
+                    className={`group shrink-0 w-[215px] sm:w-auto rounded-xl border px-3 sm:px-3.5 py-2.5 text-left transition-all flex items-start justify-between gap-2 sm:gap-2.5 min-h-[58px] sm:min-h-[62px] ${
                       opt.wide ? 'sm:col-span-2 xl:col-span-2' : ''
                     } ${
                       active

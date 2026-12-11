@@ -372,7 +372,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
       const stageWidth = orbitStageRef.current?.clientWidth || 1280;
       const isCompact = stageWidth < 768;
       // Jarak rapat proporsional seperti sebelumnya namun pas untuk kartu yang sedikit lebih besar
-      const spacing = isCompact ? 202 : Math.min(232, Math.max(210, stageWidth / 5.8));
+      const spacing = stageWidth < 640 ? 176 : isCompact ? 202 : Math.min(232, Math.max(210, stageWidth / 5.8));
 
       for (let i = 0; i < total; i += 1) {
         const el = orbitCardRefs.current[i];
@@ -556,11 +556,24 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
           </nav>
 
           {/* Zona 3 (Kanan): Aksi Utama Pill + Logo NextGen Telkom Transparan Bersih */}
-          <div className="flex items-center gap-3.5 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+            {onGoToPublic && (
+              <button
+                type="button"
+                onClick={onGoToPublic}
+                className={`inline-flex lg:hidden items-center justify-center h-8 sm:h-9 px-3 sm:px-4 text-[11px] sm:text-xs font-semibold rounded-full transition-all whitespace-nowrap shrink-0 ${
+                  isScrolled
+                    ? 'text-zinc-700 bg-zinc-100 hover:bg-zinc-200'
+                    : 'text-white bg-white/15 border border-white/35 hover:bg-white/25'
+                }`}
+              >
+                Layanan
+              </button>
+            )}
             <button
               type="button"
               onClick={user ? onGoToDashboard : onGoToLogin}
-              className={`inline-flex items-center justify-center h-9 px-5 text-xs font-bold tracking-[0.04em] uppercase rounded-full transition-all whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center justify-center h-8 sm:h-9 px-3.5 sm:px-5 text-[11px] sm:text-xs font-bold tracking-[0.04em] uppercase rounded-full transition-all whitespace-nowrap shrink-0 ${
                 isScrolled
                   ? 'bg-[#CD0B20] hover:bg-[#A8091A] text-white shadow-xs'
                   : 'bg-white hover:bg-red-50 text-[#CD0B20] shadow-md shadow-black/15'
@@ -592,7 +605,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
         <section
           id="beranda"
           aria-labelledby="home-hero-title"
-          className="relative min-h-screen flex flex-col justify-between overflow-hidden bg-[#CD0B20] pt-28 sm:pt-36 lg:pt-40 pb-10"
+          className="relative min-h-[100svh] flex flex-col justify-between overflow-hidden bg-[#CD0B20] pt-22 sm:pt-36 lg:pt-40 pb-8 sm:pb-10"
         >
           {/* Latar Arsitektur Kaca Modern Merah Telkom (#CD0B20) Tanpa Awan */}
           <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
@@ -621,7 +634,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
             <h1
               id="home-hero-title"
               className="font-display font-extrabold tracking-[-0.03em] leading-[1.04] drop-shadow-[0_8px_30px_rgba(105,0,14,0.3)]"
-              style={{ fontSize: 'clamp(2.65rem, 5.4vw, 4.85rem)' }}
+              style={{ fontSize: 'clamp(2.05rem, 5.4vw, 4.85rem)' }}
             >
               <span className="text-white block">Kelola Persuratan</span>
               <span className="block mt-1">
@@ -638,25 +651,25 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
             </p>
 
             {/* Dual CTA Pill (Kaca Putih Bening + Putih Solid Kontras Tajam) */}
-            <div className="pt-2.5 flex flex-wrap items-center justify-center gap-4">
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full max-w-[300px] sm:max-w-none mx-auto">
               <button
                 type="button"
-                onClick={() => setVideoModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2.5 h-12 px-7 text-xs sm:text-sm font-semibold tracking-[0.05em] uppercase text-white bg-white/15 hover:bg-white/25 border border-white/55 backdrop-blur-md rounded-full shadow-[0_10px_28px_-10px_rgba(80,0,10,0.35)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={onGoToPublic || handlePrimaryAccess}
+                className="group order-1 sm:order-2 w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-3 h-11 sm:h-12 pl-6 pr-2 text-xs sm:text-sm font-bold tracking-[0.05em] uppercase text-[#CD0B20] bg-white hover:bg-red-50 rounded-full shadow-[0_14px_34px_-8px_rgba(90,0,10,0.4)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
-                <span>Lihat Panduan</span>
+                <span className="mx-auto sm:mx-0">Mulai Sekarang</span>
+                <span className="w-8 h-8 rounded-full bg-[#18181B] group-hover:bg-[#CD0B20] text-white flex items-center justify-center transition-colors shrink-0">
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                </span>
               </button>
 
               <button
                 type="button"
-                onClick={onGoToPublic || handlePrimaryAccess}
-                className="group inline-flex items-center justify-center gap-3 h-12 pl-7 pr-2 text-xs sm:text-sm font-bold tracking-[0.05em] uppercase text-[#CD0B20] bg-white hover:bg-red-50 rounded-full shadow-[0_14px_34px_-8px_rgba(90,0,10,0.4)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => setVideoModalOpen(true)}
+                className="order-2 sm:order-1 w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-11 sm:h-12 px-6 text-xs sm:text-sm font-semibold tracking-[0.05em] uppercase text-white bg-white/15 hover:bg-white/25 border border-white/55 backdrop-blur-md rounded-full shadow-[0_10px_28px_-10px_rgba(80,0,10,0.35)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span>Mulai Sekarang</span>
-                <span className="w-8 h-8 rounded-full bg-[#18181B] group-hover:bg-[#CD0B20] text-white flex items-center justify-center transition-colors shrink-0">
-                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                </span>
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
+                <span>Lihat Panduan</span>
               </button>
             </div>
           </div>
@@ -677,7 +690,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
               onBlur={() => {
                 orbitPausedRef.current = false;
               }}
-              className="relative h-[290px] sm:h-[314px] w-full flex items-center justify-center overflow-hidden"
+              className="relative h-[242px] sm:h-[314px] w-full flex items-center justify-center overflow-hidden"
               style={{ perspective: '1250px', transformStyle: 'preserve-3d' }}
             >
               {/* Kartu 1: Grafik Batang Agenda Keluar */}
@@ -688,7 +701,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={handlePrimaryAccess}
                 aria-label="Buka Agenda Keluar SMK Telkom Purwokerto"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl bg-white/95 border border-white shadow-[0_22px_48px_-16px_rgba(90,0,10,0.35)] p-4 sm:p-5 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl bg-white/95 border border-white shadow-[0_22px_48px_-16px_rgba(90,0,10,0.35)] p-4 sm:p-5 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
               >
                 <div>
                   <p className="text-[10px] font-semibold text-[#CD0B20]">Agenda Keluar</p>
@@ -718,7 +731,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={() => scrollTo('standar')}
                 aria-label="Lihat daftar 7 unit kerja resmi"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl bg-white border border-white shadow-[0_22px_48px_-16px_rgba(90,0,10,0.35)] p-4 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl bg-white border border-white shadow-[0_22px_48px_-16px_rgba(90,0,10,0.35)] p-4 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
               >
                 <div>
                   <p className="text-[10px] font-medium text-zinc-400">Standar Penomoran</p>
@@ -754,7 +767,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={handlePrimaryAccess}
                 aria-label="Akses Portal Tata Usaha SMK Telkom Purwokerto"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl overflow-hidden bg-zinc-900 border-2 border-white/85 shadow-[0_24px_55px_-16px_rgba(70,0,10,0.4)] text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl overflow-hidden bg-zinc-900 border-2 border-white/85 shadow-[0_24px_55px_-16px_rgba(70,0,10,0.4)] text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
               >
                 <ResilientImage
                   src={HERO_GATE_IMG}
@@ -782,7 +795,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={handlePrimaryAccess}
                 aria-label="Penomoran otomatis dan arsip real-time"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl bg-white border border-white shadow-[0_26px_60px_-14px_rgba(70,0,10,0.42)] p-4 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl bg-white border border-white shadow-[0_26px_60px_-14px_rgba(70,0,10,0.42)] p-4 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
               >
                 <div>
                   <p className="font-display text-[13px] font-bold text-zinc-900 leading-snug">
@@ -830,7 +843,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={handlePrimaryAccess}
                 aria-label="Sistem persuratan terpadu SMK Telkom Purwokerto"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl bg-[#111113] border border-white/15 shadow-[0_24px_55px_-16px_rgba(0,0,0,0.55)] p-5 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white/60 cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl bg-[#111113] border border-white/15 shadow-[0_24px_55px_-16px_rgba(0,0,0,0.55)] p-5 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white/60 cursor-pointer"
               >
                 <div className="w-7 h-7 rounded-lg bg-[#CD0B20] text-white flex items-center justify-center font-display text-xs font-extrabold">
                   TS
@@ -856,7 +869,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={handlePrimaryAccess}
                 aria-label="Fitur Disposisi dan Lampiran Scan Surat"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl bg-[#CD0B20]/70 backdrop-blur-md border border-white/40 shadow-[0_22px_48px_-16px_rgba(90,0,10,0.4)] p-4 flex flex-col items-center justify-center text-center gap-3 will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl bg-[#CD0B20]/70 backdrop-blur-md border border-white/40 shadow-[0_22px_48px_-16px_rgba(90,0,10,0.4)] p-4 flex flex-col items-center justify-center text-center gap-3 will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
               >
                 <div className="w-11 h-11 rounded-full bg-white text-[#CD0B20] shadow-md flex items-center justify-center">
                   <FileCheck2 className="w-5 h-5" aria-hidden="true" />
@@ -883,7 +896,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 type="button"
                 onClick={handlePrimaryAccess}
                 aria-label="Fitur Booking Fasilitas dan Antrian Jadwal"
-                className="group absolute w-[194px] sm:w-[218px] h-[230px] sm:h-[252px] rounded-2xl bg-white/95 border border-white shadow-[0_22px_48px_-16px_rgba(90,0,10,0.35)] p-4 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
+                className="group absolute w-[168px] sm:w-[218px] h-[202px] sm:h-[252px] rounded-2xl bg-white/95 border border-white shadow-[0_22px_48px_-16px_rgba(90,0,10,0.35)] p-4 flex flex-col justify-between text-left will-change-transform hover:ring-2 hover:ring-white cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-semibold text-[#CD0B20]">Booking Jadwal</span>
@@ -962,7 +975,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                     {/* Mini Workspace Body */}
                     <div className="flex-1 flex min-h-0">
                       {/* Mini Sidebar */}
-                      <div className="w-[108px] sm:w-[126px] bg-white border-r border-zinc-200 p-2.5 space-y-1.5 shrink-0">
+                      <div className="hidden sm:block w-[126px] bg-white border-r border-zinc-200 p-2.5 space-y-1.5 shrink-0">
                         <div className="px-2 py-1.5 rounded-md text-[10px] font-medium text-zinc-500">
                           Dashboard
                         </div>
@@ -1066,9 +1079,9 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                   </button>
 
                   {/* Caption Bawah */}
-                  <div className="absolute inset-x-4 bottom-4 flex justify-center pointer-events-none">
-                    <p className="px-3.5 py-1.5 rounded-lg bg-[#111113]/85 border border-white/10 text-white text-xs font-medium backdrop-blur-xs text-center">
-                      Tonton Panduan Layanan Tamu &amp; Persuratan — 6 Langkah + Dubbing Suara
+                  <div className="absolute inset-x-3 sm:inset-x-4 bottom-2.5 sm:bottom-4 flex justify-center pointer-events-none">
+                    <p className="px-3 py-1.5 rounded-lg bg-[#111113]/85 border border-white/10 text-white text-[11px] sm:text-xs font-medium backdrop-blur-xs text-center line-clamp-1">
+                      Tonton Panduan Layanan &amp; Persuratan (6 Langkah)
                     </p>
                   </div>
                 </div>
@@ -1140,9 +1153,9 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 {SCHOOL_STATS.map((stat) => (
                   <div
                     key={stat.label}
-                    className="bg-white rounded-2xl border border-[#CD0B20]/45 px-5 py-6 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] flex flex-col justify-center space-y-1.5"
+                    className="bg-white rounded-2xl border border-[#CD0B20]/45 px-3.5 py-4 sm:px-5 sm:py-6 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] flex flex-col justify-center space-y-1 sm:space-y-1.5"
                   >
-                    <p className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#CD0B20] tabular-nums">
+                    <p className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#CD0B20] tabular-nums">
                       {stat.value}
                     </p>
                     <p className="text-xs sm:text-sm font-semibold text-zinc-700 leading-snug">
@@ -1163,7 +1176,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
         >
           <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10">
             {/* 5-Card Staggered Fanned Poster Deck (Full Color, Tajam Tanpa Teks Header) */}
-            <div className="relative h-[380px] sm:h-[445px] lg:h-[470px] flex items-center justify-center">
+            <div className="relative h-[310px] sm:h-[445px] lg:h-[470px] flex items-center justify-center">
               {STEMATEL_POSTERS.map((poster, idx) => {
                 const offset = getRelativeOffset(idx);
                 const absOffset = Math.abs(offset);
@@ -1217,7 +1230,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                       zIndex,
                       opacity,
                     }}
-                    className={`absolute w-[265px] sm:w-[320px] lg:w-[350px] h-[340px] sm:h-[410px] lg:h-[445px] rounded-2xl overflow-hidden bg-zinc-900 border-2 transition-all duration-300 ease-out cursor-pointer select-none ${
+                    className={`absolute w-[215px] sm:w-[320px] lg:w-[350px] h-[282px] sm:h-[410px] lg:h-[445px] rounded-2xl overflow-hidden bg-zinc-900 border-2 transition-all duration-300 ease-out cursor-pointer select-none ${
                       isCenter
                         ? 'border-[#CD0B20] shadow-2xl shadow-black/25'
                         : 'border-white/70 shadow-lg hover:opacity-95'
@@ -1260,7 +1273,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap w-full px-1 pb-1">
                 {STEMATEL_POSTERS.map((poster, idx) => {
                   const isSelected = idx === activeSlide;
                   return (
@@ -1359,7 +1372,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
               </button>
 
               {/* Stage 6 Kartu Beranimasi Geser 3D */}
-              <div className="relative w-full max-w-[1060px] h-[380px] sm:h-[405px] lg:h-[435px] flex items-center justify-center overflow-hidden">
+              <div className="relative w-full max-w-[1060px] h-[410px] sm:h-[405px] lg:h-[435px] flex items-center justify-center overflow-hidden">
                 {SCHOOL_FACILITIES.map((facility, idx) => {
                   const offset = getFacilityOffset(idx);
                   const isCenter = offset === 0;
@@ -1403,7 +1416,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                         opacity,
                         pointerEvents: isCenter || isVisibleSide ? 'auto' : 'none',
                       }}
-                      className={`absolute w-[84%] sm:w-[66%] md:w-[49%] max-w-[500px] will-change-transform transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`absolute w-[94%] sm:w-[66%] md:w-[49%] max-w-[500px] will-change-transform transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isVisibleSide ? 'cursor-pointer group' : ''
                       }`}
                     >
@@ -1829,10 +1842,10 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 className="pointer-events-none select-none absolute inset-x-0 top-1/2 -translate-y-1/2 flex flex-col items-center justify-center text-center leading-[0.92] z-0"
                 aria-hidden="true"
               >
-                <span className="font-display font-extrabold tracking-tight text-[3.5rem] sm:text-[5.5rem] lg:text-[6.8rem] text-zinc-900/[0.045] whitespace-nowrap">
+                <span className="font-display font-extrabold tracking-tight text-[2.3rem] sm:text-[5.5rem] lg:text-[6.8rem] text-zinc-900/[0.045] whitespace-nowrap">
                   SMK TELKOM
                 </span>
-                <span className="font-display font-extrabold tracking-tight text-[2.8rem] sm:text-[4.6rem] lg:text-[5.6rem] text-[#CD0B20]/[0.05] whitespace-nowrap">
+                <span className="font-display font-extrabold tracking-tight text-[1.95rem] sm:text-[4.6rem] lg:text-[5.6rem] text-[#CD0B20]/[0.05] whitespace-nowrap">
                   PURWOKERTO
                 </span>
               </div>

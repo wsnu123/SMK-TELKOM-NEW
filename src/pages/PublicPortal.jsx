@@ -753,7 +753,7 @@ export default function PublicPortal({
             <img
               src="/logo-smk-telkom.png"
               alt="Logo SMK Telkom Purwokerto"
-              className="h-9 sm:h-10 w-auto object-contain shrink-0"
+              className="h-7 sm:h-9 w-auto object-contain shrink-0"
             />
           </button>
 
@@ -779,10 +779,11 @@ export default function PublicPortal({
             <button
               type="button"
               onClick={user ? onGoToDashboard : onGoToLogin}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{user ? 'Dashboard Admin' : 'Login Admin'}</span>
+              <span className="sm:hidden">{user ? 'Dashboard' : 'Login'}</span>
+              <span className="hidden sm:inline">{user ? 'Dashboard Admin' : 'Login Admin'}</span>
             </button>
 
             <div className="hidden md:block h-5 w-px bg-zinc-200 shrink-0" aria-hidden="true" />
@@ -798,32 +799,32 @@ export default function PublicPortal({
 
       {/* Hero Banner Layanan Publik Terpadu */}
       <section className="bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8F0716] text-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="space-y-2.5 max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-red-100/90">
-                Layanan Persuratan Terpadu · SMK Telkom Purwokerto
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-5 sm:py-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6">
+            <div className="space-y-1.5 sm:space-y-2.5 max-w-2xl">
+              <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-red-100/90">
+                Layanan Persuratan · SMK Telkom Purwokerto
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white leading-tight">
+              <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white leading-tight">
                 Portal Layanan Surat &amp; Permohonan Publik
               </h1>
-              <p className="text-sm text-red-50/90 leading-relaxed">
+              <p className="text-xs sm:text-sm text-red-50/90 leading-relaxed">
                 Ajukan surat keterangan siswa, alumni, hingga surat observasi dan riset mahasiswa
                 secara online tanpa perlu login.
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 text-xs text-red-100/95 bg-black/15 border border-white/15 rounded-xl px-4 py-3 shrink-0">
+            <div className="hidden sm:flex items-center gap-2.5 text-xs text-red-100/95 bg-black/15 border border-white/15 rounded-xl px-4 py-3 shrink-0">
               <ShieldCheck className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
-              <span>Data pribadi pemohon dilindungi &amp; hanya diakses oleh Admin Tata Usaha</span>
+              <span>Data pribadi pemohon dilindungi &amp; hanya diakses oleh Petugas Administrasi</span>
             </div>
           </div>
 
-          {/* 3 Tab Kategori Pemohon & Pelacakan */}
+          {/* 3 Tab Kategori Pemohon & Pelacakan — Ringkas 3 Kolom di Mobile */}
           <div
             role="tablist"
             aria-label="Kategori layanan portal publik"
-            className="mt-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+            className="mt-5 sm:mt-7 grid grid-cols-3 gap-1.5 sm:gap-2.5"
           >
             {[
               {
@@ -856,23 +857,23 @@ export default function PublicPortal({
                     setActiveTab(id);
                     setSubmittedReceipt(null);
                   }}
-                  className={`flex items-center gap-3 px-4 py-3.5 rounded-xl text-left transition-all border ${
+                  className={`flex flex-col sm:flex-row items-center sm:items-center justify-center sm:justify-start gap-1.5 sm:gap-3 px-2 py-2.5 sm:px-4 sm:py-3.5 rounded-xl text-center sm:text-left transition-all border ${
                     isActive
                       ? 'bg-white text-zinc-950 border-white shadow-md'
                       : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
                   }`}
                 >
                   <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${
                       isActive ? 'bg-red-50 text-[#CD0B20]' : 'bg-white/15 text-white'
                     }`}
                   >
-                    <Icon className="w-5 h-5" aria-hidden="true" />
+                    <Icon className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold leading-snug truncate">{title}</p>
+                  <div className="min-w-0 w-full">
+                    <p className="text-[11px] sm:text-sm font-bold leading-tight truncate">{title}</p>
                     <p
-                      className={`text-xs truncate mt-0.5 ${
+                      className={`hidden sm:block text-xs truncate mt-0.5 ${
                         isActive ? 'text-zinc-500' : 'text-red-100/85'
                       }`}
                     >
@@ -887,7 +888,7 @@ export default function PublicPortal({
       </section>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-9">
         {/* ============================================================
             TAB 1 & 2: LAYANAN SISWA & ALUMNI (6 FORM) + MAHASISWA (2 FORM)
            ============================================================ */}

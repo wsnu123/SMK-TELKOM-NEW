@@ -67,6 +67,8 @@ export default function DashboardSidebar({
   mobileNavOpen,
   onCloseMobileNav,
   onNavigate,
+  onOpenTutorial,
+  onGoToLobby,
   onOpenChangePassword,
   onLogout,
 }) {
@@ -502,6 +504,34 @@ export default function DashboardSidebar({
 
       {/* Footer Sidebar Bersih */}
       <div className="p-3.5 border-t border-zinc-200/80 space-y-1 shrink-0">
+        {(onOpenTutorial || onGoToLobby) && (
+          <div className="lg:hidden grid grid-cols-2 gap-1.5 pb-2 mb-1.5 border-b border-zinc-100">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseMobileNav();
+                  onOpenTutorial();
+                }}
+                className="h-9 px-3 rounded-lg bg-red-50 text-[#CD0B20] text-xs font-semibold hover:bg-red-100/80 transition-colors"
+              >
+                Panduan
+              </button>
+            )}
+            {onGoToLobby && (
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseMobileNav();
+                  onGoToLobby();
+                }}
+                className="h-9 px-3 rounded-lg bg-zinc-100 text-zinc-700 text-xs font-semibold hover:bg-zinc-200/80 transition-colors"
+              >
+                Beranda
+              </button>
+            )}
+          </div>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -552,7 +582,7 @@ export default function DashboardSidebar({
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/40"
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
             onClick={onCloseMobileNav}
             aria-hidden="true"
           />

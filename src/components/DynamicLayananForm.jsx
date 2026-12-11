@@ -474,7 +474,7 @@ export default function DynamicLayananForm({
       className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden"
     >
       {/* Header Formulir */}
-      <div className="px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <button
             type="button"
@@ -503,7 +503,7 @@ export default function DynamicLayananForm({
       </div>
 
       {/* Isi Field Dinamis */}
-      <div className="p-6 space-y-5">
+      <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
         {templateNotice && (
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-2">
             <span>{templateNotice}</span>
@@ -542,7 +542,7 @@ export default function DynamicLayananForm({
                 Nomor surat dihitung berurutan dari arsip terakhir agar tidak pernah bentrok dengan surat lain.
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
               <input
                 id={`dyn-${selectedSchema.id}-auto-nomor`}
                 type="text"
@@ -778,18 +778,18 @@ export default function DynamicLayananForm({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleBackToGrid}
-              className="h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors whitespace-nowrap"
+              className="h-11 sm:h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors whitespace-nowrap"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60 whitespace-nowrap"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60 whitespace-nowrap"
             >
               {submitting ? (
                 <>

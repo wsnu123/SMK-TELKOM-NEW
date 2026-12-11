@@ -39,7 +39,7 @@ export default function DashboardOverview({
   const unitRows = dashboardUnitFolders.filter((f) => f.id !== 'ALL');
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6 sm:space-y-10">
       {/* Baris Sambutan & Tombol Aksi Utama */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
         <div>
@@ -53,11 +53,11 @@ export default function DashboardOverview({
         </div>
 
         {canManageCrud && (
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto shrink-0">
             <button
               type="button"
               onClick={() => onOpenAdd('masuk')}
-              className="inline-flex items-center gap-2 h-10 px-4 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 hover:border-zinc-400 hover:text-zinc-950 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 px-3 sm:px-4 text-xs sm:text-sm font-medium text-zinc-700 bg-white border border-zinc-300 hover:border-zinc-400 hover:text-zinc-950 rounded-xl sm:rounded-lg transition-colors whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Surat Masuk</span>
@@ -65,10 +65,11 @@ export default function DashboardOverview({
             <button
               type="button"
               onClick={() => onOpenAdd('keluar')}
-              className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 px-3 sm:px-4 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl sm:rounded-lg transition-colors whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Catat Surat Keluar</span>
+              <span className="sm:hidden">Surat Keluar</span>
+              <span className="hidden sm:inline">Catat Surat Keluar</span>
             </button>
           </div>
         )}
@@ -98,49 +99,49 @@ export default function DashboardOverview({
         </div>
       )}
 
-      {/* Ringkasan Angka Terbuka */}
+      {/* Ringkasan Angka Terbuka — 3 Kartu Ringkas di Mobile, Pita Lega di Desktop */}
       <section
         aria-label="Ringkasan Persuratan"
-        className="border-y border-zinc-200/90 py-6 grid grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-6 sm:divide-x sm:divide-zinc-200/80"
+        className="sm:border-y sm:border-zinc-200/90 sm:py-6 grid grid-cols-3 gap-2.5 sm:gap-x-8 sm:gap-y-6 sm:divide-x sm:divide-zinc-200/80"
       >
         <button
           type="button"
           onClick={() => onOpenBookUnit('agenda-masuk', 'ALL')}
-          className="group text-left transition-opacity hover:opacity-80"
+          className="group text-left bg-white sm:bg-transparent border border-zinc-200/80 sm:border-0 rounded-xl sm:rounded-none p-3 sm:p-0 transition-opacity hover:opacity-80"
         >
-          <p className="text-sm text-zinc-500">Surat Masuk</p>
-          <p className="font-display text-3xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="text-[11px] sm:text-sm text-zinc-500 truncate">Surat Masuk</p>
+          <p className="font-display text-2xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-1.5 sm:mt-2 leading-none">
             {loading ? '—' : stats.totalMasuk}
           </p>
-          <p className="text-xs text-zinc-500 mt-2.5 tabular-nums">
-            {stats.masukBulanIni} bulan ini
+          <p className="text-[10px] sm:text-xs text-zinc-500 mt-1.5 sm:mt-2.5 tabular-nums truncate">
+            {stats.masukBulanIni} bln ini
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenBookUnit('agenda-keluar', 'ALL')}
-          className="group text-left sm:pl-8 transition-opacity hover:opacity-80"
+          className="group text-left bg-white sm:bg-transparent border border-zinc-200/80 sm:border-0 rounded-xl sm:rounded-none p-3 sm:p-0 sm:pl-8 transition-opacity hover:opacity-80"
         >
-          <p className="text-sm text-zinc-500">Surat Keluar</p>
-          <p className="font-display text-3xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="text-[11px] sm:text-sm text-zinc-500 truncate">Surat Keluar</p>
+          <p className="font-display text-2xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-1.5 sm:mt-2 leading-none">
             {loading ? '—' : stats.totalKeluar}
           </p>
-          <p className="text-xs text-zinc-500 mt-2.5 tabular-nums">
-            {stats.keluarBulanIni} bulan ini
+          <p className="text-[10px] sm:text-xs text-zinc-500 mt-1.5 sm:mt-2.5 tabular-nums truncate">
+            {stats.keluarBulanIni} bln ini
           </p>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigate('permohonan-tamu')}
-          className="group text-left sm:pl-8 transition-opacity hover:opacity-80"
+          onClick={() => onNavigate('permintaan-surat')}
+          className="group text-left bg-white sm:bg-transparent border border-zinc-200/80 sm:border-0 rounded-xl sm:rounded-none p-3 sm:p-0 sm:pl-8 transition-opacity hover:opacity-80"
         >
-          <p className="text-sm text-zinc-500">Permohonan Tamu</p>
-          <p className="font-display text-3xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="text-[11px] sm:text-sm text-zinc-500 truncate">Permintaan</p>
+          <p className="font-display text-2xl sm:text-4xl font-semibold text-zinc-950 tabular-nums mt-1.5 sm:mt-2 leading-none">
             {loading ? '—' : pendingGuestCount}
           </p>
-          <p className="text-xs text-zinc-500 mt-2.5">Menunggu respon</p>
+          <p className="text-[10px] sm:text-xs text-zinc-500 mt-1.5 sm:mt-2.5 truncate">Menunggu</p>
         </button>
       </section>
 
@@ -227,7 +228,7 @@ export default function DashboardOverview({
                             'ALL'
                           )
                         }
-                        className="w-full px-6 py-4 text-left hover:bg-zinc-50/80 transition-colors flex items-start justify-between gap-5"
+                        className="w-full px-4 sm:px-6 py-3.5 sm:py-4 text-left hover:bg-zinc-50/80 transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-5"
                       >
                         <div className="min-w-0 space-y-1">
                           <p className="text-[15px] font-medium text-zinc-950 leading-snug line-clamp-1">

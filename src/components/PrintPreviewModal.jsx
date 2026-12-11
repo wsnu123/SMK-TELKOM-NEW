@@ -65,7 +65,7 @@ export default function PrintPreviewModal({
     if (suratContext?.surat) {
       setSignatory(createDefaultPenandatangan(suratContext.surat));
       setJudulSurat(resolveJudulSurat(suratContext.surat));
-      setShowSignatoryEditor(suratContext?.mode !== 'masuk');
+      const isDesktop = typeof window !== 'undefined' ? window.innerWidth >= 768 : true; setShowSignatoryEditor(isDesktop && suratContext?.mode !== 'masuk');
     } else {
       setSignatory(createDefaultPenandatangan());
       setJudulSurat('SURAT TUGAS');
@@ -197,7 +197,7 @@ export default function PrintPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-zinc-950/70 flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-zinc-950/70 flex items-center justify-center p-1.5 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -205,9 +205,9 @@ export default function PrintPreviewModal({
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xl w-full max-w-5xl h-[94vh] sm:h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3 bg-white">
+        <div className="px-3.5 sm:px-6 py-3 sm:py-4 border-b border-zinc-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 bg-white">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-bold text-zinc-950 truncate">{title}</h2>
             <p className="text-xs text-zinc-500 mt-0.5 truncate">{subtitle}</p>
@@ -354,7 +354,7 @@ export default function PrintPreviewModal({
         )}
 
         {/* Live Document Preview */}
-        <div className="flex-1 bg-zinc-100 p-3 sm:p-5 overflow-hidden">
+        <div className="flex-1 bg-zinc-100 p-1.5 sm:p-5 overflow-hidden">
           <iframe
             ref={iframeRef}
             title={title}

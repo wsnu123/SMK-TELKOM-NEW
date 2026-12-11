@@ -2522,20 +2522,22 @@ export default function Dashboard({
         onCloseMobileNav={() => setMobileNavOpen(false)}
         onNavigate={handleNavigate}
         onOpenBookUnit={handleOpenBookUnit}
+        onOpenTutorial={() => setTutorialOpen(true)}
+        onGoToLobby={onGoToLobby}
         onOpenChangePassword={() => setChangePasswordOpen(true)}
         onLogout={logout}
       />
 
       {/* Area Utama Kanan */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-zinc-200/80">
-          <div className="h-full px-5 sm:px-8 lg:px-10 flex items-center justify-between gap-6">
-            <div className="flex items-center gap-3.5 min-w-0">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/95 backdrop-blur-sm border-b border-zinc-200/80">
+          <div className="h-full px-3.5 sm:px-8 lg:px-10 flex items-center justify-between gap-3 sm:gap-6">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Buka navigasi persuratan"
-                className="lg:hidden w-10 h-10 rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-50 inline-flex items-center justify-center shrink-0"
+                className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-zinc-200 bg-zinc-50/70 text-zinc-700 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0"
               >
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -2543,12 +2545,17 @@ export default function Dashboard({
               <img
                 src="/logo-smk-telkom.png"
                 alt="SMK Telkom Purwokerto"
-                className="h-8 w-auto object-contain lg:hidden shrink-0"
+                className="hidden sm:block lg:hidden h-7 w-auto object-contain shrink-0"
               />
 
-              <p className="hidden sm:block text-sm font-semibold text-zinc-900 truncate whitespace-nowrap">
-                {currentBreadcrumbLabel}
-              </p>
+              <div className="min-w-0">
+                <p className="text-sm font-bold sm:font-semibold text-zinc-900 truncate whitespace-nowrap">
+                  {currentBreadcrumbLabel}
+                </p>
+                <p className="sm:hidden text-[11px] text-zinc-500 truncate leading-tight">
+                  SMK Telkom Purwokerto
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center gap-3 sm:gap-4 shrink-0">
@@ -2592,7 +2599,7 @@ export default function Dashboard({
         </header>
 
         <div className="flex-1 flex flex-col justify-between">
-          <main className="w-full max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-8 sm:py-10">
+          <main className="w-full max-w-[1220px] mx-auto px-3.5 sm:px-8 lg:px-10 py-5 sm:py-10">
             {activeView === 'meja-kepsek' ? (
               <KepalaSekolahDeskView
                 user={user}

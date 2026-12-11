@@ -391,7 +391,7 @@ export default function RekapitulasiView({
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-5 sm:space-y-7">
       {/* Header Halaman */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1 min-w-0">
@@ -411,252 +411,253 @@ export default function RekapitulasiView({
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
             Rekapitulasi Persuratan
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">
-            Seluruh surat keluar (termasuk pengajuan karyawan, pengantar lomba &amp; dispen siswa),
-            surat masuk dinas, dan permintaan surat siswa/alumni/mahasiswa tersimpan otomatis di
-            sini untuk diekspor ke Excel maupun dicetak PDF.
+          <p className="text-xs sm:text-sm text-zinc-500 mt-1">
+            Seluruh surat keluar, surat masuk dinas, dan permintaan surat siswa/alumni/mahasiswa
+            tersimpan otomatis untuk ekspor Excel maupun cetak PDF.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-3.5 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <span>Export Excel (.CSV)</span>
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Export Excel</span>
           </button>
 
           <button
             type="button"
             onClick={handlePrintRekapReport}
             disabled={printingId === 'REPORT'}
-            className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-4 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60"
           >
-            <Printer className="w-4 h-4" />
-            <span>Cetak Laporan PDF</span>
+            <Printer className="w-4 h-4 shrink-0" />
+            <span>Cetak PDF</span>
           </button>
         </div>
       </div>
 
-      {/* Ringkasan Utama (4 Kartu Bersih: Surat Keluar, Surat Masuk, Permintaan Surat, Seluruh Arsip) */}
+      {/* Ringkasan Utama — 2x2 Rapi di Mobile, 4 Kolom di Desktop */}
       <section
         aria-label="Ringkasan Total Rekapitulasi"
-        className="bg-white border border-zinc-200/90 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-0 sm:bg-white sm:border sm:border-zinc-200/90 sm:rounded-2xl sm:divide-x sm:divide-zinc-200/80 sm:overflow-hidden"
       >
         <button
           type="button"
           onClick={() => handleSelectTab('SURAT_KELUAR')}
-          className={`p-5 text-left transition-colors ${
+          className={`p-3.5 sm:p-5 text-left rounded-xl sm:rounded-none border sm:border-0 transition-colors ${
             selectedTab === 'SURAT_KELUAR'
-              ? 'bg-red-50/50 ring-1 ring-inset ring-[#CD0B20]/30'
-              : 'hover:bg-zinc-50/70'
+              ? 'bg-red-50/70 border-[#CD0B20]/40 sm:ring-1 sm:ring-inset sm:ring-[#CD0B20]/30'
+              : 'bg-white border-zinc-200/90 hover:bg-zinc-50/70'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#CD0B20]">
-              <Send className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Surat Keluar</span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-[#CD0B20] truncate">
+              <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Surat Keluar</span>
             </span>
             {selectedTab === 'SURAT_KELUAR' && (
-              <span className="text-[11px] font-semibold text-[#CD0B20]">Aktif</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#CD0B20] shrink-0">Aktif</span>
             )}
           </div>
-          <p className="font-display text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
             {counts.SURAT_KELUAR}
           </p>
-          <p className="text-xs text-zinc-500 mt-1.5">
-            Surat keluar, lomba &amp; dispen ({counts.pengajuanKaryawan} pengajuan)
+          <p className="text-[11px] sm:text-xs text-zinc-500 mt-1.5 line-clamp-1">
+            {counts.pengajuanKaryawan} pengajuan karyawan
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => handleSelectTab('SURAT_MASUK')}
-          className={`p-5 text-left transition-colors ${
+          className={`p-3.5 sm:p-5 text-left rounded-xl sm:rounded-none border sm:border-0 transition-colors ${
             selectedTab === 'SURAT_MASUK'
-              ? 'bg-sky-50/50 ring-1 ring-inset ring-sky-400/40'
-              : 'hover:bg-zinc-50/70'
+              ? 'bg-sky-50/70 border-sky-400/50 sm:ring-1 sm:ring-inset sm:ring-sky-400/40'
+              : 'bg-white border-zinc-200/90 hover:bg-zinc-50/70'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700">
-              <Inbox className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Surat Masuk</span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-sky-700 truncate">
+              <Inbox className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Surat Masuk</span>
             </span>
             {selectedTab === 'SURAT_MASUK' && (
-              <span className="text-[11px] font-semibold text-sky-700">Aktif</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-sky-700 shrink-0">Aktif</span>
             )}
           </div>
-          <p className="font-display text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
             {counts.SURAT_MASUK}
           </p>
-          <p className="text-xs text-zinc-500 mt-1.5">
-            Surat dinas masuk &amp; undangan instansi
+          <p className="text-[11px] sm:text-xs text-zinc-500 mt-1.5 line-clamp-1">
+            Surat dinas &amp; instansi
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => handleSelectTab('PERMINTAAN_SURAT')}
-          className={`p-5 text-left transition-colors ${
+          className={`p-3.5 sm:p-5 text-left rounded-xl sm:rounded-none border sm:border-0 transition-colors ${
             selectedTab === 'PERMINTAAN_SURAT'
-              ? 'bg-emerald-50/60 ring-1 ring-inset ring-emerald-400/50'
-              : 'hover:bg-zinc-50/70'
+              ? 'bg-emerald-50/70 border-emerald-400/60 sm:ring-1 sm:ring-inset sm:ring-emerald-400/50'
+              : 'bg-white border-zinc-200/90 hover:bg-zinc-50/70'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-              <FileCheck2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Permintaan Surat</span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-emerald-700 truncate">
+              <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Permintaan Surat</span>
             </span>
             {selectedTab === 'PERMINTAAN_SURAT' && (
-              <span className="text-[11px] font-semibold text-emerald-700">Aktif</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-emerald-700 shrink-0">Aktif</span>
             )}
           </div>
-          <p className="font-display text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
             {counts.PERMINTAAN_SURAT}
           </p>
-          <p className="text-xs text-zinc-500 mt-1.5">
-            Siswa/Alumni ({counts.permintaanSiswaAlumni}) · Mahasiswa ({counts.permintaanMahasiswa})
+          <p className="text-[11px] sm:text-xs text-zinc-500 mt-1.5 line-clamp-1">
+            Siswa ({counts.permintaanSiswaAlumni}) · Mhs ({counts.permintaanMahasiswa})
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => handleSelectTab('ALL')}
-          className={`p-5 text-left transition-colors ${
+          className={`p-3.5 sm:p-5 text-left rounded-xl sm:rounded-none border sm:border-0 transition-colors ${
             selectedTab === 'ALL'
-              ? 'bg-zinc-100/80 ring-1 ring-inset ring-zinc-400/40'
-              : 'hover:bg-zinc-50/70'
+              ? 'bg-zinc-100/90 border-zinc-400/60 sm:ring-1 sm:ring-inset sm:ring-zinc-400/40'
+              : 'bg-white border-zinc-200/90 hover:bg-zinc-50/70'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700">
-              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Seluruh Arsip</span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-zinc-700 truncate">
+              <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Seluruh Arsip</span>
             </span>
             {selectedTab === 'ALL' && (
-              <span className="text-[11px] font-semibold text-zinc-800">Aktif</span>
+              <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-800 shrink-0">Aktif</span>
             )}
           </div>
-          <p className="font-display text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
             {counts.ALL}
           </p>
-          <p className="text-xs text-zinc-500 mt-1.5">
-            Gabungan surat keluar, masuk &amp; permintaan
+          <p className="text-[11px] sm:text-xs text-zinc-500 mt-1.5 line-clamp-1">
+            Gabungan semua arsip
           </p>
         </button>
       </section>
 
-      {/* Tabel Data Rekapitulasi (5 Kolom Proporsional, Tanpa Scroll Horizontal) */}
+      {/* Daftar Data Rekapitulasi (Kartu Mobile + Tabel Desktop) */}
       <section className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden">
-        <div className="p-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="p-3.5 sm:p-4 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 flex-1 min-w-0">
+            <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nomor surat, kode resi, pemohon, perihal..."
+                placeholder="Cari nomor, resi, pemohon, perihal..."
                 className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/70 border border-zinc-200 rounded-lg focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none transition-all"
               />
             </div>
 
-            {selectedTab === 'SURAT_KELUAR' && (
-              <div className="relative">
-                <select
-                  value={sourceFilter}
-                  onChange={(e) => setSourceFilter(e.target.value)}
-                  aria-label="Filter Jenis Surat Keluar"
-                  className="appearance-none h-9 pl-3 pr-8 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
-                >
-                  <option value="ALL">Semua Jenis Keluar</option>
-                  <option value="KARYAWAN">Pengajuan Karyawan / Surat Tugas</option>
-                  <option value="LOMBA">Surat Pengantar Lomba</option>
-                  <option value="DISPEN">Surat Dispen Siswa</option>
-                  <option value="AGENDA">Agenda Keluar Resmi</option>
-                </select>
-                <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            )}
-
-            {selectedTab === 'PERMINTAAN_SURAT' && (
-              <>
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+              {selectedTab === 'SURAT_KELUAR' && (
                 <div className="relative">
                   <select
-                    value={layananFilter}
-                    onChange={(e) => setLayananFilter(e.target.value)}
-                    aria-label="Filter Jenis Permintaan Surat"
-                    className="appearance-none h-9 pl-3 pr-8 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value)}
+                    aria-label="Filter Jenis Surat Keluar"
+                    className="w-full appearance-none h-9 pl-3 pr-7 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
                   >
-                    <option value="ALL">Semua Jenis Layanan</option>
-                    {PERMINTAAN_LAYANAN_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
+                    <option value="ALL">Semua Jenis</option>
+                    <option value="KARYAWAN">Pengajuan Karyawan</option>
+                    <option value="LOMBA">Pengantar Lomba</option>
+                    <option value="DISPEN">Dispen Siswa</option>
+                    <option value="AGENDA">Agenda Keluar</option>
                   </select>
-                  <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+              )}
 
+              {selectedTab === 'PERMINTAAN_SURAT' && (
+                <>
+                  <div className="relative col-span-2 sm:col-span-1">
+                    <select
+                      value={layananFilter}
+                      onChange={(e) => setLayananFilter(e.target.value)}
+                      aria-label="Filter Jenis Permintaan Surat"
+                      className="w-full appearance-none h-9 pl-3 pr-7 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                    >
+                      <option value="ALL">Semua Jenis Layanan</option>
+                      {PERMINTAAN_LAYANAN_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      aria-label="Filter Status Permintaan Surat"
+                      className="w-full appearance-none h-9 pl-3 pr-7 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                    >
+                      <option value="ALL">Semua Status</option>
+                      {PERMINTAAN_STATUS_OPTIONS.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </>
+              )}
+
+              {selectedTab === 'ALL' && (
                 <div className="relative">
                   <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    aria-label="Filter Status Permintaan Surat"
-                    className="appearance-none h-9 pl-3 pr-8 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value)}
+                    aria-label="Filter Kelompok Arsip"
+                    className="w-full appearance-none h-9 pl-3 pr-7 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
                   >
-                    <option value="ALL">Semua Status</option>
-                    {PERMINTAAN_STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
+                    <option value="ALL">Semua Kelompok</option>
+                    <option value="SURAT_KELUAR">Surat Keluar</option>
+                    <option value="SURAT_MASUK">Surat Masuk</option>
+                    <option value="PERMINTAAN_SURAT">Permintaan Surat</option>
                   </select>
-                  <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
-              </>
-            )}
+              )}
 
-            {selectedTab === 'ALL' && (
-              <div className="relative">
+              <div className={`relative ${selectedTab === 'SURAT_MASUK' ? 'col-span-2 sm:col-span-1' : ''}`}>
                 <select
-                  value={sourceFilter}
-                  onChange={(e) => setSourceFilter(e.target.value)}
-                  aria-label="Filter Kelompok Arsip"
-                  className="appearance-none h-9 pl-3 pr-8 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  aria-label="Filter Bulan Rekapitulasi"
+                  className="w-full appearance-none h-9 pl-3 pr-7 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
                 >
-                  <option value="ALL">Semua Kelompok</option>
-                  <option value="SURAT_KELUAR">Surat Keluar</option>
-                  <option value="SURAT_MASUK">Surat Masuk</option>
-                  <option value="PERMINTAAN_SURAT">Permintaan Surat</option>
+                  <option value="ALL">Semua Bulan</option>
+                  {availableMonths.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMonthLabel(m)}
+                    </option>
+                  ))}
                 </select>
-                <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
-            )}
-
-            <div className="relative">
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                aria-label="Filter Bulan Rekapitulasi"
-                className="appearance-none h-9 pl-3 pr-8 text-xs sm:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
-              >
-                <option value="ALL">Semua Bulan</option>
-                {availableMonths.map((m) => (
-                  <option key={m} value={m}>
-                    {formatMonthLabel(m)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between sm:justify-end gap-2.5">
             <span className="text-xs font-semibold text-zinc-700 bg-zinc-100 px-2.5 py-1 rounded-lg">
               {selectedLabel}: {filteredRecords.length}
             </span>
@@ -678,153 +679,266 @@ export default function RekapitulasiView({
           </div>
         </div>
 
-        <div className="overflow-x-auto lg:overflow-x-visible">
-          <table className="w-full lg:table-fixed text-left border-collapse">
-            <thead>
-              <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
-                <th className="py-3 px-3.5 lg:w-[17%]">Jenis &amp; Sumber</th>
-                <th className="py-3 px-3.5 lg:w-[22%]">Tanggal &amp; Nomor Surat</th>
-                <th className="py-3 px-3.5 lg:w-[21%]">
-                  {selectedTab === 'SURAT_MASUK'
-                    ? 'Asal Surat'
-                    : selectedTab === 'PERMINTAAN_SURAT'
-                    ? 'Pemohon & Instansi'
-                    : 'Pemohon / Pegawai'}
-                </th>
-                <th className="py-3 px-3.5 lg:w-[26%]">
-                  {selectedTab === 'PERMINTAAN_SURAT' ? 'Perihal & Keterangan' : 'Perihal & Tempat'}
-                </th>
-                <th className="py-3 px-3.5 lg:w-[14%] text-right">Status &amp; Cetak</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 text-[13px] text-zinc-800">
-              {filteredRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 px-6 text-center text-sm text-zinc-500">
-                    Belum ada data rekapan pada kategori <strong>{selectedLabel}</strong> yang
-                    sesuai filter.
-                  </td>
-                </tr>
-              ) : (
-                filteredRecords.map((item) => {
-                  const group = resolveRekapGroup(item);
-                  const isMasuk = group === 'Surat Masuk';
-                  const isPermintaan = group === 'Permintaan Surat';
-                  const subLabel = resolveSubLabel(item);
-                  const raw = item.raw_record || item;
-                  const petugasList = Array.isArray(raw.daftar_petugas) ? raw.daftar_petugas : [];
-                  const pesertaList = Array.isArray(raw.daftar_peserta) ? raw.daftar_peserta : [];
-                  const extraRe = Math.max(0, petugasList.length - 1);
-                  const tempat = raw.tempat || raw.tempat_kegiatan || '';
-                  const kodeTiket = raw.kode_tiket || item.kode_tiket || '';
-                  const showKodeTiketSub =
-                    isPermintaan && kodeTiket && kodeTiket !== item.nomor_resmi;
+        {filteredRecords.length === 0 ? (
+          <div className="py-12 px-6 text-center text-sm text-zinc-500">
+            Belum ada data rekapan pada kategori <strong>{selectedLabel}</strong> yang sesuai filter.
+          </div>
+        ) : (
+          <>
+            {/* Tampilan Kartu Mobile (< lg) — Tanpa Scroll Horizontal */}
+            <div className="lg:hidden divide-y divide-zinc-100">
+              {filteredRecords.map((item) => {
+                const group = resolveRekapGroup(item);
+                const isMasuk = group === 'Surat Masuk';
+                const isPermintaan = group === 'Permintaan Surat';
+                const subLabel = resolveSubLabel(item);
+                const raw = item.raw_record || item;
+                const petugasList = Array.isArray(raw.daftar_petugas) ? raw.daftar_petugas : [];
+                const pesertaList = Array.isArray(raw.daftar_peserta) ? raw.daftar_peserta : [];
+                const extraRe = Math.max(0, petugasList.length - 1);
+                const tempat = raw.tempat || raw.tempat_kegiatan || '';
+                const kodeTiket = raw.kode_tiket || item.kode_tiket || '';
+                const showKodeTiketSub =
+                  isPermintaan && kodeTiket && kodeTiket !== item.nomor_resmi;
 
-                  const groupBadgeClass = isMasuk
-                    ? 'bg-sky-50 text-sky-700 border-sky-200'
-                    : isPermintaan
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                    : 'bg-red-50 text-[#CD0B20] border-red-200/80';
+                const groupBadgeClass = isMasuk
+                  ? 'bg-sky-50 text-sky-700 border-sky-200'
+                  : isPermintaan
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                  : 'bg-red-50 text-[#CD0B20] border-red-200/80';
 
-                  return (
-                    <tr
-                      key={item.rekap_id}
-                      className="hover:bg-zinc-50/80 transition-colors align-top"
-                    >
-                      <td className="py-3.5 px-3.5 break-words">
+                return (
+                  <article key={item.rekap_id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${groupBadgeClass}`}
                         >
                           {group}
                         </span>
-                        <p className="text-[11px] text-zinc-600 font-medium mt-1 leading-snug">
+                        <span className="text-[11px] font-medium text-zinc-500 truncate">
                           {subLabel}
-                        </p>
-                      </td>
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap shrink-0 ${getStatusBadgeClass(
+                          item.status_rekap
+                        )}`}
+                      >
+                        {item.status_rekap || 'Tercatat'}
+                      </span>
+                    </div>
 
-                      <td className="py-3.5 px-3.5 break-words">
-                        <p className="font-mono text-xs font-medium text-zinc-800 tabular-nums">
-                          {formatTanggalIndonesia(item.tgl_rekap)}
-                        </p>
-                        <p className="font-mono text-[11px] font-semibold text-zinc-900 mt-1 break-all">
-                          {item.nomor_resmi && item.nomor_resmi !== '-'
-                            ? item.nomor_resmi
-                            : 'Belum bernomor'}
-                        </p>
-                        {showKodeTiketSub && (
-                          <p className="font-mono text-[10px] text-zinc-400 mt-0.5 break-all">
-                            Resi: {kodeTiket}
-                          </p>
-                        )}
-                      </td>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-zinc-950 leading-snug">
+                        {item.perihal_rekap || '-'}
+                      </p>
+                      <p className="text-xs text-zinc-700 font-medium">
+                        {item.pengirim_penerima || '-'}
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        {formatTanggalIndonesia(item.tgl_rekap)} ·{' '}
+                        {isPermintaan
+                          ? `${
+                              (item.kategori_pemohon || raw.kategori_pemohon) === 'mahasiswa'
+                                ? 'Mahasiswa'
+                                : 'Siswa & Alumni'
+                            } · ${item.unit_kerja}`
+                          : item.unit_kerja}
+                      </p>
+                    </div>
 
-                      <td className="py-3.5 px-3.5 break-words">
-                        <p className="font-semibold text-zinc-900 leading-snug">
-                          {item.pengirim_penerima || '-'}
+                    <div className="rounded-lg bg-zinc-50 border border-zinc-200/70 px-3 py-2 space-y-1">
+                      <p className="font-mono text-[11px] font-semibold text-zinc-900 break-all">
+                        {item.nomor_resmi && item.nomor_resmi !== '-'
+                          ? item.nomor_resmi
+                          : 'Belum bernomor'}
+                      </p>
+                      {showKodeTiketSub && (
+                        <p className="font-mono text-[10px] text-zinc-500 break-all">
+                          Resi: {kodeTiket}
                         </p>
+                      )}
+                      {tempat && (
+                        <p className="inline-flex items-start gap-1 text-[11px] text-zinc-500">
+                          <MapPin className="w-3 h-3 text-zinc-400 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{tempat}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {extraRe > 0 && (
-                          <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded px-1.5 py-0.5">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded px-1.5 py-0.5">
                             <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
-                            <span>+{extraRe} rekan ({petugasList.length} orang)</span>
-                          </p>
+                            <span>+{extraRe} rekan</span>
+                          </span>
                         )}
                         {pesertaList.length > 0 && (
-                          <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/70 rounded px-1.5 py-0.5">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/70 rounded px-1.5 py-0.5">
                             <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
                             <span>{pesertaList.length} siswa</span>
-                          </p>
-                        )}
-                        <p className="text-[11px] text-zinc-500 mt-0.5">
-                          {isPermintaan
-                            ? `${
-                                (item.kategori_pemohon || raw.kategori_pemohon) === 'mahasiswa'
-                                  ? 'Mahasiswa'
-                                  : 'Siswa & Alumni'
-                              } · ${item.unit_kerja}`
-                            : item.unit_kerja}
-                        </p>
-                      </td>
-
-                      <td className="py-3.5 px-3.5 break-words leading-snug">
-                        <p className="font-medium text-zinc-900">{item.perihal_rekap || '-'}</p>
-                        {tempat && (
-                          <p className="mt-1 inline-flex items-start gap-1 text-xs text-zinc-500">
-                            <MapPin
-                              className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5"
-                              aria-hidden="true"
-                            />
-                            <span>{tempat}</span>
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-3.5 text-right">
-                        <div className="inline-flex flex-col items-end gap-1.5">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${getStatusBadgeClass(
-                              item.status_rekap
-                            )}`}
-                          >
-                            {item.status_rekap || 'Tercatat'}
                           </span>
-                          <button
-                            type="button"
-                            disabled={printingId === item.rekap_id}
-                            onClick={() => handlePrintSingleDocument(item)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={printingId === item.rekap_id}
+                        onClick={() => handlePrintSingleDocument(item)}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                      >
+                        <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Cetak Surat</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Tabel Desktop (>= lg) */}
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-left border-collapse">
+                <thead>
+                  <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
+                    <th className="py-3 px-3.5 w-[17%]">Jenis &amp; Sumber</th>
+                    <th className="py-3 px-3.5 w-[22%]">Tanggal &amp; Nomor Surat</th>
+                    <th className="py-3 px-3.5 w-[21%]">
+                      {selectedTab === 'SURAT_MASUK'
+                        ? 'Asal Surat'
+                        : selectedTab === 'PERMINTAAN_SURAT'
+                        ? 'Pemohon & Instansi'
+                        : 'Pemohon / Pegawai'}
+                    </th>
+                    <th className="py-3 px-3.5 w-[26%]">
+                      {selectedTab === 'PERMINTAAN_SURAT' ? 'Perihal & Keterangan' : 'Perihal & Tempat'}
+                    </th>
+                    <th className="py-3 px-3.5 w-[14%] text-right">Status &amp; Cetak</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 text-[13px] text-zinc-800">
+                  {filteredRecords.map((item) => {
+                    const group = resolveRekapGroup(item);
+                    const isMasuk = group === 'Surat Masuk';
+                    const isPermintaan = group === 'Permintaan Surat';
+                    const subLabel = resolveSubLabel(item);
+                    const raw = item.raw_record || item;
+                    const petugasList = Array.isArray(raw.daftar_petugas) ? raw.daftar_petugas : [];
+                    const pesertaList = Array.isArray(raw.daftar_peserta) ? raw.daftar_peserta : [];
+                    const extraRe = Math.max(0, petugasList.length - 1);
+                    const tempat = raw.tempat || raw.tempat_kegiatan || '';
+                    const kodeTiket = raw.kode_tiket || item.kode_tiket || '';
+                    const showKodeTiketSub =
+                      isPermintaan && kodeTiket && kodeTiket !== item.nomor_resmi;
+
+                    const groupBadgeClass = isMasuk
+                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                      : isPermintaan
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                      : 'bg-red-50 text-[#CD0B20] border-red-200/80';
+
+                    return (
+                      <tr
+                        key={item.rekap_id}
+                        className="hover:bg-zinc-50/80 transition-colors align-top"
+                      >
+                        <td className="py-3.5 px-3.5 break-words">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${groupBadgeClass}`}
                           >
-                            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Cetak</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                            {group}
+                          </span>
+                          <p className="text-[11px] text-zinc-600 font-medium mt-1 leading-snug">
+                            {subLabel}
+                          </p>
+                        </td>
+
+                        <td className="py-3.5 px-3.5 break-words">
+                          <p className="font-mono text-xs font-medium text-zinc-800 tabular-nums">
+                            {formatTanggalIndonesia(item.tgl_rekap)}
+                          </p>
+                          <p className="font-mono text-[11px] font-semibold text-zinc-900 mt-1 break-all">
+                            {item.nomor_resmi && item.nomor_resmi !== '-'
+                              ? item.nomor_resmi
+                              : 'Belum bernomor'}
+                          </p>
+                          {showKodeTiketSub && (
+                            <p className="font-mono text-[10px] text-zinc-400 mt-0.5 break-all">
+                              Resi: {kodeTiket}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3.5 break-words">
+                          <p className="font-semibold text-zinc-900 leading-snug">
+                            {item.pengirim_penerima || '-'}
+                          </p>
+                          {extraRe > 0 && (
+                            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded px-1.5 py-0.5">
+                              <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>+{extraRe} rekan ({petugasList.length} orang)</span>
+                            </p>
+                          )}
+                          {pesertaList.length > 0 && (
+                            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/70 rounded px-1.5 py-0.5">
+                              <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>{pesertaList.length} siswa</span>
+                            </p>
+                          )}
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            {isPermintaan
+                              ? `${
+                                  (item.kategori_pemohon || raw.kategori_pemohon) === 'mahasiswa'
+                                    ? 'Mahasiswa'
+                                    : 'Siswa & Alumni'
+                                } · ${item.unit_kerja}`
+                              : item.unit_kerja}
+                          </p>
+                        </td>
+
+                        <td className="py-3.5 px-3.5 break-words leading-snug">
+                          <p className="font-medium text-zinc-900">{item.perihal_rekap || '-'}</p>
+                          {tempat && (
+                            <p className="mt-1 inline-flex items-start gap-1 text-xs text-zinc-500">
+                              <MapPin
+                                className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5"
+                                aria-hidden="true"
+                              />
+                              <span>{tempat}</span>
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3.5 text-right">
+                          <div className="inline-flex flex-col items-end gap-1.5">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${getStatusBadgeClass(
+                                item.status_rekap
+                              )}`}
+                            >
+                              {item.status_rekap || 'Tercatat'}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={printingId === item.rekap_id}
+                              onClick={() => handlePrintSingleDocument(item)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                            >
+                              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Cetak</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
     </div>
   );

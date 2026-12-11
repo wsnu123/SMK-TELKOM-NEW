@@ -109,12 +109,12 @@ export default function AiAssistant() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <div className="fixed bottom-3.5 right-3.5 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2.5 sm:gap-3">
       {/* Panel Chat AI */}
       {isOpen && (
         <section
           aria-label="Asisten AI SMK Telkom Purwokerto"
-          className="w-[360px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[76vh] bg-white rounded-2xl border border-zinc-200 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col"
+          className="w-[calc(100vw-1.75rem)] sm:w-[360px] h-[72vh] sm:h-[520px] max-h-[76vh] bg-white rounded-2xl border border-zinc-200 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col"
         >
           {/* Header Obsidian + Garis Merah */}
           <div className="relative bg-[#131417] text-white px-4 py-3.5 flex items-center justify-between gap-3 shrink-0">

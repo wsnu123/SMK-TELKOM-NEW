@@ -2646,8 +2646,214 @@ export default function SuratKeluarPengajuanView({
           </div>
         </div>
 
-        <div className="overflow-x-auto lg:overflow-x-visible">
-          <table className="w-full lg:table-fixed text-left border-collapse">
+                {/* Tampilan Kartu Mobile (< lg) */}
+        <div className="lg:hidden divide-y divide-zinc-100">
+          {loading ? (
+            <div className="p-5 space-y-3 animate-pulse">
+              <div className="h-24 rounded-xl bg-zinc-100" />
+              <div className="h-24 rounded-xl bg-zinc-100" />
+            </div>
+          ) : filteredList.length === 0 ? (
+            <div className="py-12 px-5 text-center">
+              <p className="font-display text-base font-bold text-zinc-900">
+                {scopedList.length === 0
+                  ? canManageCrud
+                    ? 'Belum Ada Pengajuan Surat Keluar'
+                    : 'Belum Ada Riwayat Pengajuan'
+                  : 'Tidak Ada Data yang Sesuai Filter'}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">
+                {scopedList.length === 0
+                  ? canManageCrud
+                    ? 'Pengajuan surat kegiatan dari karyawan akan otomatis tampil di sini.'
+                    : 'Isi formulir di atas lalu klik Ajukan Surat untuk membuat pengajuan pertama Anda.'
+                  : 'Ubah kata kunci pencarian atau pilih Semua Status.'}
+              </p>
+            </div>
+          ) : (
+            filteredList.map((item) => {
+              const pemohon = resolvePemohon(item);
+              const badge = getStatusBadgeMeta(item.status_surat);
+              const normStatus = normalizeStatusPengajuan(item.status_surat);
+              const isPending = normStatus === 'Menunggu Diproses';
+              const hasNomor = Boolean(item.nomor_surat && String(item.nomor_surat).trim());
+              const isCopied = copiedId === item.id;
+              const tanggalText = formatTanggalIndo(item.tgl_kegiatan || item.tgl_surat);
+              const waktuText = formatWaktuKegiatan(item);
+              const tempatText =
+                item.tempat || item.tempat_kegiatan || item.ditujukan_kepada || '-';
+              const petugasListRow = buildInitialPetugasFromRecord(item, pegawaiByNip);
+              const extraCount = Math.max(0, petugasListRow.length - 1);
+
+              return (
+                <article key={`mob-sk-${item.id}`} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-zinc-950 leading-snug">
+                        {item.perihal || '-'}
+                      </p>
+                      {(canManageCrud || isWakaMonitorTab) && (
+                        <p className="text-xs text-zinc-600 mt-0.5">
+                          {pemohon.nama} <span className="font-mono text-[11px] text-zinc-400">· NIP {pemohon.nip}</span>
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold leading-tight shrink-0 ${badge.className}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotClass}`} aria-hidden="true" />
+                      <span>{isPending ? 'Menunggu' : badge.label}</span>
+                    </span>
+                  </div>
+
+                  <div className="rounded-lg bg-zinc-50 border border-zinc-200/70 px-3 py-2 space-y-1 text-xs">
+                    <p className="font-mono text-[11px] text-zinc-700">
+                      {tanggalText}
+                      {waktuText && waktuText !== '—' ? ` · ${waktuText}` : ''}
+                    </p>
+                    <p className="inline-flex items-start gap-1 text-zinc-600">
+                      <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{tempatText}</span>
+                    </p>
+                    {hasNomor ? (
+                      <button
+                        type="button"
+                        onClick={() => onCopyNomor?.(item)}
+                        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-zinc-900 hover:text-[#CD0B20] break-all text-left pt-0.5"
+                      >
+                        <span>{item.nomor_surat}</span>
+                        {isCopied ? (
+                          <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-zinc-400 shrink-0" />
+                        )}
+                      </button>
+                    ) : (
+                      <p className="text-[11px] italic text-zinc-400">
+                        {normStatus === 'Ditolak' ? 'Tidak diterbitkan' : 'Nomor belum diterbitkan'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {extraCount > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded px-1.5 py-0.5">
+                        <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>+{extraCount} rekan</span>
+                      </span>
+                    )}
+                    {item.tujuan_pengajuan === 'waka_super_admin' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700">
+                        <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          {item.tujuan_waka_label ||
+                            buildTujuanPengajuanLabel(item.tujuan_pengajuan, item.tujuan_waka_units)}
+                        </span>
+                      </span>
+                    )}
+                    {item.berkas_nama && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (item.berkas_url && onPreviewAttachment) {
+                            onPreviewAttachment({
+                              url: item.berkas_url,
+                              name: item.berkas_nama,
+                              type: item.berkas_tipe || 'application/octet-stream',
+                              subtitle: `${pemohon.nama} · ${item.perihal || 'Lampiran'}`,
+                            });
+                          } else {
+                            setDetailMonitorTarget(item);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200/70 px-2 py-0.5 rounded-md max-w-full"
+                      >
+                        <Paperclip className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate max-w-[180px]">{item.berkas_nama}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {item.catatan_admin && (
+                    <p className="text-[11px] text-zinc-500 bg-zinc-50 border border-zinc-200/70 rounded-md px-2.5 py-1.5">
+                      <span className="font-semibold text-zinc-700">Catatan:</span> {item.catatan_admin}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                    {canManageCrud && (
+                      <button
+                        type="button"
+                        onClick={() => openProcessModal(item)}
+                        className={`inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                          isPending
+                            ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
+                            : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
+                        }`}
+                      >
+                        <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{isPending ? 'Proses / ACC' : 'Ubah'}</span>
+                      </button>
+                    )}
+                    {isWakaMonitorTab && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailMonitorTarget(item)}
+                        className="inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Pantau</span>
+                      </button>
+                    )}
+                    {!canManageCrud && !isWakaMonitorTab && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailMonitorTarget(item)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Detail</span>
+                      </button>
+                    )}
+                    {!canManageCrud && !isWakaMonitorTab && isPending && (
+                      <button
+                        type="button"
+                        onClick={() => openEditOwnModal(item)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-50 transition-colors"
+                      >
+                        <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    {canManageCrud && hasNomor && onPrintSurat && (
+                      <button
+                        type="button"
+                        onClick={() => onPrintSurat('keluar', item)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Cetak</span>
+                      </button>
+                    )}
+                    {(canManageCrud || (!isWakaMonitorTab && isPending)) && onDeleteRequest && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteRequest({ mode: 'keluar', item })}
+                        aria-label={`Hapus pengajuan ${item.perihal}`}
+                        className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden lg:block">
+          <table className="w-full table-fixed text-left border-collapse">
             <thead>
               <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
                 {canManageCrud || isWakaMonitorTab ? (
