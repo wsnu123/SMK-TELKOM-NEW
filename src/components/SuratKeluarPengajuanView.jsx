@@ -39,12 +39,15 @@ import { buildDynamicPohOptions, getDisposisiUnitsForUser } from '../seeds/pegaw
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 import { resolveJudulSurat } from '../utils/exportAndPrint';
 import {
+  formatDateText,
   formatSentenceCase,
+  formatTempatTujuan,
+  formatTimeText,
   formatTitleCase,
   normalizeWhitespaceAndPunctuation,
 } from '../utils/letterAutoFormat';
-import ReportExportBar from './ReportExportBar';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
+import DaftarPesertaEditor, { normalizeDaftarPeserta } from './DaftarPesertaEditor';
 import DaftarPetugasEditor, {
   buildInitialPetugasFromRecord,
   normalizeDaftarPetugas,
@@ -234,6 +237,8 @@ export default function SuratKeluarPengajuanView({
   pengantarLombaList = [],
   dispenSiswaList = [],
   pegawaiList = [],
+  siswaList = [],
+  siswaIndividuList = [],
   suggestedNoUrutKeluar = '001',
   copiedId = null,
   formatTanggalIndo,
@@ -353,6 +358,20 @@ export default function SuratKeluarPengajuanView({
   const [lombaNomor, setLombaNomor] = useState('');
   const [lombaNote, setLombaNote] = useState('');
   const [lombaSig, setLombaSig] = useState(() => createDefaultPenandatangan());
+  const [lombaEdit, setLombaEdit] = useState({
+    kota_surat: 'Purwokerto',
+    tgl_surat: getTodayIso(),
+    perihal: '',
+    penerima_tujuan: '',
+    tempat_tujuan: 'di Tempat',
+    nama_kegiatan: '',
+    tanggal_kegiatan: '',
+    lokasi_1: '',
+    lokasi_2: '',
+    nama_sekolah: 'SMK Telkom Purwokerto',
+    tahun_pelajaran: '2026/2027',
+    daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
+  });
   const [savingLomba, setSavingLomba] = useState(false);
   const [deleteLombaTarget, setDeleteLombaTarget] = useState(null);
   const [deletingLomba, setDeletingLomba] = useState(false);
@@ -367,6 +386,21 @@ export default function SuratKeluarPengajuanView({
   const [dispenKeterangan, setDispenKeterangan] = useState('');
   const [dispenNote, setDispenNote] = useState('');
   const [dispenSig, setDispenSig] = useState(() => createDefaultPenandatangan());
+  const [dispenEdit, setDispenEdit] = useState({
+    kota_surat: 'Purwokerto',
+    tgl_surat: getTodayIso(),
+    lampiran: '-',
+    perihal: 'Rekomendasi Dispensasi / Izin',
+    penerima_tujuan: '',
+    tempat_tujuan: 'Di tempat',
+    nama_sekolah: 'SMK Telkom Purwokerto',
+    nama_kegiatan: '',
+    penyelenggara: '',
+    tanggal_kegiatan: '',
+    waktu_kegiatan: '',
+    tempat_kegiatan: '',
+    daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
+  });
   const [savingDispen, setSavingDispen] = useState(false);
   const [deleteDispenTarget, setDeleteDispenTarget] = useState(null);
   const [deletingDispen, setDeletingDispen] = useState(false);
@@ -1075,16 +1109,59 @@ export default function SuratKeluarPengajuanView({
         tgl_penandatanganan: item.tgl_penandatanganan || item.tgl_surat,
       })
     );
+    const pesertaRows =
+      Array.isArray(item.daftar_peserta) && item.daftar_peserta.length > 0
+        ? item.daftar_peserta.map((p) => ({
+            nama: String(p?.nama || ''),
+            kelas: String(p?.kelas || ''),
+            nis: String(p?.nis || ''),
+          }))
+        : [{ nama: '', kelas: '', nis: '' }];
+    setLombaEdit({
+      kota_surat: item.kota_surat || 'Purwokerto',
+      tgl_surat: item.tgl_surat || getTodayIso(),
+      perihal: item.perihal || '',
+      penerima_tujuan: item.penerima_tujuan || '',
+      tempat_tujuan: item.tempat_tujuan || 'di Tempat',
+      nama_kegiatan: item.nama_kegiatan || '',
+      tanggal_kegiatan: item.tanggal_kegiatan || '',
+      lokasi_1: item.lokasi_1 || '',
+      lokasi_2: item.lokasi_2 || '',
+      nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
+      tahun_pelajaran: item.tahun_pelajaran || '2026/2027',
+      daftar_peserta: pesertaRows,
+    });
   };
 
   const handleAutoNomorLomba = () => {
     if (!lombaTarget) return;
     const pair = buildNextLombaPair(
       { ...lombaTarget, no_urut: '', nomor_surat: '' },
-      lombaSig.tanggal_surat || lombaTarget.tgl_surat
+      lombaSig.tanggal_surat || lombaEdit.tgl_surat || lombaTarget.tgl_surat
     );
     setLombaNoUrut(pair.no_urut);
     setLombaNomor(pair.nomor_surat);
+  };
+
+  const buildEditedLombaPayload = () => {
+    const cleanPeserta = normalizeDaftarPeserta(lombaEdit.daftar_peserta);
+    return {
+      kota_surat: formatTitleCase(lombaEdit.kota_surat) || 'Purwokerto',
+      tgl_surat: lombaEdit.tgl_surat || lombaTarget?.tgl_surat || getTodayIso(),
+      perihal: formatTitleCase(lombaEdit.perihal) || lombaTarget?.perihal || '',
+      penerima_tujuan:
+        formatTitleCase(lombaEdit.penerima_tujuan) || lombaTarget?.penerima_tujuan || '',
+      tempat_tujuan: formatTempatTujuan(lombaEdit.tempat_tujuan) || 'di Tempat',
+      nama_kegiatan:
+        formatTitleCase(lombaEdit.nama_kegiatan) || lombaTarget?.nama_kegiatan || '',
+      tanggal_kegiatan:
+        formatDateText(lombaEdit.tanggal_kegiatan) || lombaTarget?.tanggal_kegiatan || '',
+      lokasi_1: formatTitleCase(lombaEdit.lokasi_1) || lombaTarget?.lokasi_1 || '',
+      lokasi_2: lombaEdit.lokasi_2?.trim() ? formatTitleCase(lombaEdit.lokasi_2) : '',
+      nama_sekolah: formatTitleCase(lombaEdit.nama_sekolah) || 'SMK Telkom Purwokerto',
+      tahun_pelajaran: String(lombaEdit.tahun_pelajaran || '').trim() || '2026/2027',
+      daftar_peserta: cleanPeserta,
+    };
   };
 
   const handleSaveLombaAcc = async (e) => {
@@ -1092,12 +1169,14 @@ export default function SuratKeluarPengajuanView({
     if (!lombaTarget || !onProcessPengantarLomba || !canManageCrud) return;
     setSavingLomba(true);
     try {
+      const editedFields = buildEditedLombaPayload();
       await onProcessPengantarLomba(lombaTarget, {
+        ...editedFields,
         status_surat: lombaStatus,
         no_urut: lombaNoUrut.trim(),
         nomor_surat: lombaNomor.trim(),
-        catatan_admin: lombaNote.trim(),
-        tgl_penandatanganan: lombaSig.tanggal_surat || lombaTarget.tgl_surat,
+        catatan_admin: formatSentenceCase(lombaNote, { multiline: false }),
+        tgl_penandatanganan: lombaSig.tanggal_surat || editedFields.tgl_surat,
         penandatangan_tipe: lombaSig.penandatangan_tipe,
         jabatan_penandatangan: lombaSig.jabatan_penandatangan,
         nama_penandatangan: lombaSig.nama_penandatangan,
@@ -1168,16 +1247,65 @@ export default function SuratKeluarPengajuanView({
         tgl_penandatanganan: item.tgl_penandatanganan || item.tgl_surat,
       })
     );
+    const pesertaRows =
+      Array.isArray(item.daftar_peserta) && item.daftar_peserta.length > 0
+        ? item.daftar_peserta.map((p) => ({
+            nama: String(p?.nama || ''),
+            kelas: String(p?.kelas || ''),
+            nis: String(p?.nis || ''),
+          }))
+        : [{ nama: '', kelas: '', nis: '' }];
+    setDispenEdit({
+      kota_surat: item.kota_surat || 'Purwokerto',
+      tgl_surat: item.tgl_surat || getTodayIso(),
+      lampiran: item.lampiran || '-',
+      perihal: item.perihal || 'Rekomendasi Dispensasi / Izin',
+      penerima_tujuan: item.penerima_tujuan || '',
+      tempat_tujuan: item.tempat_tujuan || 'Di tempat',
+      nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
+      nama_kegiatan: item.nama_kegiatan || '',
+      penyelenggara: item.penyelenggara || '',
+      tanggal_kegiatan: item.tanggal_kegiatan || '',
+      waktu_kegiatan: item.waktu_kegiatan || '',
+      tempat_kegiatan: item.tempat_kegiatan || '',
+      daftar_peserta: pesertaRows,
+    });
   };
 
   const handleAutoNomorDispen = () => {
     if (!dispenTarget) return;
     const pair = buildNextDispenPair(
       { ...dispenTarget, no_urut: '', nomor_surat: '' },
-      dispenSig.tanggal_surat || dispenTarget.tgl_surat
+      dispenSig.tanggal_surat || dispenEdit.tgl_surat || dispenTarget.tgl_surat
     );
     setDispenNoUrut(pair.no_urut);
     setDispenNomor(pair.nomor_surat);
+  };
+
+  const buildEditedDispenPayload = () => {
+    const cleanPeserta = normalizeDaftarPeserta(dispenEdit.daftar_peserta);
+    return {
+      kota_surat: formatTitleCase(dispenEdit.kota_surat) || 'Purwokerto',
+      tgl_surat: dispenEdit.tgl_surat || dispenTarget?.tgl_surat || getTodayIso(),
+      lampiran: String(dispenEdit.lampiran || '').trim() || '-',
+      perihal:
+        formatTitleCase(dispenEdit.perihal) ||
+        dispenTarget?.perihal ||
+        'Rekomendasi Dispensasi / Izin',
+      penerima_tujuan: formatTitleCase(dispenEdit.penerima_tujuan) || '',
+      tempat_tujuan: formatTempatTujuan(dispenEdit.tempat_tujuan) || 'Di tempat',
+      nama_sekolah: formatTitleCase(dispenEdit.nama_sekolah) || 'SMK Telkom Purwokerto',
+      nama_kegiatan:
+        formatTitleCase(dispenEdit.nama_kegiatan) || dispenTarget?.nama_kegiatan || '',
+      penyelenggara: formatTitleCase(dispenEdit.penyelenggara) || '',
+      tanggal_kegiatan:
+        formatDateText(dispenEdit.tanggal_kegiatan) || dispenTarget?.tanggal_kegiatan || '',
+      waktu_kegiatan: dispenEdit.waktu_kegiatan?.trim()
+        ? formatTimeText(dispenEdit.waktu_kegiatan)
+        : '',
+      tempat_kegiatan: formatTitleCase(dispenEdit.tempat_kegiatan) || '',
+      daftar_peserta: cleanPeserta,
+    };
   };
 
   const handleSaveDispenAcc = async (e) => {
@@ -1185,7 +1313,9 @@ export default function SuratKeluarPengajuanView({
     if (!dispenTarget || !onProcessDispenSiswa || !canManageCrud) return;
     setSavingDispen(true);
     try {
+      const editedFields = buildEditedDispenPayload();
       await onProcessDispenSiswa(dispenTarget, {
+        ...editedFields,
         status_surat: dispenStatus,
         no_urut: dispenNoUrut.trim(),
         nomor_surat: dispenNomor.trim(),
@@ -1193,7 +1323,7 @@ export default function SuratKeluarPengajuanView({
           ? formatSentenceCase(dispenKeterangan, { multiline: false })
           : '-',
         catatan_admin: formatSentenceCase(dispenNote, { multiline: false }),
-        tgl_penandatanganan: dispenSig.tanggal_surat || dispenTarget.tgl_surat,
+        tgl_penandatanganan: dispenSig.tanggal_surat || editedFields.tgl_surat,
         penandatangan_tipe: dispenSig.penandatangan_tipe,
         jabatan_penandatangan: dispenSig.jabatan_penandatangan,
         nama_penandatangan: dispenSig.nama_penandatangan,
@@ -1321,97 +1451,122 @@ export default function SuratKeluarPengajuanView({
         </div>
       )}
 
-      {/* PEMILAH JENIS SURAT KELUAR (KHUSUS PETUGAS ADMINISTRASI: SURAT TUGAS vs SURAT PENGANTAR LOMBA) */}
+      {/* PEMILAH JENIS SURAT KELUAR (KHUSUS PETUGAS ADMINISTRASI: 3 KARTU KATEGORI MENONJOL) */}
       {canManageCrud && (
-        <div
-          role="tablist"
-          aria-label="Pilah jenis Surat Keluar"
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-100 border border-zinc-200/80 rounded-xl"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={adminCategoryTab === 'surat-tugas'}
-            onClick={() => setAdminCategoryTab('surat-tugas')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
-              adminCategoryTab === 'surat-tugas'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-950'
-            }`}
-          >
-            <FileCheck2
-              className={`w-4 h-4 shrink-0 ${
-                adminCategoryTab === 'surat-tugas' ? 'text-[#CD0B20]' : 'text-zinc-400'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Surat Tugas</span>
-            <span className="font-mono text-xs tabular-nums text-zinc-500">
-              {metrics.total}
+        <section aria-label="Pilih kategori Surat Keluar" className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              Pilih Jenis Surat Keluar
+            </p>
+            <span className="text-xs text-zinc-400">
+              Klik kartu untuk berpindah daftar surat
             </span>
-            {metrics.menunggu > 0 && (
-              <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
-                · {metrics.menunggu} menunggu
-              </span>
-            )}
-          </button>
+          </div>
+          <div
+            role="tablist"
+            aria-label="Pilah jenis Surat Keluar"
+            className="grid grid-cols-1 md:grid-cols-3 gap-3.5"
+          >
+            {[
+              {
+                id: 'surat-tugas',
+                title: 'Surat Tugas',
+                subtitle: 'Penugasan & kegiatan pegawai',
+                count: metrics.total,
+                pending: metrics.menunggu,
+                pendingLabel: 'menunggu',
+                Icon: FileCheck2,
+                idleIconBox: 'bg-red-50 text-[#CD0B20] border-red-200/80',
+              },
+              {
+                id: 'pengantar-lomba',
+                title: 'Surat Pengantar Lomba/Kegiatan Siswa',
+                subtitle: 'Pengantar peserta lomba & kegiatan',
+                count: lombaMetrics.total,
+                pending: lombaMetrics.menunggu,
+                pendingLabel: 'menunggu ACC',
+                Icon: Trophy,
+                idleIconBox: 'bg-amber-50 text-amber-700 border-amber-200/80',
+              },
+              {
+                id: 'dispen-siswa',
+                title: 'Surat Dispen Siswa',
+                subtitle: 'Izin dispensasi kegiatan siswa',
+                count: dispenMetrics.total,
+                pending: dispenMetrics.menunggu,
+                pendingLabel: 'menunggu ACC',
+                Icon: ScrollText,
+                idleIconBox: 'bg-sky-50 text-sky-700 border-sky-200/80',
+              },
+            ].map((cat) => {
+              const isActive = adminCategoryTab === cat.id;
+              const IconComp = cat.Icon;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setAdminCategoryTab(cat.id)}
+                  className={`group relative text-left rounded-xl p-4 border-2 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                    isActive
+                      ? 'bg-red-50/40 border-[#CD0B20] shadow-sm ring-2 ring-[#CD0B20]/15'
+                      : 'bg-white border-zinc-200 hover:border-zinc-400 hover:shadow-xs'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                        isActive
+                          ? 'bg-[#CD0B20] text-white border-[#CD0B20] shadow-xs'
+                          : cat.idleIconBox
+                      }`}
+                    >
+                      <IconComp className="w-5 h-5" aria-hidden="true" />
+                    </span>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={adminCategoryTab === 'pengantar-lomba'}
-            onClick={() => setAdminCategoryTab('pengantar-lomba')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
-              adminCategoryTab === 'pengantar-lomba'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-950'
-            }`}
-          >
-            <Trophy
-              className={`w-4 h-4 shrink-0 ${
-                adminCategoryTab === 'pengantar-lomba' ? 'text-[#CD0B20]' : 'text-zinc-400'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Surat Pengantar Lomba/Kegiatan Siswa</span>
-            <span className="font-mono text-xs tabular-nums text-zinc-500">
-              {lombaMetrics.total}
-            </span>
-            {lombaMetrics.menunggu > 0 && (
-              <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
-                · {lombaMetrics.menunggu} menunggu ACC
-              </span>
-            )}
-          </button>
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`font-display text-2xl font-bold tabular-nums leading-none ${
+                          isActive ? 'text-[#CD0B20]' : 'text-zinc-900'
+                        }`}
+                      >
+                        {loading ? '—' : cat.count}
+                      </span>
+                      {cat.pending > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-[#CD0B20] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#CD0B20]" aria-hidden="true" />
+                          {cat.pending} {cat.pendingLabel}
+                        </span>
+                      ) : isActive ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-semibold tracking-wide uppercase">
+                          Aktif
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium text-zinc-400 group-hover:text-zinc-700 transition-colors">
+                          Lihat daftar →
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={adminCategoryTab === 'dispen-siswa'}
-            onClick={() => setAdminCategoryTab('dispen-siswa')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
-              adminCategoryTab === 'dispen-siswa'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-950'
-            }`}
-          >
-            <ScrollText
-              className={`w-4 h-4 shrink-0 ${
-                adminCategoryTab === 'dispen-siswa' ? 'text-[#CD0B20]' : 'text-zinc-400'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Surat Dispen Siswa</span>
-            <span className="font-mono text-xs tabular-nums text-zinc-500">
-              {dispenMetrics.total}
-            </span>
-            {dispenMetrics.menunggu > 0 && (
-              <span className="font-mono text-[11px] font-bold text-[#CD0B20] tabular-nums">
-                · {dispenMetrics.menunggu} menunggu ACC
-              </span>
-            )}
-          </button>
-        </div>
+                  <div className="min-w-0">
+                    <p
+                      className={`text-sm font-bold leading-snug ${
+                        isActive ? 'text-zinc-950' : 'text-zinc-800 group-hover:text-zinc-950'
+                      }`}
+                    >
+                      {cat.title}
+                    </p>
+                    <p className="text-xs text-zinc-500 mt-0.5 leading-snug">
+                      {cat.subtitle}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {isAdminLombaTab ? (
@@ -1648,14 +1803,19 @@ export default function SuratKeluarPengajuanView({
                               <button
                                 type="button"
                                 onClick={() => openLombaModal(item)}
+                                title="Edit rincian surat & proses ACC"
                                 className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                                   isPending
                                     ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
                                     : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
                                 }`}
                               >
-                                <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                <span>{isPending ? 'ACC' : 'Ubah'}</span>
+                                {isPending ? (
+                                  <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{isPending ? 'Edit & ACC' : 'Edit'}</span>
                               </button>
 
                               {onPrintPengantarLomba && (
@@ -1951,14 +2111,19 @@ export default function SuratKeluarPengajuanView({
                               <button
                                 type="button"
                                 onClick={() => openDispenModal(item)}
+                                title="Edit rincian surat & proses ACC"
                                 className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                                   isPending
                                     ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
                                     : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
                                 }`}
                               >
-                                <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                <span>{isPending ? 'ACC' : 'Ubah'}</span>
+                                {isPending ? (
+                                  <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{isPending ? 'Edit & ACC' : 'Edit'}</span>
                               </button>
 
                               {onPrintDispenSiswa && (
@@ -2589,18 +2754,6 @@ export default function SuratKeluarPengajuanView({
         </section>
       )}
 
-      {/* Bar Export Laporan (Khusus Petugas Administrasi) */}
-      {canManageCrud && (
-        <ReportExportBar
-          type="keluar"
-          records={scopedList}
-          dateField="tgl_surat"
-          unitField="unit_pengirim"
-          onOpenPrintPreview={onOpenPrintPreview}
-          onToast={(msg, t) => onShowToast?.(t || 'success', msg)}
-        />
-      )}
-
       {/* TABEL DAFTAR PENGAJUAN (PETUGAS ADMINISTRASI) / RIWAYAT PENGAJUAN SAYA (KARYAWAN) */}
       <section
         aria-label={canManageCrud ? 'Tabel Pengajuan Surat Keluar Karyawan' : 'Riwayat Pengajuan Saya'}
@@ -2808,8 +2961,12 @@ export default function SuratKeluarPengajuanView({
                             : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
                         }`}
                       >
-                        <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{isPending ? 'Proses / ACC' : 'Ubah'}</span>
+                        {isPending ? (
+                          <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{isPending ? 'Edit & ACC' : 'Edit'}</span>
                       </button>
                     )}
                     {isWakaMonitorTab && (
@@ -3076,8 +3233,12 @@ export default function SuratKeluarPengajuanView({
                                   : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
                               }`}
                             >
-                              <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              <span>{isPending ? 'Proses' : 'Ubah'}</span>
+                              {isPending ? (
+                                <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>{isPending ? 'Edit & ACC' : 'Edit'}</span>
                             </button>
                           )}
 
@@ -4099,12 +4260,12 @@ export default function SuratKeluarPengajuanView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
           >
             <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <p className="font-mono text-xs font-semibold text-[#CD0B20]">
-                  PENGANTAR LOMBA/KEGIATAN SISWA · {lombaTarget.nama_pemohon || lombaTarget.created_by}
+                  EDIT &amp; ACC PENGANTAR LOMBA/KEGIATAN SISWA · {lombaTarget.nama_pemohon || lombaTarget.created_by}
                 </p>
                 <h2
                   id="sk-lomba-acc-title"
@@ -4129,64 +4290,180 @@ export default function SuratKeluarPengajuanView({
             </div>
 
             <div className="overflow-y-auto p-6 space-y-5">
-              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <span className="text-zinc-400 block">Nama Kegiatan / Kompetisi</span>
-                    <span className="font-semibold text-zinc-900">{lombaTarget.nama_kegiatan}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Tanggal Kegiatan</span>
-                    <span className="font-semibold text-zinc-900">{lombaTarget.tanggal_kegiatan}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Lokasi Kegiatan 1</span>
-                    <span className="font-medium text-zinc-800">{lombaTarget.lokasi_1}</span>
-                  </div>
-                  {lombaTarget.lokasi_2 && (
-                    <div>
-                      <span className="text-zinc-400 block">Lokasi Kegiatan 2</span>
-                      <span className="font-medium text-zinc-800">{lombaTarget.lokasi_2}</span>
-                    </div>
-                  )}
-                  <div>
-                    <span className="text-zinc-400 block">Sekolah &amp; Tahun Pelajaran</span>
-                    <span className="font-medium text-zinc-800">
-                      {lombaTarget.nama_sekolah || 'SMK Telkom Purwokerto'} ·{' '}
-                      {lombaTarget.tahun_pelajaran || '-'}
+              <form id="sk-lomba-acc-form" onSubmit={handleSaveLombaAcc} className="space-y-4">
+                {/* Rincian Isi Surat (Bisa Diedit Penuh oleh Petugas Administrasi) */}
+                <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-zinc-900">
+                      Edit Isi Surat &amp; Peserta (Koreksi Isian Guru/Karyawan)
+                    </p>
+                    <span className="text-[11px] text-zinc-500">
+                      Semua kolom bisa langsung diperbaiki
                     </span>
                   </div>
-                </div>
 
-                <div className="border border-zinc-200 rounded-lg overflow-hidden bg-white">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-600">
-                        <th className="py-2 px-3 w-10 text-center font-semibold">No.</th>
-                        <th className="py-2 px-3 font-semibold">Nama</th>
-                        <th className="py-2 px-3 font-semibold">Kelas</th>
-                        <th className="py-2 px-3 font-semibold">NIS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      {(Array.isArray(lombaTarget.daftar_peserta) ? lombaTarget.daftar_peserta : []).map(
-                        (p, idx) => (
-                          <tr key={`peserta-sk-acc-${idx}`}>
-                            <td className="py-2 px-3 text-center font-mono text-zinc-500">
-                              {idx + 1}.
-                            </td>
-                            <td className="py-2 px-3 font-medium text-zinc-900">{p.nama}</td>
-                            <td className="py-2 px-3 text-zinc-700">{p.kelas}</td>
-                            <td className="py-2 px-3 font-mono text-zinc-700 tabular-nums">{p.nis}</td>
-                          </tr>
-                        )
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Perihal Surat
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.perihal}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, perihal: e.target.value }))
+                        }
+                        placeholder="Perihal surat pengantar"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
 
-              <form id="sk-lomba-acc-form" onSubmit={handleSaveLombaAcc} className="space-y-4">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Kepada Yth. (Penerima / Panitia / Instansi)
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.penerima_tujuan}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, penerima_tujuan: e.target.value }))
+                        }
+                        placeholder="Nama panitia / instansi tujuan"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tempat Tujuan
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.tempat_tujuan}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, tempat_tujuan: e.target.value }))
+                        }
+                        placeholder="di Tempat"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Nama Kegiatan / Kompetisi
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.nama_kegiatan}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, nama_kegiatan: e.target.value }))
+                        }
+                        placeholder="Nama kegiatan atau lomba"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tanggal Kegiatan
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.tanggal_kegiatan}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, tanggal_kegiatan: e.target.value }))
+                        }
+                        placeholder="Contoh: 15 Desember 2026"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tahun Pelajaran
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.tahun_pelajaran}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, tahun_pelajaran: e.target.value }))
+                        }
+                        placeholder="2026/2027"
+                        className="w-full h-9 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Lokasi Kegiatan 1
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.lokasi_1}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, lokasi_1: e.target.value }))
+                        }
+                        placeholder="Lokasi kegiatan utama"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Lokasi Kegiatan 2 (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.lokasi_2}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, lokasi_2: e.target.value }))
+                        }
+                        placeholder="Kosongkan jika hanya 1 lokasi"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Kota Surat
+                      </label>
+                      <input
+                        type="text"
+                        value={lombaEdit.kota_surat}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, kota_surat: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tanggal Surat
+                      </label>
+                      <input
+                        type="date"
+                        value={lombaEdit.tgl_surat}
+                        onChange={(e) =>
+                          setLombaEdit((prev) => ({ ...prev, tgl_surat: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <DaftarPesertaEditor
+                    value={lombaEdit.daftar_peserta}
+                    onChange={(nextRows) =>
+                      setLombaEdit((prev) => ({ ...prev, daftar_peserta: nextRows }))
+                    }
+                    siswaList={siswaList}
+                    siswaIndividuList={siswaIndividuList}
+                    idPrefix="admin-lomba"
+                    label="Daftar Peserta Siswa (Bisa Edit / Tambah / Hapus)"
+                    compact
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-zinc-800">
                     Keputusan ACC Petugas Administrasi
@@ -4270,17 +4547,19 @@ export default function SuratKeluarPengajuanView({
               {onPrintPengantarLomba ? (
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const edited = buildEditedLombaPayload();
                     onPrintPengantarLomba({
                       ...lombaTarget,
+                      ...edited,
                       nomor_surat: lombaNomor.trim() || lombaTarget.nomor_surat,
-                      tgl_penandatanganan: lombaSig.tanggal_surat || lombaTarget.tgl_surat,
+                      tgl_penandatanganan: lombaSig.tanggal_surat || edited.tgl_surat,
                       penandatangan_tipe: lombaSig.penandatangan_tipe,
                       jabatan_penandatangan: lombaSig.jabatan_penandatangan,
                       nama_penandatangan: lombaSig.nama_penandatangan,
                       nip_penandatangan: lombaSig.nip_penandatangan,
-                    })
-                  }
+                    });
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" aria-hidden="true" />
@@ -4369,12 +4648,12 @@ export default function SuratKeluarPengajuanView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
           >
             <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <p className="font-mono text-xs font-semibold text-[#CD0B20]">
-                  SURAT DISPEN SISWA · {dispenTarget.nama_pemohon || dispenTarget.created_by}
+                  EDIT &amp; ACC SURAT DISPEN SISWA · {dispenTarget.nama_pemohon || dispenTarget.created_by}
                 </p>
                 <h2
                   id="sk-dispen-acc-title"
@@ -4399,71 +4678,177 @@ export default function SuratKeluarPengajuanView({
             </div>
 
             <div className="overflow-y-auto p-6 space-y-5">
-              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <span className="text-zinc-400 block">Nama Kegiatan / Lomba</span>
-                    <span className="font-semibold text-zinc-900">{dispenTarget.nama_kegiatan}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Penyelenggara</span>
-                    <span className="font-semibold text-zinc-900">{dispenTarget.penyelenggara || '-'}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Hari / Tanggal</span>
-                    <span className="font-medium text-zinc-800">{dispenTarget.tanggal_kegiatan}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Waktu</span>
-                    <span className="font-medium text-zinc-800">{dispenTarget.waktu_kegiatan || '-'}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Tempat</span>
-                    <span className="font-medium text-zinc-800">{dispenTarget.tempat_kegiatan || '-'}</span>
-                  </div>
-                  <div>
-                    <span className="text-zinc-400 block">Keterangan</span>
-                    <span className="font-medium text-zinc-800">
-                      {dispenTarget.keterangan_kegiatan || dispenTarget.keterangan_tambahan || '-'}
-                    </span>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-zinc-400 block">Lampiran &amp; Tujuan</span>
-                    <span className="font-medium text-zinc-800">
-                      Lamp: {dispenTarget.lampiran || '-'} · {dispenTarget.nama_sekolah || 'SMK Telkom Purwokerto'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="border border-zinc-200 rounded-lg overflow-hidden bg-white">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-600">
-                        <th className="py-2 px-3 w-10 text-center font-semibold">No</th>
-                        <th className="py-2 px-3 font-semibold">Nama</th>
-                        <th className="py-2 px-3 font-semibold">NIS</th>
-                        <th className="py-2 px-3 font-semibold">Kelas</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      {(Array.isArray(dispenTarget.daftar_peserta) ? dispenTarget.daftar_peserta : []).map(
-                        (p, idx) => (
-                          <tr key={`peserta-dispen-acc-${idx}`}>
-                            <td className="py-2 px-3 text-center font-mono text-zinc-500">
-                              {idx + 1}
-                            </td>
-                            <td className="py-2 px-3 font-medium text-zinc-900">{p.nama}</td>
-                            <td className="py-2 px-3 font-mono text-zinc-700 tabular-nums">{p.nis}</td>
-                            <td className="py-2 px-3 text-zinc-700">{p.kelas}</td>
-                          </tr>
-                        )
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
               <form id="sk-dispen-acc-form" onSubmit={handleSaveDispenAcc} className="space-y-4">
+                {/* Rincian Isi Surat Dispen Siswa (Bisa Diedit Penuh oleh Petugas Administrasi) */}
+                <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-zinc-900">
+                      Edit Isi Surat &amp; Peserta (Koreksi Isian Guru/Karyawan)
+                    </p>
+                    <span className="text-[11px] text-zinc-500">
+                      Semua kolom bisa langsung diperbaiki
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Hal / Perihal
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.perihal}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, perihal: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Lampiran
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.lampiran}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, lampiran: e.target.value }))
+                        }
+                        placeholder="-"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Kepada Yth. (Guru / Kelas)
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.penerima_tujuan}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, penerima_tujuan: e.target.value }))
+                        }
+                        placeholder="Contoh: Bapak/Ibu Guru Kelas XI PPLG 1"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tempat Tujuan
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.tempat_tujuan}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, tempat_tujuan: e.target.value }))
+                        }
+                        placeholder="Di tempat"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Nama Kegiatan / Lomba
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.nama_kegiatan}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, nama_kegiatan: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Penyelenggara
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.penyelenggara}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, penyelenggara: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Hari / Tanggal Kegiatan
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.tanggal_kegiatan}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, tanggal_kegiatan: e.target.value }))
+                        }
+                        placeholder="Contoh: Senin, 15 Desember 2026"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Waktu Kegiatan
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.waktu_kegiatan}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, waktu_kegiatan: e.target.value }))
+                        }
+                        placeholder="Contoh: 08.00 WIB s.d. Selesai"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tempat Kegiatan
+                      </label>
+                      <input
+                        type="text"
+                        value={dispenEdit.tempat_kegiatan}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, tempat_kegiatan: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Tanggal Surat
+                      </label>
+                      <input
+                        type="date"
+                        value={dispenEdit.tgl_surat}
+                        onChange={(e) =>
+                          setDispenEdit((prev) => ({ ...prev, tgl_surat: e.target.value }))
+                        }
+                        className="w-full h-9 px-3 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <DaftarPesertaEditor
+                    value={dispenEdit.daftar_peserta}
+                    onChange={(nextRows) =>
+                      setDispenEdit((prev) => ({ ...prev, daftar_peserta: nextRows }))
+                    }
+                    siswaList={siswaList}
+                    siswaIndividuList={siswaIndividuList}
+                    idPrefix="admin-dispen"
+                    label="Daftar Peserta Siswa (Bisa Edit / Tambah / Hapus)"
+                    compact
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-zinc-800">
                     Keputusan ACC Petugas Administrasi
@@ -4562,19 +4947,21 @@ export default function SuratKeluarPengajuanView({
               {onPrintDispenSiswa ? (
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const edited = buildEditedDispenPayload();
                     onPrintDispenSiswa({
                       ...dispenTarget,
+                      ...edited,
                       nomor_surat: dispenNomor.trim() || dispenTarget.nomor_surat,
                       keterangan_kegiatan:
                         dispenKeterangan.trim() || dispenTarget.keterangan_kegiatan || '-',
-                      tgl_penandatanganan: dispenSig.tanggal_surat || dispenTarget.tgl_surat,
+                      tgl_penandatanganan: dispenSig.tanggal_surat || edited.tgl_surat,
                       penandatangan_tipe: dispenSig.penandatangan_tipe,
                       jabatan_penandatangan: dispenSig.jabatan_penandatangan,
                       nama_penandatangan: dispenSig.nama_penandatangan,
                       nip_penandatangan: dispenSig.nip_penandatangan,
-                    })
-                  }
+                    });
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" aria-hidden="true" />

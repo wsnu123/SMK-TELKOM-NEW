@@ -2934,6 +2934,8 @@ export default function Dashboard({
                 pengantarLombaList={pengantarLombaList}
                 dispenSiswaList={dispenSiswaList}
                 pegawaiList={adminList}
+                siswaList={dataSiswaList}
+                siswaIndividuList={dataSiswaIndividuList}
                 suggestedNoUrutKeluar={suggestedNoUrutKeluar}
                 copiedId={copiedId}
                 formatTanggalIndo={formatTanggalIndo}
