@@ -515,22 +515,22 @@ export default function RekapitulasiView({
               key={tab.id}
               type="button"
               onClick={() => handleSelectTab(tab.id)}
-              className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+              className={`group p-4 sm:p-5 text-left rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
                 active
-                  ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
-                  : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
+                  ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
+                  : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
-                    active ? 'text-[#FFE082]' : 'text-zinc-400'
+                  className={`font-mono text-xs font-bold ${
+                    active ? 'text-[#CD0B20]' : 'text-zinc-400'
                   }`}
                 >
                   {tab.idx}
                 </span>
                 {active ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold uppercase tracking-wider">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold uppercase tracking-wider">
                     Aktif
                   </span>
                 ) : (
@@ -539,24 +539,16 @@ export default function RekapitulasiView({
               </div>
               <div>
                 <p
-                  className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
-                    active ? 'text-white' : 'text-zinc-950'
+                  className={`font-display text-3xl sm:text-4xl font-bold tabular-nums leading-none ${
+                    active ? 'text-[#CD0B20]' : 'text-zinc-950'
                   }`}
                 >
                   {tab.count}
                 </p>
-                <p
-                  className={`text-xs font-bold uppercase tracking-[0.06em] mt-2.5 ${
-                    active ? 'text-white' : 'text-zinc-900'
-                  }`}
-                >
+                <p className="text-xs font-bold uppercase tracking-[0.05em] mt-2 text-zinc-900">
                   {tab.label}
                 </p>
-                <p
-                  className={`text-[11px] mt-0.5 line-clamp-1 ${
-                    active ? 'text-zinc-400' : 'text-zinc-500'
-                  }`}
-                >
+                <p className="text-[11px] mt-0.5 line-clamp-1 text-zinc-500">
                   {tab.sub}
                 </p>
               </div>

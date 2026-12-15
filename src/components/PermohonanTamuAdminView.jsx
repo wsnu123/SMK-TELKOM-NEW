@@ -825,8 +825,8 @@ export default function PermohonanTamuAdminView({
                       opt.wide ? 'sm:col-span-2 xl:col-span-2' : ''
                     } ${
                       active
-                        ? 'bg-[#111113] text-white border-[#111113] shadow-md'
-                        : 'bg-white border-zinc-200/90 hover:border-zinc-950'
+                        ? 'bg-red-50/40 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/20'
+                        : 'bg-white border-zinc-200/90 hover:border-zinc-400'
                     }`}
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -834,27 +834,19 @@ export default function PermohonanTamuAdminView({
                         className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                           active
                             ? 'bg-[#CD0B20] text-white'
-                            : 'bg-zinc-100 text-zinc-600 group-hover:bg-zinc-950 group-hover:text-white'
+                            : 'bg-zinc-100 text-zinc-500 group-hover:bg-red-50 group-hover:text-[#CD0B20]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p
-                          className={`text-xs font-bold leading-snug ${
-                            active ? 'text-white' : 'text-zinc-900'
-                          }`}
-                        >
+                        <p className="text-xs font-semibold leading-snug text-zinc-900">
                           {opt.label}
                         </p>
-                        <p
-                          className={`text-[11px] mt-0.5 truncate ${
-                            active ? 'text-zinc-400' : 'text-zinc-500'
-                          }`}
-                        >
+                        <p className="text-[11px] mt-0.5 truncate text-zinc-500">
                           {opt.group}
                           {pendingCount > 0 ? (
-                            <span className={active ? 'text-[#FFE082] font-semibold' : 'text-[#CD0B20] font-semibold'}>
+                            <span className="text-[#CD0B20] font-semibold">
                               {' · '}
                               {pendingCount} baru
                             </span>
@@ -866,7 +858,7 @@ export default function PermohonanTamuAdminView({
                     <span
                       className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-full shrink-0 mt-0.5 ${
                         active
-                          ? 'bg-white/15 text-white'
+                          ? 'bg-[#CD0B20] text-white'
                           : count > 0
                           ? 'bg-zinc-100 text-zinc-900'
                           : 'text-zinc-400'

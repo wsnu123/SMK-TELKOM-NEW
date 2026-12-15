@@ -1674,16 +1674,16 @@ export default function SuratKeluarPengajuanView({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setAdminCategoryTab(cat.id)}
-                  className={`group relative text-left rounded-2xl p-5 border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                  className={`group relative text-left rounded-2xl p-5 border-2 transition-all cursor-pointer flex flex-col justify-between gap-4 ${
                     isActive
-                      ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
-                      : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
+                      ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
+                      : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <span
-                      className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
-                        isActive ? 'text-[#FFE082]' : 'text-zinc-400'
+                      className={`font-mono text-xs font-bold ${
+                        isActive ? 'text-[#CD0B20]' : 'text-zinc-400'
                       }`}
                     >
                       {cat.idx}
@@ -1699,8 +1699,8 @@ export default function SuratKeluarPengajuanView({
                           Aktif
                         </span>
                       ) : (
-                        <span className="text-[11px] font-semibold text-zinc-400 group-hover:text-zinc-950 transition-colors">
-                          Buka →
+                        <span className="text-xs font-medium text-zinc-400 group-hover:text-[#CD0B20] transition-colors">
+                          Lihat →
                         </span>
                       )}
                     </div>
@@ -1708,24 +1708,16 @@ export default function SuratKeluarPengajuanView({
 
                   <div className="flex items-end justify-between gap-3">
                     <div className="min-w-0">
-                      <p
-                        className={`text-sm font-bold leading-snug ${
-                          isActive ? 'text-white' : 'text-zinc-950'
-                        }`}
-                      >
+                      <p className="text-sm font-bold leading-snug text-zinc-950">
                         {cat.title}
                       </p>
-                      <p
-                        className={`text-xs mt-0.5 leading-snug ${
-                          isActive ? 'text-zinc-400' : 'text-zinc-500'
-                        }`}
-                      >
+                      <p className="text-xs mt-0.5 leading-snug text-zinc-500">
                         {cat.subtitle}
                       </p>
                     </div>
                     <span
-                      className={`font-display text-3xl font-extrabold tabular-nums leading-none shrink-0 ${
-                        isActive ? 'text-white' : 'text-zinc-950'
+                      className={`font-display text-3xl font-bold tabular-nums leading-none shrink-0 ${
+                        isActive ? 'text-[#CD0B20]' : 'text-zinc-900'
                       }`}
                     >
                       {loading ? '—' : cat.count}

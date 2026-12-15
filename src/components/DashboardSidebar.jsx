@@ -19,22 +19,22 @@ import {
 } from 'lucide-react';
 
 function navItemClass(isActive, accent = 'red') {
-  return `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all whitespace-nowrap cursor-pointer ${
+  return `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-colors whitespace-nowrap cursor-pointer ${
     isActive
       ? accent === 'indigo'
-        ? 'bg-white text-zinc-950 font-semibold shadow-sm'
-        : 'bg-[#CD0B20] text-white font-semibold shadow-[0_8px_20px_-6px_rgba(205,11,32,0.55)]'
-      : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white font-medium'
+        ? 'bg-zinc-900 text-white font-semibold'
+        : 'bg-[#CD0B20] text-white font-semibold shadow-xs'
+      : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 font-medium'
   }`;
 }
 
 function navIconClass(isActive, accent = 'red') {
   return `w-[17px] h-[17px] shrink-0 transition-colors ${
     isActive
-      ? accent === 'indigo'
-        ? 'text-zinc-950'
-        : 'text-white'
-      : 'text-zinc-500'
+      ? 'text-white'
+      : accent === 'indigo'
+      ? 'text-zinc-500'
+      : 'text-zinc-400'
   }`;
 }
 
@@ -46,7 +46,7 @@ function renderPendingBadge(pendingCount, isActive = false) {
         className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full font-mono text-[11px] font-bold tabular-nums shrink-0 ${
           isActive
             ? 'bg-white/20 text-white'
-            : 'bg-[#CD0B20] text-white'
+            : 'bg-red-50 text-[#CD0B20] border border-red-200/80'
         }`}
       >
         {pendingCount > 99 ? '99+' : pendingCount}
@@ -504,10 +504,10 @@ export default function DashboardSidebar({
         )}
       </div>
 
-      {/* Footer Sidebar Obsidian */}
-      <div className="p-3.5 border-t border-white/[0.08] space-y-1 shrink-0">
+      {/* Footer Sidebar Bersih */}
+      <div className="p-3.5 border-t border-zinc-200/80 space-y-1 shrink-0">
         {(onOpenTutorial || onGoToLobby) && (
-          <div className="lg:hidden grid grid-cols-2 gap-1.5 pb-2 mb-1.5 border-b border-white/[0.08]">
+          <div className="lg:hidden grid grid-cols-2 gap-1.5 pb-2 mb-1.5 border-b border-zinc-100">
             {onOpenTutorial && (
               <button
                 type="button"
@@ -527,7 +527,7 @@ export default function DashboardSidebar({
                   onCloseMobileNav();
                   onGoToLobby();
                 }}
-                className="h-9 px-3 rounded-lg bg-white/10 text-white text-xs font-semibold hover:bg-white/15 transition-colors"
+                className="h-9 px-3 rounded-lg bg-zinc-100 text-zinc-700 text-xs font-semibold hover:bg-zinc-200 transition-colors"
               >
                 Beranda
               </button>
@@ -540,16 +540,16 @@ export default function DashboardSidebar({
             onCloseMobileNav();
             onOpenChangePassword();
           }}
-          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-400 hover:text-white hover:bg-white/[0.06] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
         >
-          <KeyRound className="w-4 h-4 text-zinc-500 shrink-0" aria-hidden="true" />
+          <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
           <span>Ubah Kata Sandi</span>
         </button>
 
         <button
           type="button"
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-400 hover:text-white hover:bg-[#CD0B20]/90 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-[#CD0B20] hover:bg-red-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
         >
           <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Keluar</span>
@@ -562,9 +562,9 @@ export default function DashboardSidebar({
     <>
       <aside
         aria-label="Navigasi Utama Persuratan"
-        className="hidden lg:flex lg:flex-col w-[264px] shrink-0 bg-[#0F0F12] text-zinc-200 border-r border-white/[0.08] sticky top-0 h-screen"
+        className="hidden lg:flex lg:flex-col w-[256px] shrink-0 bg-white text-zinc-800 border-r border-zinc-200/90 sticky top-0 h-screen"
       >
-        <div className="h-16 px-5 border-b border-white/[0.08] flex items-center justify-between shrink-0 relative">
+        <div className="h-16 px-5 border-b border-zinc-200/80 flex items-center shrink-0">
           <button
             type="button"
             onClick={() => onNavigate(defaultHomeView)}
@@ -574,16 +574,9 @@ export default function DashboardSidebar({
             <img
               src="/logo-smk-telkom.png"
               alt="Logo SMK Telkom Purwokerto"
-              className="h-8 w-auto object-contain brightness-0 invert"
+              className="h-9 w-auto object-contain"
             />
           </button>
-          <span className="font-mono text-[10px] font-bold tracking-[0.14em] uppercase text-zinc-500 border border-white/10 px-2 py-0.5 rounded-full">
-            TU
-          </span>
-          <div
-            className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#CD0B20] via-[#CD0B20]/50 to-transparent"
-            aria-hidden="true"
-          />
         </div>
         <div className="flex-1 min-h-0">{renderContent()}</div>
       </aside>
@@ -591,29 +584,25 @@ export default function DashboardSidebar({
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
             onClick={onCloseMobileNav}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[276px] max-w-[85vw] bg-[#0F0F12] text-zinc-200 h-full shadow-2xl flex flex-col">
-            <div className="h-16 px-5 border-b border-white/[0.08] flex items-center justify-between gap-2 relative">
+          <aside className="relative z-10 w-[276px] max-w-[85vw] bg-white text-zinc-800 h-full shadow-2xl flex flex-col">
+            <div className="h-16 px-5 border-b border-zinc-200 flex items-center justify-between gap-2">
               <img
                 src="/logo-smk-telkom.png"
                 alt="Logo SMK Telkom Purwokerto"
-                className="h-7 w-auto object-contain brightness-0 invert"
+                className="h-8 w-auto object-contain"
               />
               <button
                 type="button"
                 onClick={onCloseMobileNav}
                 aria-label="Tutup navigasi"
-                className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 inline-flex items-center justify-center"
+                className="w-9 h-9 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
-              <div
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#CD0B20] via-[#CD0B20]/50 to-transparent"
-                aria-hidden="true"
-              />
             </div>
             <div className="flex-1 min-h-0">{renderContent()}</div>
           </aside>

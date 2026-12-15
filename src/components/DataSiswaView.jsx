@@ -935,10 +935,10 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={handleOpenUploadModal}
-              className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-white bg-[#111113] hover:bg-zinc-800 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-[#CD0B20] bg-white border border-[#CD0B20] hover:bg-red-50 rounded-full transition-colors cursor-pointer"
               title="Upload file CSV peserta didik baru (ganti tahun ajaran, tambah siswa, atau lengkapi NIS)"
             >
-              <Upload className="w-4 h-4 text-[#FFE082]" />
+              <Upload className="w-4 h-4 shrink-0" />
               <span>Upload Siswa</span>
             </button>
           )}
@@ -967,7 +967,7 @@ export default function DataSiswaView({
         </div>
       </div>
 
-      {/* Ringkasan 4 Kartu Editorial Per Tingkat — Obsidian + Putih Bersih */}
+      {/* Ringkasan 4 Kartu Per Tingkat — Putih Bersih + Aksen Merah Telkom */}
       <section
         aria-label="Ringkasan Data Siswa Per Tingkat"
         className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4"
@@ -978,16 +978,16 @@ export default function DataSiswaView({
             setTingkatFilter('ALL');
             setKelasFilter('ALL');
           }}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+          className={`group p-4 sm:p-5 text-left rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
             tingkatFilter === 'ALL'
-              ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
-              : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
+              ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
+              : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
-                tingkatFilter === 'ALL' ? 'text-[#FFE082]' : 'text-zinc-400'
+              className={`font-mono text-xs font-bold ${
+                tingkatFilter === 'ALL' ? 'text-[#CD0B20]' : 'text-zinc-400'
               }`}
             >
               ALL
@@ -1004,24 +1004,16 @@ export default function DataSiswaView({
           </div>
           <div>
             <p
-              className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
-                tingkatFilter === 'ALL' ? 'text-white' : 'text-zinc-950'
+              className={`font-display text-3xl sm:text-4xl font-bold tabular-nums leading-none ${
+                tingkatFilter === 'ALL' ? 'text-[#CD0B20]' : 'text-zinc-950'
               }`}
             >
               {summary.totalSiswa.toLocaleString('id-ID')}
             </p>
-            <p
-              className={`text-xs font-bold uppercase tracking-[0.06em] mt-2.5 ${
-                tingkatFilter === 'ALL' ? 'text-white' : 'text-zinc-900'
-              }`}
-            >
+            <p className="text-xs font-bold uppercase tracking-[0.05em] mt-2 text-zinc-900">
               Seluruh Tingkat
             </p>
-            <p
-              className={`text-[11px] mt-0.5 tabular-nums ${
-                tingkatFilter === 'ALL' ? 'text-zinc-400' : 'text-zinc-500'
-              }`}
-            >
+            <p className="text-[11px] mt-0.5 tabular-nums text-zinc-500">
               {summary.totalRombel} rombel · L {summary.totalL} · P {summary.totalP}
             </p>
           </div>
@@ -1038,16 +1030,16 @@ export default function DataSiswaView({
                 setTingkatFilter(isSelected ? 'ALL' : tg.code);
                 setKelasFilter('ALL');
               }}
-              className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+              className={`group p-4 sm:p-5 text-left rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
                 isSelected
-                  ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
-                  : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
+                  ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
+                  : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
-                    isSelected ? 'text-[#FFE082]' : 'text-zinc-400'
+                  className={`font-mono text-xs font-bold ${
+                    isSelected ? 'text-[#CD0B20]' : 'text-zinc-400'
                   }`}
                 >
                   0{idx + 1}
@@ -1056,7 +1048,7 @@ export default function DataSiswaView({
                   className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
                     isSelected
                       ? 'bg-[#CD0B20] text-white'
-                      : 'bg-zinc-100 text-zinc-700 group-hover:bg-[#CD0B20] group-hover:text-white transition-colors'
+                      : 'bg-red-50 text-[#CD0B20]'
                   }`}
                 >
                   {stat.rombel} Rombel
@@ -1064,24 +1056,16 @@ export default function DataSiswaView({
               </div>
               <div>
                 <p
-                  className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
-                    isSelected ? 'text-white' : 'text-zinc-950'
+                  className={`font-display text-3xl sm:text-4xl font-bold tabular-nums leading-none ${
+                    isSelected ? 'text-[#CD0B20]' : 'text-zinc-950'
                   }`}
                 >
                   {stat.total.toLocaleString('id-ID')}
                 </p>
-                <p
-                  className={`text-xs font-bold uppercase tracking-[0.06em] mt-2.5 ${
-                    isSelected ? 'text-white' : 'text-zinc-900'
-                  }`}
-                >
+                <p className="text-xs font-bold uppercase tracking-[0.05em] mt-2 text-zinc-900">
                   {tg.label}
                 </p>
-                <p
-                  className={`text-[11px] mt-0.5 tabular-nums ${
-                    isSelected ? 'text-zinc-400' : 'text-zinc-500'
-                  }`}
-                >
+                <p className="text-[11px] mt-0.5 tabular-nums text-zinc-500">
                   Laki-laki {stat.l} · Perempuan {stat.p}
                 </p>
               </div>
