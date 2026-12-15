@@ -635,9 +635,9 @@ export default function PermohonanTamuAdminView({
               <button
                 type="button"
                 onClick={onOpenPublicPortal}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-300 hover:border-zinc-950 rounded-full transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-200/90 hover:border-red-200 hover:text-[#CD0B20] hover:bg-rose-50/40 rounded-full shadow-2xs transition-all whitespace-nowrap cursor-pointer"
               >
-                <ExternalLink className="w-4 h-4 shrink-0 text-zinc-600" aria-hidden="true" />
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Portal Layanan</span>
               </button>
             )}
@@ -646,7 +646,7 @@ export default function PermohonanTamuAdminView({
               <button
                 type="button"
                 onClick={onOpenAddSuratMasuk}
-                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isSuratMasukMode ? 'Buat Surat Masuk' : 'Catat Permintaan'}</span>
@@ -656,10 +656,10 @@ export default function PermohonanTamuAdminView({
         </div>
       )}
 
-      {/* Pita Metrik Editorial — Monokrom Tajam + Aksen Crimson */}
+      {/* Pita Metrik Editorial — Bercahaya + Elevasi Halus */}
       <section
         aria-label={`Ringkasan ${pageTitle}`}
-        className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 overflow-hidden"
+        className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
       >
         {isSuratMasukMode ? (
           <>
@@ -734,8 +734,8 @@ export default function PermohonanTamuAdminView({
         )}
       </section>
 
-      {/* Tabel Utama — Bersih, 5 Kolom, Tanpa Kotak Bertumpuk */}
-      <section className="bg-white rounded-2xl border border-zinc-200/90 overflow-hidden">
+      {/* Tabel Utama — Bersih, 5 Kolom, Elevasi Halus */}
+      <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         {/* Header Tabel */}
         <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
@@ -821,20 +821,20 @@ export default function PermohonanTamuAdminView({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setLayananFilter((prev) => (prev === opt.id ? 'ALL' : opt.id))}
-                    className={`group shrink-0 w-[225px] sm:w-auto rounded-xl border px-3.5 py-3 text-left transition-all flex items-start justify-between gap-2.5 min-h-[62px] cursor-pointer ${
+                    className={`group shrink-0 w-[225px] sm:w-auto rounded-xl border px-3.5 py-3 text-left transition-all duration-200 flex items-start justify-between gap-2.5 min-h-[64px] cursor-pointer ${
                       opt.wide ? 'sm:col-span-2 xl:col-span-2' : ''
                     } ${
                       active
-                        ? 'bg-red-50/40 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/20'
-                        : 'bg-white border-zinc-200/90 hover:border-zinc-400'
+                        ? 'bg-gradient-to-br from-white via-white to-rose-50/80 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_10px_22px_-12px_rgba(205,11,32,0.35)]'
+                        : 'bg-white border-zinc-200/80 shadow-2xs hover:border-red-200 hover:shadow-[0_10px_20px_-14px_rgba(205,11,32,0.2)]'
                     }`}
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
-                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 transition-all ${
                           active
-                            ? 'bg-[#CD0B20] text-white'
-                            : 'bg-zinc-100 text-zinc-500 group-hover:bg-red-50 group-hover:text-[#CD0B20]'
+                            ? 'bg-gradient-to-br from-[#CD0B20] to-[#B5081B] text-white shadow-xs'
+                            : 'bg-red-50/80 text-[#CD0B20] border border-red-100/80 group-hover:bg-[#CD0B20] group-hover:text-white group-hover:border-[#CD0B20]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" aria-hidden="true" />

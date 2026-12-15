@@ -18,23 +18,17 @@ import {
   X,
 } from 'lucide-react';
 
-function navItemClass(isActive, accent = 'red') {
-  return `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-colors whitespace-nowrap cursor-pointer ${
+function navItemClass(isActive) {
+  return `group w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-200 whitespace-nowrap cursor-pointer ${
     isActive
-      ? accent === 'indigo'
-        ? 'bg-zinc-900 text-white font-semibold'
-        : 'bg-[#CD0B20] text-white font-semibold shadow-xs'
-      : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 font-medium'
+      ? 'bg-gradient-to-r from-[#CD0B20] via-[#D81128] to-[#B5081B] text-white font-semibold shadow-[0_10px_22px_-8px_rgba(205,11,32,0.55)]'
+      : 'text-zinc-600 hover:bg-red-50/75 hover:text-[#CD0B20] font-medium'
   }`;
 }
 
-function navIconClass(isActive, accent = 'red') {
+function navIconClass(isActive) {
   return `w-[17px] h-[17px] shrink-0 transition-colors ${
-    isActive
-      ? 'text-white'
-      : accent === 'indigo'
-      ? 'text-zinc-500'
-      : 'text-zinc-400'
+    isActive ? 'text-white' : 'text-zinc-400 group-hover:text-[#CD0B20]'
   }`;
 }
 
@@ -45,7 +39,7 @@ function renderPendingBadge(pendingCount, isActive = false) {
         title={`${pendingCount} item menunggu tindak lanjut`}
         className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full font-mono text-[11px] font-bold tabular-nums shrink-0 ${
           isActive
-            ? 'bg-white/20 text-white'
+            ? 'bg-white/25 text-white ring-1 ring-white/30'
             : 'bg-red-50 text-[#CD0B20] border border-red-200/80'
         }`}
       >
@@ -55,6 +49,10 @@ function renderPendingBadge(pendingCount, isActive = false) {
   }
   return null;
 }
+
+const SECTION_LABEL_CLASS =
+  'px-3.5 text-[10.5px] font-bold tracking-[0.14em] uppercase text-zinc-400 mb-2';
+const SIDEBAR_GATE_IMG = '/assets/aistudio/image_0f326952.png';
 
 export default function DashboardSidebar({
   activeView,
@@ -86,7 +84,7 @@ export default function DashboardSidebar({
           <Inbox className={navIconClass(activeView === 'agenda-masuk')} aria-hidden="true" />
           <span className="truncate">Surat Masuk</span>
         </span>
-        {renderPendingBadge(notifBadges.suratMasuk)}
+        {renderPendingBadge(notifBadges.suratMasuk, activeView === 'agenda-masuk')}
       </button>
 
       <button
@@ -99,7 +97,7 @@ export default function DashboardSidebar({
           <Send className={navIconClass(activeView === 'agenda-keluar')} aria-hidden="true" />
           <span className="truncate">Surat Keluar</span>
         </span>
-        {renderPendingBadge(notifBadges.suratKeluar)}
+        {renderPendingBadge(notifBadges.suratKeluar, activeView === 'agenda-keluar')}
       </button>
     </>
   );
@@ -110,7 +108,7 @@ export default function DashboardSidebar({
         {isKepsek ? (
           <div className="space-y-7">
             <section aria-label="Navigasi Kepala Sekolah" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Disposisi Pimpinan</p>
+              <p className={SECTION_LABEL_CLASS}>Disposisi Pimpinan</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -141,7 +139,7 @@ export default function DashboardSidebar({
             </section>
 
             <section aria-label="Data Induk Sekolah" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Data Induk</p>
+              <p className={SECTION_LABEL_CLASS}>Data Induk</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -172,7 +170,7 @@ export default function DashboardSidebar({
         ) : isWaka ? (
           <div className="space-y-7">
             <section aria-label="Persuratan & Disposisi Waka" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Persuratan &amp; Disposisi</p>
+              <p className={SECTION_LABEL_CLASS}>Persuratan &amp; Disposisi</p>
               <nav className="space-y-1">
                 {renderSuratMasukKeluarLinks()}
 
@@ -257,7 +255,7 @@ export default function DashboardSidebar({
             </section>
 
             <section aria-label="Data Induk" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Data Induk</p>
+              <p className={SECTION_LABEL_CLASS}>Data Induk</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -287,7 +285,7 @@ export default function DashboardSidebar({
         ) : isStafUnit ? (
           <div className="space-y-7">
             <section aria-label="Persuratan" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Persuratan</p>
+              <p className={SECTION_LABEL_CLASS}>Persuratan</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -344,7 +342,7 @@ export default function DashboardSidebar({
             </section>
 
             <section aria-label="Layanan & Data" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Layanan &amp; Data</p>
+              <p className={SECTION_LABEL_CLASS}>Layanan &amp; Data</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -387,7 +385,7 @@ export default function DashboardSidebar({
         ) : (
           <div className="space-y-7">
             <section aria-label="Menu Utama" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Persuratan</p>
+              <p className={SECTION_LABEL_CLASS}>Persuratan</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -413,7 +411,7 @@ export default function DashboardSidebar({
                     <FileText className={navIconClass(activeView === 'permintaan-surat')} aria-hidden="true" />
                     <span className="truncate">Permintaan Surat</span>
                   </span>
-                  {renderPendingBadge(notifBadges.permohonanTamu)}
+                  {renderPendingBadge(notifBadges.permohonanTamu, activeView === 'permintaan-surat')}
                 </button>
 
                 {isKepalaTU && (
@@ -421,16 +419,16 @@ export default function DashboardSidebar({
                     type="button"
                     onClick={() => onNavigate('disposisi-unit')}
                     aria-current={activeView === 'disposisi-unit' ? 'page' : undefined}
-                    className={navItemClass(activeView === 'disposisi-unit', 'indigo')}
+                    className={navItemClass(activeView === 'disposisi-unit')}
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <ClipboardCheck
-                        className={navIconClass(activeView === 'disposisi-unit', 'indigo')}
+                        className={navIconClass(activeView === 'disposisi-unit')}
                         aria-hidden="true"
                       />
                       <span className="truncate">ACC &amp; Disposisi</span>
                     </span>
-                    {renderPendingBadge(notifBadges.disposisiUnit)}
+                    {renderPendingBadge(notifBadges.disposisiUnit, activeView === 'disposisi-unit')}
                   </button>
                 )}
 
@@ -449,7 +447,7 @@ export default function DashboardSidebar({
             </section>
 
             <section aria-label="Data dan Pengaturan" className="space-y-1">
-              <p className="px-3.5 text-xs font-medium text-zinc-400 mb-2">Data &amp; Pengaturan</p>
+              <p className={SECTION_LABEL_CLASS}>Data &amp; Pengaturan</p>
               <nav className="space-y-1">
                 <button
                   type="button"
@@ -483,7 +481,7 @@ export default function DashboardSidebar({
                     <Award className={navIconClass(activeView === 'sertifikat-guru-tpa')} aria-hidden="true" />
                     <span className="truncate">Sertifikat</span>
                   </span>
-                  {renderPendingBadge(notifBadges.sertifikat)}
+                  {renderPendingBadge(notifBadges.sertifikat, activeView === 'sertifikat-guru-tpa')}
                 </button>
                 {canManageAdmin && (
                   <button
@@ -502,10 +500,34 @@ export default function DashboardSidebar({
             </section>
           </div>
         )}
+
+        {/* Kartu Mini Identitas Kampus — Menyatukan Visual Dashboard dengan Beranda */}
+        <div className="pt-2">
+          <div className="relative rounded-2xl overflow-hidden border border-red-100/90 shadow-[0_10px_24px_-14px_rgba(205,11,32,0.32)] group">
+            <img
+              src={SIDEBAR_GATE_IMG}
+              alt="Gerbang SMK Telkom Purwokerto"
+              className="w-full h-24 object-cover object-center group-hover:scale-105 transition-transform duration-500"
+              loading="lazy"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-t from-[#9E0718]/92 via-[#CD0B20]/45 to-transparent"
+              aria-hidden="true"
+            />
+            <div className="absolute inset-x-0 bottom-0 p-3">
+              <p className="text-[10px] font-bold tracking-[0.12em] uppercase text-[#FFE082] leading-tight">
+                SMK Telkom Purwokerto
+              </p>
+              <p className="text-[11px] font-medium text-white/90 leading-snug mt-0.5">
+                Tata Usaha Digital Terpadu
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Footer Sidebar Bersih */}
-      <div className="p-3.5 border-t border-zinc-200/80 space-y-1 shrink-0">
+      <div className="p-3.5 border-t border-zinc-200/80 space-y-1 shrink-0 bg-zinc-50/40">
         {(onOpenTutorial || onGoToLobby) && (
           <div className="lg:hidden grid grid-cols-2 gap-1.5 pb-2 mb-1.5 border-b border-zinc-100">
             {onOpenTutorial && (
@@ -515,7 +537,7 @@ export default function DashboardSidebar({
                   onCloseMobileNav();
                   onOpenTutorial();
                 }}
-                className="h-9 px-3 rounded-lg bg-[#CD0B20] text-white text-xs font-semibold hover:bg-[#A8091A] transition-colors"
+                className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#CD0B20] to-[#B5081B] text-white text-xs font-semibold shadow-xs transition-all"
               >
                 Panduan
               </button>
@@ -527,7 +549,7 @@ export default function DashboardSidebar({
                   onCloseMobileNav();
                   onGoToLobby();
                 }}
-                className="h-9 px-3 rounded-lg bg-zinc-100 text-zinc-700 text-xs font-semibold hover:bg-zinc-200 transition-colors"
+                className="h-9 px-3 rounded-xl bg-white border border-zinc-200 text-zinc-700 text-xs font-semibold hover:border-red-200 hover:text-[#CD0B20] transition-colors"
               >
                 Beranda
               </button>
@@ -540,7 +562,7 @@ export default function DashboardSidebar({
             onCloseMobileNav();
             onOpenChangePassword();
           }}
-          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-zinc-950 hover:bg-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
         >
           <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
           <span>Ubah Kata Sandi</span>
@@ -562,9 +584,9 @@ export default function DashboardSidebar({
     <>
       <aside
         aria-label="Navigasi Utama Persuratan"
-        className="hidden lg:flex lg:flex-col w-[256px] shrink-0 bg-white text-zinc-800 border-r border-zinc-200/90 sticky top-0 h-screen"
+        className="hidden lg:flex lg:flex-col w-[262px] shrink-0 bg-white text-zinc-800 border-r border-zinc-200/80 shadow-[8px_0_30px_-22px_rgba(15,23,42,0.12)] sticky top-0 h-screen"
       >
-        <div className="h-16 px-5 border-b border-zinc-200/80 flex items-center shrink-0">
+        <div className="relative h-16 px-5 border-b border-zinc-200/75 flex items-center shrink-0">
           <button
             type="button"
             onClick={() => onNavigate(defaultHomeView)}
@@ -577,6 +599,10 @@ export default function DashboardSidebar({
               className="h-9 w-auto object-contain"
             />
           </button>
+          <div
+            className="absolute inset-x-5 bottom-0 h-[2px] bg-gradient-to-r from-[#CD0B20] via-rose-400/50 to-transparent rounded-full"
+            aria-hidden="true"
+          />
         </div>
         <div className="flex-1 min-h-0">{renderContent()}</div>
       </aside>

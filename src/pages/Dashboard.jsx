@@ -2743,7 +2743,13 @@ export default function Dashboard({
       : 'Kelola Admin';
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-zinc-900 flex">
+    <div
+      className="min-h-screen bg-[#F5F6F9] text-zinc-900 flex relative"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 80% 340px at 65% -110px, rgba(205, 11, 32, 0.055), transparent)',
+      }}
+    >
       {/* Sidebar Desktop + Drawer Mobile */}
       <DashboardSidebar
         activeView={activeView}
@@ -2772,14 +2778,14 @@ export default function Dashboard({
 
       {/* Area Utama Kanan */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-xl border-b border-zinc-200/75 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]">
           <div className="h-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6">
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Buka navigasi persuratan"
-                className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-zinc-200 bg-zinc-50/70 text-zinc-700 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0"
+                className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 inline-flex items-center justify-center shrink-0 transition-colors"
               >
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -2790,47 +2796,53 @@ export default function Dashboard({
                 className="hidden sm:block lg:hidden h-7 w-auto object-contain shrink-0"
               />
 
-              <div className="min-w-0">
-                <p className="text-sm font-bold sm:font-semibold text-zinc-900 truncate whitespace-nowrap">
-                  {currentBreadcrumbLabel}
-                </p>
-                <p className="sm:hidden text-[11px] text-zinc-500 truncate leading-tight">
-                  SMK Telkom Purwokerto
-                </p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="hidden lg:inline-block w-2 h-2 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 ring-4 ring-red-50 shrink-0"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="font-display text-[15px] font-bold text-zinc-950 tracking-tight truncate whitespace-nowrap">
+                    {currentBreadcrumbLabel}
+                  </p>
+                  <p className="sm:hidden text-[11px] text-zinc-500 truncate leading-tight">
+                    SMK Telkom Purwokerto
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-              <nav className="hidden md:flex items-center gap-1 text-[13px] font-medium text-zinc-600">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+              <nav className="hidden md:flex items-center gap-1 text-[13px] font-semibold text-zinc-600">
                 <button
                   type="button"
                   onClick={() => setTutorialOpen(true)}
-                  className="px-3 py-1.5 rounded-lg hover:bg-zinc-100 hover:text-zinc-950 transition-colors whitespace-nowrap"
+                  className="px-3.5 py-1.5 rounded-full hover:bg-red-50 hover:text-[#CD0B20] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Panduan
                 </button>
                 <button
                   type="button"
                   onClick={onGoToLobby}
-                  className="px-3 py-1.5 rounded-lg hover:bg-zinc-100 hover:text-zinc-950 transition-colors whitespace-nowrap"
+                  className="px-3.5 py-1.5 rounded-full hover:bg-red-50 hover:text-[#CD0B20] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Beranda
                 </button>
               </nav>
 
-              <div className="hidden md:block h-5 w-px bg-zinc-200" aria-hidden="true" />
+              <div className="hidden md:block h-5 w-px bg-zinc-200/80" aria-hidden="true" />
 
               <div className="flex items-center gap-3 pl-1">
                 <div className="text-right leading-tight hidden sm:block">
-                  <p className="text-[13px] font-semibold text-zinc-950 tracking-tight whitespace-nowrap">
+                  <p className="text-[13px] font-bold text-zinc-950 tracking-tight whitespace-nowrap">
                     {user?.nama}
                   </p>
                   <p className="text-[11px] font-medium text-zinc-500 mt-0.5 whitespace-nowrap">
-                    {user?.jabatan || user?.role || 'Admin TU'}
+                    {user?.jabatan || user?.role || 'Petugas Administrasi'}
                   </p>
                 </div>
                 <div
-                  className="w-9 h-9 rounded-full bg-[#CD0B20] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0"
+                  className="w-9 h-9 rounded-full bg-gradient-to-br from-[#CD0B20] via-[#D81128] to-[#9E0718] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 ring-2 ring-red-100 shadow-[0_6px_16px_-6px_rgba(205,11,32,0.55)]"
                   aria-hidden="true"
                 >
                   {getUserInitials(user?.nama)}

@@ -925,9 +925,9 @@ export default function DataSiswaView({
           <button
             type="button"
             onClick={handleExportSiswaCsv}
-            className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-300 hover:border-zinc-950 rounded-full transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-200/90 hover:border-red-200 hover:text-[#CD0B20] hover:bg-rose-50/40 rounded-full shadow-2xs transition-all cursor-pointer"
           >
-            <Download className="w-4 h-4 text-zinc-600" />
+            <Download className="w-4 h-4" />
             <span>Export CSV</span>
           </button>
 
@@ -935,7 +935,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={handleOpenUploadModal}
-              className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-[#CD0B20] bg-white border border-[#CD0B20] hover:bg-red-50 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-[#CD0B20] bg-white border border-[#CD0B20]/80 hover:bg-red-50 rounded-full shadow-2xs transition-all cursor-pointer"
               title="Upload file CSV peserta didik baru (ganti tahun ajaran, tambah siswa, atau lengkapi NIS)"
             >
               <Upload className="w-4 h-4 shrink-0" />
@@ -947,7 +947,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={() => handleOpenAddSiswa(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap cursor-pointer"
             >
               <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Siswa</span>
@@ -958,7 +958,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={() => handleOpenAddRombel(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Rombel</span>
@@ -967,10 +967,10 @@ export default function DataSiswaView({
         </div>
       </div>
 
-      {/* Ringkasan 4 Kartu Per Tingkat — Putih Bersih + Aksen Merah Telkom */}
+      {/* Ringkasan 4 Kartu Per Tingkat — Berseni & Bercahaya */}
       <section
         aria-label="Ringkasan Data Siswa Per Tingkat"
-        className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4"
+        className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4"
       >
         <button
           type="button"
@@ -978,33 +978,46 @@ export default function DataSiswaView({
             setTingkatFilter('ALL');
             setKelasFilter('ALL');
           }}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+          className={`group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
             tingkatFilter === 'ALL'
-              ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
-              : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
+              ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
+              : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
+          <svg
+            className={`pointer-events-none absolute -right-5 -top-5 w-24 h-24 text-[#CD0B20] transition-opacity duration-300 ${
+              tingkatFilter === 'ALL' ? 'opacity-[0.13]' : 'opacity-[0.05] group-hover:opacity-[0.11]'
+            }`}
+            viewBox="0 0 120 120"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="88" cy="32" r="44" stroke="currentColor" strokeWidth="1.75" />
+            <circle cx="88" cy="32" r="26" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+          </svg>
+          <div className="relative z-10 flex items-center justify-between gap-2">
             <span
-              className={`font-mono text-xs font-bold ${
-                tingkatFilter === 'ALL' ? 'text-[#CD0B20]' : 'text-zinc-400'
+              className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 transition-all duration-200 ${
+                tingkatFilter === 'ALL'
+                  ? 'bg-gradient-to-br from-[#CD0B20] to-[#B5081B] text-white shadow-[0_8px_18px_-6px_rgba(205,11,32,0.5)]'
+                  : 'bg-red-50 text-[#CD0B20] border border-red-100 group-hover:bg-[#CD0B20] group-hover:text-white group-hover:border-[#CD0B20]'
               }`}
             >
-              ALL
+              <Layers className="w-[18px] h-[18px]" aria-hidden="true" />
             </span>
             <span
               className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
                 tingkatFilter === 'ALL'
-                  ? 'bg-[#CD0B20] text-white'
+                  ? 'bg-[#CD0B20] text-white shadow-xs'
                   : 'bg-zinc-100 text-zinc-700'
               }`}
             >
               X · XI · XII
             </span>
           </div>
-          <div>
+          <div className="relative z-10">
             <p
-              className={`font-display text-3xl sm:text-4xl font-bold tabular-nums leading-none ${
+              className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
                 tingkatFilter === 'ALL' ? 'text-[#CD0B20]' : 'text-zinc-950'
               }`}
             >
@@ -1019,7 +1032,7 @@ export default function DataSiswaView({
           </div>
         </button>
 
-        {TINGKAT_META.map((tg, idx) => {
+        {TINGKAT_META.map((tg) => {
           const stat = summary.byTingkat[tg.code] || { rombel: 0, total: 0, l: 0, p: 0 };
           const isSelected = tingkatFilter === tg.code;
           return (
@@ -1030,33 +1043,46 @@ export default function DataSiswaView({
                 setTingkatFilter(isSelected ? 'ALL' : tg.code);
                 setKelasFilter('ALL');
               }}
-              className={`group p-4 sm:p-5 text-left rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+              className={`group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
                 isSelected
-                  ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
-                  : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
+                  ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
+                  : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <svg
+                className={`pointer-events-none absolute -right-5 -top-5 w-24 h-24 text-[#CD0B20] transition-opacity duration-300 ${
+                  isSelected ? 'opacity-[0.13]' : 'opacity-[0.05] group-hover:opacity-[0.11]'
+                }`}
+                viewBox="0 0 120 120"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="88" cy="32" r="44" stroke="currentColor" strokeWidth="1.75" />
+                <circle cx="88" cy="32" r="26" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+              </svg>
+              <div className="relative z-10 flex items-center justify-between gap-2">
                 <span
-                  className={`font-mono text-xs font-bold ${
-                    isSelected ? 'text-[#CD0B20]' : 'text-zinc-400'
+                  className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 transition-all duration-200 ${
+                    isSelected
+                      ? 'bg-gradient-to-br from-[#CD0B20] to-[#B5081B] text-white shadow-[0_8px_18px_-6px_rgba(205,11,32,0.5)]'
+                      : 'bg-red-50 text-[#CD0B20] border border-red-100 group-hover:bg-[#CD0B20] group-hover:text-white group-hover:border-[#CD0B20]'
                   }`}
                 >
-                  0{idx + 1}
+                  <GraduationCap className="w-[18px] h-[18px]" aria-hidden="true" />
                 </span>
                 <span
                   className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
                     isSelected
-                      ? 'bg-[#CD0B20] text-white'
+                      ? 'bg-[#CD0B20] text-white shadow-xs'
                       : 'bg-red-50 text-[#CD0B20]'
                   }`}
                 >
                   {stat.rombel} Rombel
                 </span>
               </div>
-              <div>
+              <div className="relative z-10">
                 <p
-                  className={`font-display text-3xl sm:text-4xl font-bold tabular-nums leading-none ${
+                  className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
                     isSelected ? 'text-[#CD0B20]' : 'text-zinc-950'
                   }`}
                 >
@@ -1075,7 +1101,7 @@ export default function DataSiswaView({
       </section>
 
       {/* Panel Utama Daftar Siswa & Rekap Rombel */}
-      <div className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden">
+      <div className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         {/* Header Mode Switcher + Filter Tingkat */}
         <div className="px-5 pt-4 pb-3 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/50">
           <div className="inline-flex items-center p-1 bg-zinc-200/70 rounded-xl">

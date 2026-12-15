@@ -1533,7 +1533,7 @@ export default function SuratKeluarPengajuanView({
           <button
             type="button"
             onClick={() => onOpenManualModal('keluar')}
-            className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Buat Surat Tugas</span>
@@ -1544,7 +1544,7 @@ export default function SuratKeluarPengajuanView({
           <button
             type="button"
             onClick={openCreateLombaModal}
-            className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Buat Pengantar Lomba/Kegiatan</span>
@@ -1555,7 +1555,7 @@ export default function SuratKeluarPengajuanView({
           <button
             type="button"
             onClick={openCreateDispenModal}
-            className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Buat Surat Dispen Siswa</span>
@@ -1667,6 +1667,7 @@ export default function SuratKeluarPengajuanView({
               },
             ].map((cat) => {
               const isActive = adminCategoryTab === cat.id;
+              const CatIcon = cat.Icon;
               return (
                 <button
                   key={cat.id}
@@ -1674,39 +1675,53 @@ export default function SuratKeluarPengajuanView({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setAdminCategoryTab(cat.id)}
-                  className={`group relative text-left rounded-2xl p-5 border-2 transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                  className={`group relative overflow-hidden text-left rounded-2xl p-5 border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
                     isActive
-                      ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
-                      : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
+                      ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_32px_-16px_rgba(205,11,32,0.34)]'
+                      : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <svg
+                    className={`pointer-events-none absolute -right-5 -top-5 w-24 h-24 text-[#CD0B20] transition-opacity duration-300 ${
+                      isActive ? 'opacity-[0.13]' : 'opacity-[0.05] group-hover:opacity-[0.11]'
+                    }`}
+                    viewBox="0 0 120 120"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle cx="88" cy="32" r="44" stroke="currentColor" strokeWidth="1.75" />
+                    <circle cx="88" cy="32" r="26" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+                  </svg>
+
+                  <div className="relative z-10 flex items-start justify-between gap-3">
                     <span
-                      className={`font-mono text-xs font-bold ${
-                        isActive ? 'text-[#CD0B20]' : 'text-zinc-400'
+                      className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 transition-all duration-200 ${
+                        isActive
+                          ? 'bg-gradient-to-br from-[#CD0B20] to-[#B5081B] text-white shadow-[0_8px_18px_-6px_rgba(205,11,32,0.5)]'
+                          : 'bg-red-50 text-[#CD0B20] border border-red-100 group-hover:bg-[#CD0B20] group-hover:text-white group-hover:border-[#CD0B20]'
                       }`}
                     >
-                      {cat.idx}
+                      <CatIcon className="w-5 h-5" aria-hidden="true" />
                     </span>
 
                     <div className="flex items-center gap-2">
                       {cat.pending > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white font-mono text-[10px] font-bold tabular-nums whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white font-mono text-[10px] font-bold tabular-nums whitespace-nowrap shadow-xs">
                           {cat.pending} {cat.pendingLabel}
                         </span>
                       ) : isActive ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold tracking-wider uppercase">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold tracking-wider uppercase shadow-xs">
                           Aktif
                         </span>
                       ) : (
-                        <span className="text-xs font-medium text-zinc-400 group-hover:text-[#CD0B20] transition-colors">
+                        <span className="text-xs font-semibold text-zinc-400 group-hover:text-[#CD0B20] transition-colors">
                           Lihat →
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-end justify-between gap-3">
+                  <div className="relative z-10 flex items-end justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-bold leading-snug text-zinc-950">
                         {cat.title}
@@ -1716,7 +1731,7 @@ export default function SuratKeluarPengajuanView({
                       </p>
                     </div>
                     <span
-                      className={`font-display text-3xl font-bold tabular-nums leading-none shrink-0 ${
+                      className={`font-display text-3xl font-extrabold tabular-nums leading-none shrink-0 ${
                         isActive ? 'text-[#CD0B20]' : 'text-zinc-900'
                       }`}
                     >
@@ -1735,7 +1750,7 @@ export default function SuratKeluarPengajuanView({
           {/* Pita Metrik Editorial Pengantar Lomba */}
           <section
             aria-label="Ringkasan Surat Pengantar Lomba/Kegiatan Siswa"
-            className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 overflow-hidden"
+            className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
           >
             <div className="p-4 sm:px-5 sm:py-4">
               <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-zinc-500">Total Pengantar</p>
@@ -1773,7 +1788,7 @@ export default function SuratKeluarPengajuanView({
           {/* Tabel Pengajuan Surat Pengantar Lomba/Kegiatan Siswa */}
           <section
             aria-label="Tabel Surat Pengantar Lomba/Kegiatan Siswa"
-            className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden"
+            className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
@@ -2031,7 +2046,7 @@ export default function SuratKeluarPengajuanView({
           {/* Pita Metrik Editorial Surat Dispen Siswa */}
           <section
             aria-label="Ringkasan Surat Dispen Siswa"
-            className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 overflow-hidden"
+            className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
           >
             <div className="p-4 sm:px-5 sm:py-4">
               <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-zinc-500">Total Dispen</p>
@@ -2069,7 +2084,7 @@ export default function SuratKeluarPengajuanView({
           {/* Tabel Pengajuan Surat Dispen Siswa */}
           <section
             aria-label="Tabel Surat Dispen Siswa"
-            className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden"
+            className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
@@ -2343,7 +2358,7 @@ export default function SuratKeluarPengajuanView({
       {/* Pita Metrik Editorial Surat Tugas */}
       <section
         aria-label="Ringkasan Pengajuan Surat Keluar"
-        className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 overflow-hidden"
+        className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
       >
         <div className="p-4 sm:px-5 sm:py-4">
           <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-zinc-500">

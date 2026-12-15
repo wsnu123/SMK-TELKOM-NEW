@@ -456,9 +456,9 @@ export default function RekapitulasiView({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-900 bg-white border border-zinc-300 hover:border-zinc-950 rounded-full transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-200/90 hover:border-red-200 hover:text-[#CD0B20] hover:bg-rose-50/40 rounded-full shadow-2xs transition-all cursor-pointer"
           >
-            <FileSpreadsheet className="w-4 h-4 text-zinc-700 shrink-0" />
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
             <span>Export Excel</span>
           </button>
 
@@ -466,7 +466,7 @@ export default function RekapitulasiView({
             type="button"
             onClick={handlePrintRekapReport}
             disabled={printingId === 'REPORT'}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all disabled:opacity-60 cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak PDF</span>
@@ -474,72 +474,87 @@ export default function RekapitulasiView({
         </div>
       </div>
 
-      {/* Ringkasan Utama — 4 Kartu Editorial Obsidian + Putih */}
+      {/* Ringkasan Utama — 4 Kartu Berseni dengan Medali Ikon Crimson */}
       <section
         aria-label="Ringkasan Total Rekapitulasi"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4"
       >
         {[
           {
             id: 'SURAT_KELUAR',
-            idx: '01',
             label: 'Surat Keluar',
             count: counts.SURAT_KELUAR,
             sub: `${counts.pengajuanKaryawan} pengajuan karyawan`,
+            Icon: Send,
           },
           {
             id: 'SURAT_MASUK',
-            idx: '02',
             label: 'Surat Masuk',
             count: counts.SURAT_MASUK,
             sub: 'Surat dinas & instansi',
+            Icon: Inbox,
           },
           {
             id: 'PERMINTAAN_SURAT',
-            idx: '03',
             label: 'Permintaan Surat',
             count: counts.PERMINTAAN_SURAT,
             sub: `Siswa (${counts.permintaanSiswaAlumni}) · Mhs (${counts.permintaanMahasiswa})`,
+            Icon: FileCheck2,
           },
           {
             id: 'ALL',
-            idx: '04',
             label: 'Seluruh Arsip',
             count: counts.ALL,
             sub: 'Gabungan semua arsip',
+            Icon: Archive,
           },
         ].map((tab) => {
           const active = selectedTab === tab.id;
+          const TabIcon = tab.Icon;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => handleSelectTab(tab.id)}
-              className={`group p-4 sm:p-5 text-left rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
+              className={`group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
                 active
-                  ? 'bg-white text-zinc-950 border-[#CD0B20] shadow-xs'
-                  : 'bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-400'
+                  ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
+                  : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <svg
+                className={`pointer-events-none absolute -right-5 -top-5 w-24 h-24 text-[#CD0B20] transition-opacity duration-300 ${
+                  active ? 'opacity-[0.13]' : 'opacity-[0.05] group-hover:opacity-[0.11]'
+                }`}
+                viewBox="0 0 120 120"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="88" cy="32" r="44" stroke="currentColor" strokeWidth="1.75" />
+                <circle cx="88" cy="32" r="26" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+              </svg>
+
+              <div className="relative z-10 flex items-center justify-between gap-2">
                 <span
-                  className={`font-mono text-xs font-bold ${
-                    active ? 'text-[#CD0B20]' : 'text-zinc-400'
+                  className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 transition-all duration-200 ${
+                    active
+                      ? 'bg-gradient-to-br from-[#CD0B20] to-[#B5081B] text-white shadow-[0_8px_18px_-6px_rgba(205,11,32,0.5)]'
+                      : 'bg-red-50 text-[#CD0B20] border border-red-100 group-hover:bg-[#CD0B20] group-hover:text-white group-hover:border-[#CD0B20]'
                   }`}
                 >
-                  {tab.idx}
+                  <TabIcon className="w-[18px] h-[18px]" aria-hidden="true" />
                 </span>
                 {active ? (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold uppercase tracking-wider">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
                     Aktif
                   </span>
                 ) : (
                   <span className="w-2 h-2 rounded-full bg-zinc-200 group-hover:bg-[#CD0B20] transition-colors" />
                 )}
               </div>
-              <div>
+              <div className="relative z-10">
                 <p
-                  className={`font-display text-3xl sm:text-4xl font-bold tabular-nums leading-none ${
+                  className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
                     active ? 'text-[#CD0B20]' : 'text-zinc-950'
                   }`}
                 >
@@ -558,7 +573,7 @@ export default function RekapitulasiView({
       </section>
 
       {/* Daftar Data Rekapitulasi (Kartu Mobile + Tabel Desktop) */}
-      <section className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden">
+      <section className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 flex-1 min-w-0">
             <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
