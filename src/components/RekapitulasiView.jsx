@@ -456,9 +456,9 @@ export default function RekapitulasiView({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-200/90 hover:border-zinc-300 hover:bg-zinc-50 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-900 bg-white border border-zinc-300 hover:border-zinc-950 rounded-full transition-colors cursor-pointer"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+            <FileSpreadsheet className="w-4 h-4 text-zinc-700 shrink-0" />
             <span>Export Excel</span>
           </button>
 
@@ -466,7 +466,7 @@ export default function RekapitulasiView({
             type="button"
             onClick={handlePrintRekapReport}
             disabled={printingId === 'REPORT'}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors disabled:opacity-60 cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak PDF</span>
@@ -474,162 +474,99 @@ export default function RekapitulasiView({
         </div>
       </div>
 
-      {/* Ringkasan Utama — 4 Kartu Tab Elegan */}
+      {/* Ringkasan Utama — 4 Kartu Editorial Obsidian + Putih */}
       <section
         aria-label="Ringkasan Total Rekapitulasi"
         className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
       >
-        <button
-          type="button"
-          onClick={() => handleSelectTab('SURAT_KELUAR')}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
-            selectedTab === 'SURAT_KELUAR'
-              ? 'bg-gradient-to-br from-white via-white to-red-50/70 border-[#CD0B20] shadow-md shadow-[#CD0B20]/10 ring-1 ring-[#CD0B20]/20'
-              : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                selectedTab === 'SURAT_KELUAR'
-                  ? 'bg-gradient-to-br from-[#DC142A] to-[#B4091B] text-white shadow-sm shadow-[#CD0B20]/25'
-                  : 'bg-red-50 text-[#CD0B20] ring-1 ring-red-200/60'
+        {[
+          {
+            id: 'SURAT_KELUAR',
+            idx: '01',
+            label: 'Surat Keluar',
+            count: counts.SURAT_KELUAR,
+            sub: `${counts.pengajuanKaryawan} pengajuan karyawan`,
+          },
+          {
+            id: 'SURAT_MASUK',
+            idx: '02',
+            label: 'Surat Masuk',
+            count: counts.SURAT_MASUK,
+            sub: 'Surat dinas & instansi',
+          },
+          {
+            id: 'PERMINTAAN_SURAT',
+            idx: '03',
+            label: 'Permintaan Surat',
+            count: counts.PERMINTAAN_SURAT,
+            sub: `Siswa (${counts.permintaanSiswaAlumni}) · Mhs (${counts.permintaanMahasiswa})`,
+          },
+          {
+            id: 'ALL',
+            idx: '04',
+            label: 'Seluruh Arsip',
+            count: counts.ALL,
+            sub: 'Gabungan semua arsip',
+          },
+        ].map((tab) => {
+          const active = selectedTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleSelectTab(tab.id)}
+              className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                active
+                  ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
+                  : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
               }`}
             >
-              <Send className="w-4 h-4" aria-hidden="true" />
-            </span>
-            {selectedTab === 'SURAT_KELUAR' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-semibold uppercase tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/90" aria-hidden="true" />
-                Aktif
-              </span>
-            )}
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-zinc-500">Surat Keluar</p>
-            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
-              {counts.SURAT_KELUAR}
-            </p>
-            <p className="text-[11px] text-zinc-500 mt-1.5 line-clamp-1">
-              {counts.pengajuanKaryawan} pengajuan karyawan
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectTab('SURAT_MASUK')}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
-            selectedTab === 'SURAT_MASUK'
-              ? 'bg-gradient-to-br from-white via-white to-sky-50/80 border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-400/25'
-              : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                selectedTab === 'SURAT_MASUK'
-                  ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/25'
-                  : 'bg-sky-50 text-sky-600 ring-1 ring-sky-200/60'
-              }`}
-            >
-              <Inbox className="w-4 h-4" aria-hidden="true" />
-            </span>
-            {selectedTab === 'SURAT_MASUK' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-semibold uppercase tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/90" aria-hidden="true" />
-                Aktif
-              </span>
-            )}
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-zinc-500">Surat Masuk</p>
-            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
-              {counts.SURAT_MASUK}
-            </p>
-            <p className="text-[11px] text-zinc-500 mt-1.5 line-clamp-1">
-              Surat dinas &amp; instansi
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectTab('PERMINTAAN_SURAT')}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
-            selectedTab === 'PERMINTAAN_SURAT'
-              ? 'bg-gradient-to-br from-white via-white to-emerald-50/80 border-emerald-500 shadow-md shadow-emerald-500/10 ring-1 ring-emerald-400/25'
-              : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                selectedTab === 'PERMINTAAN_SURAT'
-                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                  : 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/60'
-              }`}
-            >
-              <FileCheck2 className="w-4 h-4" aria-hidden="true" />
-            </span>
-            {selectedTab === 'PERMINTAAN_SURAT' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold uppercase tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/90" aria-hidden="true" />
-                Aktif
-              </span>
-            )}
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-zinc-500">Permintaan Surat</p>
-            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
-              {counts.PERMINTAAN_SURAT}
-            </p>
-            <p className="text-[11px] text-zinc-500 mt-1.5 line-clamp-1">
-              Siswa ({counts.permintaanSiswaAlumni}) · Mhs ({counts.permintaanMahasiswa})
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectTab('ALL')}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
-            selectedTab === 'ALL'
-              ? 'bg-gradient-to-br from-white via-white to-zinc-100/90 border-zinc-800 shadow-md shadow-zinc-900/10 ring-1 ring-zinc-700/20'
-              : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                selectedTab === 'ALL'
-                  ? 'bg-zinc-900 text-white shadow-sm'
-                  : 'bg-zinc-100 text-zinc-600'
-              }`}
-            >
-              <Layers className="w-4 h-4" aria-hidden="true" />
-            </span>
-            {selectedTab === 'ALL' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-900 text-white text-[10px] font-semibold uppercase tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/90" aria-hidden="true" />
-                Aktif
-              </span>
-            )}
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-zinc-500">Seluruh Arsip</p>
-            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
-              {counts.ALL}
-            </p>
-            <p className="text-[11px] text-zinc-500 mt-1.5 line-clamp-1">
-              Gabungan semua arsip
-            </p>
-          </div>
-        </button>
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
+                    active ? 'text-[#FFE082]' : 'text-zinc-400'
+                  }`}
+                >
+                  {tab.idx}
+                </span>
+                {active ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#CD0B20] text-white text-[10px] font-bold uppercase tracking-wider">
+                    Aktif
+                  </span>
+                ) : (
+                  <span className="w-2 h-2 rounded-full bg-zinc-200 group-hover:bg-[#CD0B20] transition-colors" />
+                )}
+              </div>
+              <div>
+                <p
+                  className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
+                    active ? 'text-white' : 'text-zinc-950'
+                  }`}
+                >
+                  {tab.count}
+                </p>
+                <p
+                  className={`text-xs font-bold uppercase tracking-[0.06em] mt-2.5 ${
+                    active ? 'text-white' : 'text-zinc-900'
+                  }`}
+                >
+                  {tab.label}
+                </p>
+                <p
+                  className={`text-[11px] mt-0.5 line-clamp-1 ${
+                    active ? 'text-zinc-400' : 'text-zinc-500'
+                  }`}
+                >
+                  {tab.sub}
+                </p>
+              </div>
+            </button>
+          );
+        })}
       </section>
 
       {/* Daftar Data Rekapitulasi (Kartu Mobile + Tabel Desktop) */}
-      <section className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden">
+      <section className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 flex-1 min-w-0">
             <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">

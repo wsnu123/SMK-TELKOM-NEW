@@ -2743,7 +2743,7 @@ export default function Dashboard({
       : 'Kelola Admin';
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] text-zinc-900 flex">
+    <div className="min-h-screen bg-[#F5F5F6] text-zinc-900 flex">
       {/* Sidebar Desktop + Drawer Mobile */}
       <DashboardSidebar
         activeView={activeView}
@@ -2830,7 +2830,7 @@ export default function Dashboard({
                   </p>
                 </div>
                 <div
-                  className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#CD0B20] to-[#980716] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 shadow-sm shadow-[#CD0B20]/20 ring-2 ring-red-100"
+                  className="w-9 h-9 rounded-full bg-[#111113] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 ring-2 ring-[#CD0B20]/25"
                   aria-hidden="true"
                 >
                   {getUserInitials(user?.nama)}

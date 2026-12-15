@@ -925,9 +925,9 @@ export default function DataSiswaView({
           <button
             type="button"
             onClick={handleExportSiswaCsv}
-            className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-700 bg-white border border-zinc-200/90 hover:border-zinc-300 hover:bg-zinc-50 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
+            className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-white border border-zinc-300 hover:border-zinc-950 rounded-full transition-colors cursor-pointer"
           >
-            <Download className="w-4 h-4 text-emerald-600" />
+            <Download className="w-4 h-4 text-zinc-600" />
             <span>Export CSV</span>
           </button>
 
@@ -935,10 +935,10 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={handleOpenUploadModal}
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-900 bg-white border border-zinc-300/90 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/40 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
+              className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-white bg-[#111113] hover:bg-zinc-800 rounded-full transition-colors cursor-pointer"
               title="Upload file CSV peserta didik baru (ganti tahun ajaran, tambah siswa, atau lengkapi NIS)"
             >
-              <Upload className="w-4 h-4 text-[#CD0B20]" />
+              <Upload className="w-4 h-4 text-[#FFE082]" />
               <span>Upload Siswa</span>
             </button>
           )}
@@ -947,7 +947,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={() => handleOpenAddSiswa(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap cursor-pointer"
             >
               <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Siswa</span>
@@ -958,7 +958,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={() => handleOpenAddRombel(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-full transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Rombel</span>
@@ -967,7 +967,7 @@ export default function DataSiswaView({
         </div>
       </div>
 
-      {/* Ringkasan 4 Kartu KPI Per Tingkat */}
+      {/* Ringkasan 4 Kartu Editorial Per Tingkat — Obsidian + Putih Bersih */}
       <section
         aria-label="Ringkasan Data Siswa Per Tingkat"
         className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4"
@@ -978,32 +978,50 @@ export default function DataSiswaView({
             setTingkatFilter('ALL');
             setKelasFilter('ALL');
           }}
-          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
+          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
             tingkatFilter === 'ALL'
-              ? 'bg-gradient-to-br from-white via-white to-red-50/70 border-[#CD0B20] shadow-md shadow-[#CD0B20]/10 ring-1 ring-[#CD0B20]/20'
-              : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
+              ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
+              : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                tingkatFilter === 'ALL'
-                  ? 'bg-gradient-to-br from-[#DC142A] to-[#B4091B] text-white shadow-sm shadow-[#CD0B20]/25'
-                  : 'bg-zinc-100 text-zinc-600'
+              className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
+                tingkatFilter === 'ALL' ? 'text-[#FFE082]' : 'text-zinc-400'
               }`}
             >
-              <Users className="w-5 h-5" aria-hidden="true" />
+              ALL
             </span>
-            <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700">
+            <span
+              className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                tingkatFilter === 'ALL'
+                  ? 'bg-[#CD0B20] text-white'
+                  : 'bg-zinc-100 text-zinc-700'
+              }`}
+            >
               X · XI · XII
             </span>
           </div>
           <div>
-            <p className="text-xs font-semibold text-zinc-500">Seluruh Tingkat</p>
-            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
+            <p
+              className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
+                tingkatFilter === 'ALL' ? 'text-white' : 'text-zinc-950'
+              }`}
+            >
               {summary.totalSiswa.toLocaleString('id-ID')}
             </p>
-            <p className="text-[11px] text-zinc-500 mt-2 tabular-nums">
+            <p
+              className={`text-xs font-bold uppercase tracking-[0.06em] mt-2.5 ${
+                tingkatFilter === 'ALL' ? 'text-white' : 'text-zinc-900'
+              }`}
+            >
+              Seluruh Tingkat
+            </p>
+            <p
+              className={`text-[11px] mt-0.5 tabular-nums ${
+                tingkatFilter === 'ALL' ? 'text-zinc-400' : 'text-zinc-500'
+              }`}
+            >
               {summary.totalRombel} rombel · L {summary.totalL} · P {summary.totalP}
             </p>
           </div>
@@ -1012,27 +1030,6 @@ export default function DataSiswaView({
         {TINGKAT_META.map((tg, idx) => {
           const stat = summary.byTingkat[tg.code] || { rombel: 0, total: 0, l: 0, p: 0 };
           const isSelected = tingkatFilter === tg.code;
-          const accentStyles = [
-            {
-              active: 'bg-gradient-to-br from-white via-white to-sky-50/80 border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-400/25',
-              iconActive: 'bg-sky-600 text-white shadow-sm shadow-sky-600/25',
-              iconIdle: 'bg-sky-50 text-sky-600 ring-1 ring-sky-200/60',
-              pill: 'bg-sky-50 text-sky-700 border-sky-200',
-            },
-            {
-              active: 'bg-gradient-to-br from-white via-white to-amber-50/80 border-amber-500 shadow-md shadow-amber-500/10 ring-1 ring-amber-400/25',
-              iconActive: 'bg-amber-600 text-white shadow-sm shadow-amber-600/25',
-              iconIdle: 'bg-amber-50 text-amber-600 ring-1 ring-amber-200/60',
-              pill: 'bg-amber-50 text-amber-700 border-amber-200',
-            },
-            {
-              active: 'bg-gradient-to-br from-white via-white to-emerald-50/80 border-emerald-500 shadow-md shadow-emerald-500/10 ring-1 ring-emerald-400/25',
-              iconActive: 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25',
-              iconIdle: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/60',
-              pill: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            },
-          ][idx];
-
           return (
             <button
               key={tg.code}
@@ -1041,32 +1038,50 @@ export default function DataSiswaView({
                 setTingkatFilter(isSelected ? 'ALL' : tg.code);
                 setKelasFilter('ALL');
               }}
-              className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
+              className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
                 isSelected
-                  ? accentStyles.active
-                  : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
+                  ? 'bg-[#111113] text-white border-[#111113] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.45)]'
+                  : 'bg-white text-zinc-950 border-zinc-200/90 hover:border-zinc-950'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                    isSelected ? accentStyles.iconActive : accentStyles.iconIdle
+                  className={`font-mono text-[11px] font-bold tracking-[0.12em] ${
+                    isSelected ? 'text-[#FFE082]' : 'text-zinc-400'
                   }`}
                 >
-                  <GraduationCap className="w-5 h-5" aria-hidden="true" />
+                  0{idx + 1}
                 </span>
                 <span
-                  className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${accentStyles.pill}`}
+                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                    isSelected
+                      ? 'bg-[#CD0B20] text-white'
+                      : 'bg-zinc-100 text-zinc-700 group-hover:bg-[#CD0B20] group-hover:text-white transition-colors'
+                  }`}
                 >
                   {stat.rombel} Rombel
                 </span>
               </div>
               <div>
-                <p className="text-xs font-semibold text-zinc-500">{tg.label}</p>
-                <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
+                <p
+                  className={`font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none ${
+                    isSelected ? 'text-white' : 'text-zinc-950'
+                  }`}
+                >
                   {stat.total.toLocaleString('id-ID')}
                 </p>
-                <p className="text-[11px] text-zinc-500 mt-2 tabular-nums">
+                <p
+                  className={`text-xs font-bold uppercase tracking-[0.06em] mt-2.5 ${
+                    isSelected ? 'text-white' : 'text-zinc-900'
+                  }`}
+                >
+                  {tg.label}
+                </p>
+                <p
+                  className={`text-[11px] mt-0.5 tabular-nums ${
+                    isSelected ? 'text-zinc-400' : 'text-zinc-500'
+                  }`}
+                >
                   Laki-laki {stat.l} · Perempuan {stat.p}
                 </p>
               </div>
@@ -1076,7 +1091,7 @@ export default function DataSiswaView({
       </section>
 
       {/* Panel Utama Daftar Siswa & Rekap Rombel */}
-      <div className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden">
+      <div className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden">
         {/* Header Mode Switcher + Filter Tingkat */}
         <div className="px-5 pt-4 pb-3 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/50">
           <div className="inline-flex items-center p-1 bg-zinc-200/70 rounded-xl">
