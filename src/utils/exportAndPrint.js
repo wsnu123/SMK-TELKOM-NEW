@@ -1193,8 +1193,7 @@ export function buildSuratTugasPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(judulSurat)} — ${escapeHtml(nomorSurat)}</title>
   <style>
-    @page { size: A4 portrait; margin: 2.8cm 2.6cm 1.6cm 2.6cm; }
-    @page :first { margin-top: ${topCmStr}cm; }
+    @page { size: A4 portrait; margin: 0; }
     ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.6cm 1.6cm 2.6cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
@@ -1338,7 +1337,7 @@ export function buildSuratTugasPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: 0;
+        padding: ${topCmStr}cm 2.6cm 1.4cm 2.6cm;
       }
       .kop-guide { display: none !important; }
     }
@@ -1507,8 +1506,22 @@ export function buildSuratPengantarLombaPrintHtml({
       ? pesertaList
       : [{ nama: '[Nama Peserta 1]', kelas: '[Kelas]', nis: '[NIS]' }];
 
-  const isDenseTable = normalizedPeserta.length > 6;
+  const pesertaCount = normalizedPeserta.length;
+  const isMultiPage = pesertaCount > 15;
+  const isCompact1Page = !isMultiPage && pesertaCount >= 7;
+  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 11;
+  const multiPageRepeatTopCm = Math.min(2.8, safeTopCm);
+  const multiPageFirstExtraCm = Math.max(0, Math.round((safeTopCm - multiPageRepeatTopCm) * 10) / 10);
   const penandatangan = resolvePenandatangan(surat);
+
+  const bodyFontSize = isExtraCompact1Page ? '10pt' : isCompact1Page ? '10.5pt' : '11pt';
+  const bodyLineHeight = isExtraCompact1Page ? '1.22' : isCompact1Page ? '1.28' : '1.36';
+  const blockGapPx = isExtraCompact1Page ? '6px' : isCompact1Page ? '8px' : '11px';
+  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '4px' : '5px';
+  const cellPad = isExtraCompact1Page ? '2px 7px' : isCompact1Page ? '3px 8px' : '4px 9px';
+  const cellFontSize = isExtraCompact1Page ? '9.5pt' : isCompact1Page ? '10pt' : '10.5pt';
+  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '12px' : isCompact1Page ? '16px' : '22px';
+  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '64px' : isCompact1Page ? '70px' : '78px';
 
   const pesertaRowsHtml = normalizedPeserta
     .map(
@@ -1533,143 +1546,7 @@ export function buildSuratPengantarLombaPrintHtml({
     ? `<li>dan ${escapeHtml(lokasi2)}.</li>`
     : '';
 
-  return `<!DOCTYPE html>
-<html lang="id" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
-<head>
-  <meta charset="UTF-8" />
-  <title>Surat Pengantar — ${escapeHtml(perihal)}</title>
-  <style>
-    @page { size: A4 portrait; margin: 3.0cm 2.5cm 1.8cm 2.5cm; }
-    @page :first { margin-top: ${topCmStr}cm; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 0;
-      font-family: 'Times New Roman', Times, serif;
-      color: #000000;
-      background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
-      line-height: ${isDenseTable ? '1.38' : '1.45'};
-    }
-    .page-sheet {
-      position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
-      background: #ffffff;
-    }
-    .kop-guide {
-      position: absolute;
-      top: 0.5cm;
-      left: 2.5cm;
-      right: 2.5cm;
-      height: ${guideHeightCm}cm;
-      border: 1.5px dashed #d4d4d8;
-      border-radius: 6px;
-      background: repeating-linear-gradient(
-        -45deg,
-        #fafafa,
-        #fafafa 6px,
-        #f4f4f5 6px,
-        #f4f4f5 12px
-      );
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 0 12px;
-      font-family: 'Segoe UI', Arial, sans-serif;
-      font-size: 9pt;
-      color: #71717a;
-      pointer-events: none;
-    }
-    .pl-date-top {
-      text-align: right;
-      margin: 0 0 14px;
-    }
-    .pl-meta {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 0 0 14px;
-    }
-    .pl-meta td {
-      padding: 2px 4px 2px 0;
-      vertical-align: top;
-      color: #000000;
-    }
-    .pl-meta td.lbl { width: 92px; }
-    .pl-meta td.sep { width: 14px; }
-    .pl-recipient {
-      margin: 0 0 12px;
-      line-height: 1.45;
-    }
-    .pl-list {
-      margin: 6px 0 0;
-      padding-left: 22px;
-    }
-    .pl-list > li {
-      margin-bottom: 6px;
-      text-align: justify;
-      padding-left: 4px;
-    }
-    .pl-table-wrap {
-      margin: 10px 0 12px;
-    }
-    .pl-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .pl-table th,
-    .pl-table td {
-      border: 1px solid #000000;
-      padding: ${isDenseTable ? '4px 8px' : '5px 10px'};
-      font-size: ${isDenseTable ? '10.5pt' : '11pt'};
-      color: #000000;
-      background: #ffffff;
-    }
-    .pl-table th {
-      font-weight: 700;
-      text-align: center;
-    }
-    .pl-table thead { display: table-header-group; }
-    .pl-table tr { break-inside: avoid; page-break-inside: avoid; }
-    .pl-sig-wrap {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: ${isDenseTable ? '32px' : '38px'};
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-    .pl-ttd-block {
-      width: 46%;
-      min-width: 250px;
-      text-align: left;
-      color: #000000;
-      line-height: 1.45;
-    }
-    .pl-ttd-space {
-      height: 88px;
-    }
-    .pl-ttd-name {
-      font-weight: 700;
-      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
-    }
-    @media print {
-      body { background: #ffffff; }
-      .page-sheet {
-        width: 100%;
-        min-height: auto;
-        margin: 0;
-        box-shadow: none;
-        padding: 0;
-      }
-      .kop-guide { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="page-sheet WordSection1">
-    ${kopGuideHtml}
-
+  const innerLetterHtml = `
     <div class="pl-date-top">${escapeHtml(kota)}, ${escapeHtml(tanggalCetak)}</div>
 
     <table class="pl-meta">
@@ -1691,7 +1568,7 @@ export function buildSuratPengantarLombaPrintHtml({
       <div>${escapeHtml(tempatTujuan)}</div>
     </div>
 
-    <p style="margin:0 0 8px;">Dengan hormat,</p>
+    <p style="margin:0 0 ${isExtraCompact1Page ? '4px' : '6px'};">Dengan hormat,</p>
 
     <ol class="pl-list">
       <li>Dalam rangka ${escapeHtml(namaKegiatan)} yang akan diselenggarakan pada tanggal ${escapeHtml(tanggalKegiatan)} bertempat di ${escapeHtml(lokasi1)}.</li>
@@ -1726,7 +1603,170 @@ export function buildSuratPengantarLombaPrintHtml({
         <div class="pl-ttd-name">${escapeHtml(penandatangan.nama)}</div>
         <div>NIP. ${escapeHtml(penandatangan.nip)}</div>
       </div>
-    </div>
+    </div>`;
+
+  const bodyWrappedHtml =
+    isMultiPage && !forWord
+      ? `<table class="pl-print-frame">
+      <thead class="pl-print-only"><tr><td class="pl-print-top-spacer"></td></tr></thead>
+      <tbody><tr><td class="pl-print-content">${innerLetterHtml}</td></tr></tbody>
+      <tfoot class="pl-print-only"><tr><td class="pl-print-bottom-spacer"></td></tr></tfoot>
+    </table>`
+      : innerLetterHtml;
+
+  return `<!DOCTYPE html>
+<html lang="id" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+  <meta charset="UTF-8" />
+  <title>Surat Pengantar — ${escapeHtml(perihal)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.3cm 1.4cm 2.3cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Times New Roman', Times, serif;
+      color: #000000;
+      background: ${forWord ? '#ffffff' : '#f4f4f5'};
+      font-size: ${bodyFontSize};
+      line-height: ${bodyLineHeight};
+    }
+    .page-sheet {
+      position: relative;
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.3cm 1.2cm 2.3cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      background: #ffffff;
+    }
+    .pl-print-frame {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .pl-print-frame > tbody > tr > td.pl-print-content {
+      padding: 0;
+      vertical-align: top;
+    }
+    .pl-print-only {
+      display: none;
+    }
+    .kop-guide {
+      position: absolute;
+      top: 0.5cm;
+      left: 2.3cm;
+      right: 2.3cm;
+      height: ${guideHeightCm}cm;
+      border: 1.5px dashed #d4d4d8;
+      border-radius: 6px;
+      background: repeating-linear-gradient(
+        -45deg,
+        #fafafa,
+        #fafafa 6px,
+        #f4f4f5 6px,
+        #f4f4f5 12px
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 12px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 9pt;
+      color: #71717a;
+      pointer-events: none;
+    }
+    .pl-date-top {
+      text-align: right;
+      margin: 0 0 ${blockGapPx};
+    }
+    .pl-meta {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 ${blockGapPx};
+    }
+    .pl-meta td {
+      padding: 1.5px 4px 1.5px 0;
+      vertical-align: top;
+      color: #000000;
+    }
+    .pl-meta td.lbl { width: 92px; }
+    .pl-meta td.sep { width: 14px; }
+    .pl-recipient {
+      margin: 0 0 ${blockGapPx};
+      line-height: ${bodyLineHeight};
+    }
+    .pl-list {
+      margin: 4px 0 0;
+      padding-left: 22px;
+    }
+    .pl-list > li {
+      margin-bottom: ${listItemGapPx};
+      text-align: justify;
+      padding-left: 4px;
+    }
+    .pl-table-wrap {
+      margin: ${isExtraCompact1Page ? '5px 0 6px' : isCompact1Page ? '7px 0 8px' : '9px 0 10px'};
+    }
+    .pl-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .pl-table th,
+    .pl-table td {
+      border: 1px solid #000000;
+      padding: ${cellPad};
+      font-size: ${cellFontSize};
+      line-height: ${isExtraCompact1Page ? '1.16' : '1.25'};
+      color: #000000;
+      background: #ffffff;
+    }
+    .pl-table th {
+      font-weight: 700;
+      text-align: center;
+    }
+    .pl-table thead { display: table-header-group; }
+    .pl-table tr { break-inside: avoid; page-break-inside: avoid; }
+    .pl-sig-wrap {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: ${sigTopMargin};
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .pl-ttd-block {
+      width: 46%;
+      min-width: 250px;
+      text-align: left;
+      color: #000000;
+      line-height: 1.38;
+    }
+    .pl-ttd-space {
+      height: ${ttdSpaceHeight};
+    }
+    .pl-ttd-name {
+      font-weight: 700;
+      ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
+    }
+    @media print {
+      body { background: #ffffff; }
+      .page-sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        box-shadow: none;
+        padding: ${isMultiPage ? '0' : `${topCmStr}cm 2.3cm 1.1cm 2.3cm`};
+      }
+      ${isMultiPage ? `.pl-print-only { display: table-header-group; }
+      tfoot.pl-print-only { display: table-footer-group; }
+      .pl-print-top-spacer { height: ${multiPageRepeatTopCm.toFixed(1)}cm; padding: 0; border: none; }
+      .pl-print-bottom-spacer { height: 1.5cm; padding: 0; border: none; }
+      .pl-print-frame > tbody > tr > td.pl-print-content { padding: ${multiPageFirstExtraCm.toFixed(1)}cm 2.3cm 0 2.3cm; }` : ''}
+      .kop-guide { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-sheet WordSection1">
+    ${kopGuideHtml}
+    ${bodyWrappedHtml}
   </div>
 </body>
 </html>`;
@@ -1842,8 +1882,7 @@ export function buildSuratDispenSiswaPrintHtml({
   <meta charset="UTF-8" />
   <title>Surat Dispen Siswa — ${escapeHtml(perihal)}</title>
   <style>
-    @page { size: A4 portrait; margin: 2.8cm 2.5cm 1.8cm 2.5cm; }
-    @page :first { margin-top: ${topCmStr}cm; }
+    @page { size: A4 portrait; margin: 0; }
     ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
@@ -1935,17 +1974,17 @@ export function buildSuratDispenSiswaPrintHtml({
     .ds-table thead { display: table-header-group; }
     .ds-table tr { break-inside: avoid; page-break-inside: avoid; }
     .ds-sig-wrap {
-      margin-top: ${isDenseTable ? '26px' : '32px'};
+      margin-top: ${isDenseTable ? '18px' : '24px'};
       page-break-inside: avoid;
       break-inside: avoid;
     }
     .ds-ttd-block {
       text-align: left;
       color: #000000;
-      line-height: 1.45;
+      line-height: 1.4;
     }
     .ds-ttd-space {
-      height: 84px;
+      height: ${isDenseTable ? '68px' : '78px'};
     }
     .ds-ttd-name {
       font-weight: 700;
@@ -1958,7 +1997,7 @@ export function buildSuratDispenSiswaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: 0;
+        padding: ${topCmStr}cm 2.3cm 1.2cm 2.3cm;
       }
       .kop-guide { display: none !important; }
     }
