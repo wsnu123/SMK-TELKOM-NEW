@@ -510,7 +510,7 @@ export default function Dashboard({
     const runThrottledDynamicSync = async (force = false) => {
       if (!active) return;
       const now = Date.now();
-      if (!force && now - lastDynamicSyncRef.current < 3500) return;
+      if (!force && now - lastDynamicSyncRef.current < 15000) return;
       await syncLiveServerData({ silent: true, scope: 'dynamic', fresh: false });
     };
 
@@ -547,7 +547,7 @@ export default function Dashboard({
       if (document.visibilityState === 'visible') {
         runThrottledDynamicSync(false);
       }
-    }, 25000);
+    }, 90000);
 
     return () => {
       active = false;
@@ -570,7 +570,7 @@ export default function Dashboard({
       }
       return undefined;
     }
-    if (now - lastDynamicSyncRef.current >= 3000) {
+    if (now - lastDynamicSyncRef.current >= 12000) {
       syncLiveServerData({ silent: true, scope: 'dynamic', fresh: false });
     }
     return undefined;

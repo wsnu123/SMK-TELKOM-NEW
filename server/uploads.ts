@@ -4,7 +4,13 @@ import path from 'path';
 import { Readable } from 'stream';
 import type { Request, Response } from 'express';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
-import { DATA_DIR, isCloudBlobEnabled } from './store.js';
+import {
+  DATA_DIR,
+  isCloudBlobEnabled,
+  isPostgresEnabled,
+  readUploadFromPostgres,
+  saveUploadToPostgres,
+} from './store.js';
 
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -146,12 +152,24 @@ export async function handleFileUpload(req: Request, res: Response) {
   const storedFilename = `${crypto.randomUUID()}.${fileSpec.ext}`;
 
   try {
-    if (isCloudBlobEnabled()) {
-      await blobPut(getUploadBlobKey(storedFilename), body, {
-        access: 'private',
-        addRandomSuffix: false,
-        contentType: fileSpec.canonicalMime,
-      });
+    if (isPostgresEnabled()) {
+      await saveUploadToPostgres(storedFilename, fileSpec.canonicalMime, body);
+    } else if (isCloudBlobEnabled()) {
+      try {
+        await blobPut(getUploadBlobKey(storedFilename), body, {
+          access: 'private',
+          addRandomSuffix: false,
+          contentType: fileSpec.canonicalMime,
+        });
+      } catch (blobErr) {
+        const msg = String((blobErr as { message?: string })?.message || blobErr || '');
+        if (!/BlobStoreSuspendedError|suspended|limits-exceeded/i.test(msg)) {
+          throw blobErr;
+        }
+        ensureUploadsDir();
+        const targetPath = path.resolve(UPLOADS_DIR, storedFilename);
+        fs.writeFileSync(targetPath, body, { mode: 0o600 });
+      }
     } else {
       ensureUploadsDir();
       const targetPath = path.resolve(UPLOADS_DIR, storedFilename);
@@ -196,28 +214,38 @@ export async function handleServeUpload(req: Request, res: Response) {
     }
   };
 
+  if (isPostgresEnabled()) {
+    try {
+      const pgFile = await readUploadFromPostgres(filename);
+      if (pgFile) {
+        setCommonHeaders();
+        res.setHeader('Content-Type', pgFile.mime || mime);
+        res.send(pgFile.body);
+        return;
+      }
+    } catch (err) {
+      console.error('Gagal membaca lampiran dari Postgres:', err);
+    }
+  }
+
   if (isCloudBlobEnabled()) {
     try {
       const result = await blobGet(getUploadBlobKey(filename), { access: 'private' });
-      if (!result || result.statusCode !== 200 || !result.stream) {
-        res.status(404).json({ error: 'Berkas tidak ditemukan.' });
+      if (result && result.statusCode === 200 && result.stream) {
+        setCommonHeaders();
+        const nodeStream = Readable.fromWeb(
+          result.stream as unknown as import('stream/web').ReadableStream
+        );
+        nodeStream.on('error', () => {
+          if (!res.headersSent) {
+            res.status(500).end();
+          }
+        });
+        nodeStream.pipe(res);
         return;
       }
-      setCommonHeaders();
-      const nodeStream = Readable.fromWeb(
-        result.stream as unknown as import('stream/web').ReadableStream
-      );
-      nodeStream.on('error', () => {
-        if (!res.headersSent) {
-          res.status(500).end();
-        }
-      });
-      nodeStream.pipe(res);
-      return;
     } catch (err) {
-      console.error('Gagal membaca lampiran dari cloud:', err);
-      res.status(404).json({ error: 'Berkas tidak ditemukan.' });
-      return;
+      console.warn('Gagal membaca lampiran dari Blob (cek fallback lokal):', err);
     }
   }
 

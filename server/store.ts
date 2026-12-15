@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Response } from 'express';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { neon } from '@neondatabase/serverless';
 import {
   DEFAULT_PEGAWAI_DIRECTORY,
   mergeDefaultPegawai,
@@ -99,12 +100,57 @@ export const DATA_DIR = process.env.VERCEL
   : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
+function getPostgresConnectionString(): string {
+  return String(
+    process.env.DATABASE_URL_POOLED ||
+      process.env.POSTGRES_URL ||
+      process.env.DATABASE_URL ||
+      ''
+  ).trim();
+}
+
+function getUpstashRedisConfig(): { url: string; token: string } | null {
+  const url = String(
+    process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const token = String(
+    process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || ''
+  ).trim();
+  if (!url || !token) return null;
+  return { url, token };
+}
+
+export function isPostgresEnabled(): boolean {
+  return Boolean(getPostgresConnectionString());
+}
+
+export function isUpstashRedisEnabled(): boolean {
+  return Boolean(getUpstashRedisConfig());
+}
+
 export function isCloudBlobEnabled(): boolean {
   return Boolean(String(process.env.BLOB_READ_WRITE_TOKEN || '').trim());
 }
 
+export function isAnyCloudStorageEnabled(): boolean {
+  return isPostgresEnabled() || isUpstashRedisEnabled() || isCloudBlobEnabled();
+}
+
+export function getActiveCloudStorageKind(): 'postgres' | 'redis' | 'blob' | 'local' {
+  if (isPostgresEnabled()) return 'postgres';
+  if (isUpstashRedisEnabled()) return 'redis';
+  if (isCloudBlobEnabled()) return 'blob';
+  return 'local';
+}
+
 function getCollectionBlobKey(name: CollectionName): string {
   return `smktel-db/${name}.json`;
+}
+
+function getCollectionRedisKey(name: CollectionName): string {
+  return `smktel:col:${name}`;
 }
 
 function ensureDataDir() {
@@ -211,10 +257,201 @@ let dbState: DatabaseState | null = null;
 const sseClients = new Set<Response>();
 const cloudLastSyncAt = new Map<CollectionName, number>();
 const inFlightBlobReads = new Map<CollectionName, Promise<StoredRecord[] | null>>();
+let neonSqlClient: ReturnType<typeof neon> | null = null;
+let neonSchemaReadyPromise: Promise<void> | null = null;
+let blobSuspendedUntil = 0;
+
+function isBlobSuspendedError(err: unknown): boolean {
+  const name = String((err as { name?: string })?.name || '');
+  const msg = String((err as { message?: string })?.message || err || '');
+  return /BlobStoreSuspendedError|store has been suspended|limits-exceeded/i.test(`${name} ${msg}`);
+}
+
+function getNeonSql() {
+  if (!neonSqlClient) {
+    neonSqlClient = neon(getPostgresConnectionString());
+  }
+  return neonSqlClient;
+}
+
+async function ensurePostgresSchema(): Promise<void> {
+  if (!neonSchemaReadyPromise) {
+    const sql = getNeonSql();
+    neonSchemaReadyPromise = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS smktel_collections (
+          name TEXT PRIMARY KEY,
+          payload JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS smktel_uploads (
+          filename TEXT PRIMARY KEY,
+          mime TEXT NOT NULL,
+          data_base64 TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+    })().catch((err) => {
+      neonSchemaReadyPromise = null;
+      throw err;
+    });
+  }
+  await neonSchemaReadyPromise;
+}
+
+export async function saveUploadToPostgres(
+  filename: string,
+  mime: string,
+  body: Buffer
+): Promise<void> {
+  await ensurePostgresSchema();
+  const sql = getNeonSql();
+  const b64 = body.toString('base64');
+  await sql`
+    INSERT INTO smktel_uploads (filename, mime, data_base64, created_at)
+    VALUES (${filename}, ${mime}, ${b64}, NOW())
+    ON CONFLICT (filename)
+    DO UPDATE SET mime = EXCLUDED.mime, data_base64 = EXCLUDED.data_base64
+  `;
+}
+
+export async function readUploadFromPostgres(
+  filename: string
+): Promise<{ mime: string; body: Buffer } | null> {
+  await ensurePostgresSchema();
+  const sql = getNeonSql();
+  const rows = (await sql`
+    SELECT mime, data_base64
+    FROM smktel_uploads
+    WHERE filename = ${filename}
+    LIMIT 1
+  `) as Array<{ mime: string; data_base64: string }>;
+  const row = rows?.[0];
+  if (!row || !row.data_base64) return null;
+  return {
+    mime: row.mime || 'application/octet-stream',
+    body: Buffer.from(row.data_base64, 'base64'),
+  };
+}
+
+async function readCollectionsFromPostgres(
+  names: CollectionName[]
+): Promise<Map<CollectionName, StoredRecord[] | null>> {
+  const out = new Map<CollectionName, StoredRecord[] | null>();
+  await ensurePostgresSchema();
+  const sql = getNeonSql();
+  const rows = (await sql`
+    SELECT name, payload
+    FROM smktel_collections
+    WHERE name = ANY(${names})
+  `) as Array<{ name: string; payload: unknown }>;
+  const found = new Map<string, StoredRecord[] | null>();
+  for (const row of rows) {
+    let parsed = row.payload;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        parsed = null;
+      }
+    }
+    found.set(String(row.name), Array.isArray(parsed) ? (parsed as StoredRecord[]) : null);
+  }
+  for (const name of names) {
+    out.set(name, found.has(name) ? found.get(name)! : null);
+  }
+  return out;
+}
+
+async function writeCollectionsToPostgres(
+  entries: Array<{ col: CollectionName; rows: StoredRecord[] }>
+): Promise<void> {
+  if (entries.length === 0) return;
+  await ensurePostgresSchema();
+  const sql = getNeonSql();
+  await Promise.all(
+    entries.map(async ({ col, rows }) => {
+      const jsonStr = JSON.stringify(rows);
+      await sql`
+        INSERT INTO smktel_collections (name, payload, updated_at)
+        VALUES (${col}, ${jsonStr}::jsonb, NOW())
+        ON CONFLICT (name)
+        DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+      `;
+      cloudLastSyncAt.set(col, Date.now());
+    })
+  );
+}
+
+async function readCollectionsFromRedis(
+  names: CollectionName[]
+): Promise<Map<CollectionName, StoredRecord[] | null>> {
+  const out = new Map<CollectionName, StoredRecord[] | null>();
+  const cfg = getUpstashRedisConfig();
+  if (!cfg || names.length === 0) return out;
+  const keys = names.map((n) => getCollectionRedisKey(n));
+  const res = await fetch(`${cfg.url}/pipeline`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify([['MGET', ...keys]]),
+  });
+  if (!res.ok) {
+    throw new Error(`Upstash Redis read failed (HTTP ${res.status})`);
+  }
+  const data = (await res.json()) as Array<{ result?: Array<string | null> }>;
+  const values = Array.isArray(data?.[0]?.result) ? data[0].result : [];
+  names.forEach((name, idx) => {
+    const raw = values[idx];
+    if (typeof raw !== 'string' || !raw) {
+      out.set(name, null);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      out.set(name, Array.isArray(parsed) ? (parsed as StoredRecord[]) : null);
+    } catch {
+      out.set(name, null);
+    }
+  });
+  return out;
+}
+
+async function writeCollectionsToRedis(
+  entries: Array<{ col: CollectionName; rows: StoredRecord[] }>
+): Promise<void> {
+  const cfg = getUpstashRedisConfig();
+  if (!cfg || entries.length === 0) return;
+  const commands = entries.map(({ col, rows }) => [
+    'SET',
+    getCollectionRedisKey(col),
+    JSON.stringify(rows),
+  ]);
+  const res = await fetch(`${cfg.url}/pipeline`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(commands),
+  });
+  if (!res.ok) {
+    throw new Error(`Upstash Redis write failed (HTTP ${res.status})`);
+  }
+  const now = Date.now();
+  entries.forEach(({ col }) => cloudLastSyncAt.set(col, now));
+}
 
 function persistState(state: DatabaseState) {
-  if (isCloudBlobEnabled() && process.env.VERCEL) {
-    // Di Vercel, penyimpanan permanen dilakukan via Private Vercel Blob (flushCollectionsToCloud)
+  if (
+    process.env.VERCEL &&
+    (isPostgresEnabled() || isUpstashRedisEnabled() || (isCloudBlobEnabled() && Date.now() >= blobSuspendedUntil))
+  ) {
+    // Di Vercel, penyimpanan permanen dilakukan via Neon Postgres / Upstash Redis / Vercel Blob
     return;
   }
   try {
@@ -231,7 +468,7 @@ export function getDbState(): DatabaseState {
   if (dbState) return dbState;
   ensureDataDir();
 
-  if (!isCloudBlobEnabled() && fs.existsSync(DB_FILE)) {
+  if ((!isAnyCloudStorageEnabled() || Date.now() < blobSuspendedUntil) && fs.existsSync(DB_FILE)) {
     try {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseState>;
@@ -296,9 +533,12 @@ export function getDbState(): DatabaseState {
   return dbState;
 }
 
-// ==================== VERCEL PRIVATE BLOB CLOUD SYNC ====================
+// ==================== CLOUD SYNC (NEON POSTGRES -> UPSTASH REDIS -> VERCEL BLOB) ====================
 
 async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecord[] | null> {
+  if (Date.now() < blobSuspendedUntil) {
+    return null;
+  }
   const existingPromise = inFlightBlobReads.get(name);
   if (existingPromise) {
     return existingPromise;
@@ -317,6 +557,11 @@ async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecor
       const parsed = JSON.parse(text);
       return Array.isArray(parsed) ? (parsed as StoredRecord[]) : null;
     } catch (err) {
+      if (isBlobSuspendedError(err)) {
+        blobSuspendedUntil = Date.now() + 5 * 60_000;
+        console.warn('Vercel Blob store suspended (kuota gratis habis); menggunakan fallback sementara hingga Neon Postgres / Upstash Redis terhubung.');
+        return null;
+      }
       const msg = String((err as { message?: string })?.message || err || '');
       if (!/not found|404|BlobNotFoundError/i.test(msg)) {
         console.warn(`Gagal membaca koleksi cloud ${name}:`, msg);
@@ -332,18 +577,33 @@ async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecor
 }
 
 async function writeCollectionToBlob(name: CollectionName, rows: StoredRecord[]): Promise<void> {
-  await blobPut(getCollectionBlobKey(name), JSON.stringify(rows), {
-    access: 'private',
-    allowOverwrite: true,
-    addRandomSuffix: false,
-    contentType: 'application/json',
-  });
-  cloudLastSyncAt.set(name, Date.now());
+  if (Date.now() < blobSuspendedUntil) {
+    return;
+  }
+  try {
+    await blobPut(getCollectionBlobKey(name), JSON.stringify(rows), {
+      access: 'private',
+      allowOverwrite: true,
+      addRandomSuffix: false,
+      contentType: 'application/json',
+    });
+    cloudLastSyncAt.set(name, Date.now());
+  } catch (err) {
+    if (isBlobSuspendedError(err)) {
+      blobSuspendedUntil = Date.now() + 5 * 60_000;
+      console.warn(
+        `Vercel Blob store suspended saat menyimpan ${name}; beralih ke penyimpanan lokal sementara agar aplikasi tetap berjalan tanpa error.`
+      );
+      if (dbState) persistState(dbState);
+      return;
+    }
+    throw err;
+  }
 }
 
 /**
- * Muat koleksi terbaru langsung dari Private Vercel Blob (tanpa cache edge)
- * dengan deduplikasi request serentak & TTL pintar per kategori koleksi agar respons cepat.
+ * Muat koleksi terbaru langsung dari Cloud DB (Neon Postgres / Upstash Redis / Vercel Blob)
+ * dengan batch 1-request & TTL pintar per kategori koleksi agar respons kilat dan hemat kuota.
  */
 export async function syncCollectionsFromCloud(
   collections?: CollectionName[],
@@ -352,7 +612,9 @@ export async function syncCollectionsFromCloud(
     directoryMaxAgeMs,
   }: { maxAgeMs?: number; directoryMaxAgeMs?: number } = {}
 ): Promise<void> {
-  if (!isCloudBlobEnabled()) return;
+  const backend = getActiveCloudStorageKind();
+  if (backend === 'local') return;
+  if (backend === 'blob' && Date.now() < blobSuspendedUntil) return;
 
   const state = getDbState();
   const requested =
@@ -373,16 +635,28 @@ export async function syncCollectionsFromCloud(
 
   if (toFetch.length === 0) return;
 
-  const results = await Promise.all(
-    toFetch.map(async (col) => ({
-      col,
-      rows: await readCollectionFromBlob(col),
-    }))
-  );
+  let fetchedMap = new Map<CollectionName, StoredRecord[] | null>();
+  if (backend === 'postgres') {
+    fetchedMap = await readCollectionsFromPostgres(toFetch);
+  } else if (backend === 'redis') {
+    fetchedMap = await readCollectionsFromRedis(toFetch);
+  } else {
+    const results = await Promise.all(
+      toFetch.map(async (col) => ({
+        col,
+        rows: await readCollectionFromBlob(col),
+      }))
+    );
+    for (const { col, rows } of results) {
+      fetchedMap.set(col, rows);
+    }
+  }
 
   let touchedRekapSource = false;
-  for (const { col, rows } of results) {
-    cloudLastSyncAt.set(col, Date.now());
+  const syncedNow = Date.now();
+  for (const col of toFetch) {
+    cloudLastSyncAt.set(col, syncedNow);
+    const rows = fetchedMap.get(col) ?? null;
     if (rows === null) continue;
 
     if (col === 'pegawai') {
@@ -403,12 +677,17 @@ export async function syncCollectionsFromCloud(
 }
 
 /**
- * Simpan perubahan koleksi secara atomik ke Private Vercel Blob sebelum mengirim response HTTP.
+ * Simpan perubahan koleksi secara atomik ke Cloud DB sebelum mengirim response HTTP.
  */
 export async function flushCollectionsToCloud(collections: CollectionName[]): Promise<void> {
-  if (!isCloudBlobEnabled()) return;
-
+  const backend = getActiveCloudStorageKind();
   const state = getDbState();
+
+  if (backend === 'local') {
+    persistState(state);
+    return;
+  }
+
   const targets = new Set<CollectionName>(collections);
   for (const col of collections) {
     if (REKAP_SOURCE_COLLECTIONS.has(col)) {
@@ -416,9 +695,26 @@ export async function flushCollectionsToCloud(collections: CollectionName[]): Pr
     }
   }
 
-  await Promise.all(
-    Array.from(targets).map((col) => writeCollectionToBlob(col, state.collections[col] || []))
-  );
+  const entries = Array.from(targets).map((col) => ({
+    col,
+    rows: state.collections[col] || [],
+  }));
+
+  if (backend === 'postgres') {
+    await writeCollectionsToPostgres(entries);
+    return;
+  }
+  if (backend === 'redis') {
+    await writeCollectionsToRedis(entries);
+    return;
+  }
+
+  if (Date.now() < blobSuspendedUntil) {
+    persistState(state);
+    return;
+  }
+
+  await Promise.all(entries.map(({ col, rows }) => writeCollectionToBlob(col, rows)));
 }
 
 // ==================== IN-MEMORY CRUD OPERATIONS ====================
