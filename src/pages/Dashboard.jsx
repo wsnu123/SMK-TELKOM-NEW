@@ -3358,17 +3358,28 @@ export default function Dashboard({
           >
             <div className="h-1 w-full bg-[#CD0B20]" aria-hidden="true" />
             <div className="p-6 space-y-5">
-              <div className="space-y-2">
-                <h3 id="delete-modal-title" className="font-display text-base font-bold text-zinc-900">
-                  Hapus {deleteTarget.mode === 'masuk' ? 'Surat Masuk' : 'Surat Keluar'}?
-                </h3>
-                <p className="text-sm text-zinc-600 leading-relaxed">
-                  Anda akan menghapus data bernomor{' '}
-                  <span className="font-mono font-semibold text-zinc-900">
-                    {deleteTarget.item.nomor_surat || deleteTarget.item.perihal || 'tanpa nomor'}
-                  </span>
-                  . Tindakan ini bersifat permanen dan tidak dapat dibatalkan.
-                </p>
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-2 min-w-0">
+                  <h3 id="delete-modal-title" className="font-display text-base font-bold text-zinc-900">
+                    Hapus {deleteTarget.mode === 'masuk' ? 'Surat Masuk' : 'Surat Keluar'}?
+                  </h3>
+                  <p className="text-sm text-zinc-600 leading-relaxed">
+                    Anda akan menghapus data bernomor{' '}
+                    <span className="font-mono font-semibold text-zinc-900">
+                      {deleteTarget.item.nomor_surat || deleteTarget.item.perihal || 'tanpa nomor'}
+                    </span>
+                    . Tindakan ini bersifat permanen dan tidak dapat dibatalkan.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setDeleteTarget(null)}
+                  aria-label="Tutup konfirmasi hapus"
+                  className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-100">

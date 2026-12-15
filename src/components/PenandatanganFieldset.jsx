@@ -54,6 +54,7 @@ export default function PenandatanganFieldset({
   onChange,
   pegawaiList = [],
   compact = false,
+  stacked = false,
 }) {
   const current = value || createDefaultPenandatangan();
   const rawMode = String(current.penandatangan_tipe || 'ks').trim().toLowerCase();
@@ -127,14 +128,16 @@ export default function PenandatanganFieldset({
         compact ? 'p-3 space-y-2.5' : 'p-4 space-y-3'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
           <UserCheck className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
           <span>Penandatangan Surat (TTD)</span>
         </div>
-        <span className="text-[11px] text-zinc-500">
-          Pilih Kepala Sekolah atau POH KS (Waka / Kepala TU) &amp; Tanggal Surat
-        </span>
+        {!stacked && (
+          <span className="text-[11px] text-zinc-500">
+            Pilih Kepala Sekolah atau POH KS (Waka / Kepala TU) &amp; Tanggal Surat
+          </span>
+        )}
       </div>
 
       {/* Pilihan Tipe Penandatangan (2 Opsi: Kepala Sekolah / POH KS) */}
@@ -184,8 +187,8 @@ export default function PenandatanganFieldset({
       )}
 
       {/* Field Jabatan, Tanggal Surat (TTD), Nama, NIP Penandatangan */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="sm:col-span-2">
+      <div className={stacked ? 'space-y-2.5' : 'grid grid-cols-1 sm:grid-cols-3 gap-2.5'}>
+        <div className={stacked ? '' : 'sm:col-span-2'}>
           <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
             Jabatan Penandatangan
           </label>
@@ -210,7 +213,7 @@ export default function PenandatanganFieldset({
           />
         </div>
 
-        <div className="sm:col-span-2">
+        <div className={stacked ? '' : 'sm:col-span-2'}>
           <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
             Nama Penandatangan
           </label>

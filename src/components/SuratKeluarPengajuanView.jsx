@@ -5186,17 +5186,28 @@ export default function SuratKeluarPengajuanView({
           className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
         >
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
-            <div className="space-y-1.5">
-              <h2 id="sk-delete-lomba-title" className="font-display text-base font-bold text-zinc-950">
-                Hapus Pengantar Lomba/Kegiatan Siswa?
-              </h2>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                Pengajuan <strong className="text-zinc-900">{deleteLombaTarget.perihal}</strong> oleh{' '}
-                <strong className="text-zinc-900">
-                  {deleteLombaTarget.nama_pemohon || deleteLombaTarget.created_by}
-                </strong>{' '}
-                akan dihapus permanen.
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1.5 min-w-0">
+                <h2 id="sk-delete-lomba-title" className="font-display text-base font-bold text-zinc-950">
+                  Hapus Pengantar Lomba/Kegiatan Siswa?
+                </h2>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Pengajuan <strong className="text-zinc-900">{deleteLombaTarget.perihal}</strong> oleh{' '}
+                  <strong className="text-zinc-900">
+                    {deleteLombaTarget.nama_pemohon || deleteLombaTarget.created_by}
+                  </strong>{' '}
+                  akan dihapus permanen.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={deletingLomba}
+                onClick={() => setDeleteLombaTarget(null)}
+                aria-label="Tutup konfirmasi hapus"
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -5725,17 +5736,28 @@ export default function SuratKeluarPengajuanView({
           className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
         >
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-sm p-6 space-y-4">
-            <div className="space-y-1.5">
-              <h2 id="sk-delete-dispen-title" className="font-display text-base font-bold text-zinc-950">
-                Hapus Surat Dispen Siswa?
-              </h2>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                Pengajuan <strong className="text-zinc-900">{deleteDispenTarget.perihal}</strong> oleh{' '}
-                <strong className="text-zinc-900">
-                  {deleteDispenTarget.nama_pemohon || deleteDispenTarget.created_by}
-                </strong>{' '}
-                akan dihapus permanen.
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1.5 min-w-0">
+                <h2 id="sk-delete-dispen-title" className="font-display text-base font-bold text-zinc-950">
+                  Hapus Surat Dispen Siswa?
+                </h2>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Pengajuan <strong className="text-zinc-900">{deleteDispenTarget.perihal}</strong> oleh{' '}
+                  <strong className="text-zinc-900">
+                    {deleteDispenTarget.nama_pemohon || deleteDispenTarget.created_by}
+                  </strong>{' '}
+                  akan dihapus permanen.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={deletingDispen}
+                onClick={() => setDeleteDispenTarget(null)}
+                aria-label="Tutup konfirmasi hapus"
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

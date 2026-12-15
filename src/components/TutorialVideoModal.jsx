@@ -845,9 +845,9 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
         className="w-full max-w-4xl max-h-[92vh] bg-white text-zinc-900 rounded-2xl border border-zinc-200 overflow-hidden shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Bar Bersih */}
-        <div className="px-5 py-3.5 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3 bg-white shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Top Bar Bersih — Tombol Silang (X) Selalu di Pojok Kanan Atas */}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between gap-3 bg-white shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="w-8 h-8 rounded-lg bg-red-50 border border-red-200 text-[#CD0B20] flex items-center justify-center shrink-0">
               <Video className="w-4 h-4" />
             </div>
