@@ -4,12 +4,15 @@ import {
   BookOpen,
   CalendarDays,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   CreditCard,
   ExternalLink,
   Eye,
   FileCheck2,
   FileSearch,
+  FileText,
   GraduationCap,
   Loader2,
   Paperclip,
@@ -22,6 +25,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   ensureUniqueSequentialSurat,
@@ -631,9 +635,9 @@ export default function PermohonanTamuAdminView({
               <button
                 type="button"
                 onClick={onOpenPublicPortal}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:border-zinc-400 hover:text-zinc-950 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-zinc-700 bg-white border border-zinc-200/90 hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all whitespace-nowrap"
               >
-                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <ExternalLink className="w-4 h-4 shrink-0 text-zinc-500" aria-hidden="true" />
                 <span>Portal Layanan</span>
               </button>
             )}
@@ -642,7 +646,7 @@ export default function PermohonanTamuAdminView({
               <button
                 type="button"
                 onClick={onOpenAddSuratMasuk}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isSuratMasukMode ? 'Buat Surat Masuk' : 'Catat Permintaan'}</span>
@@ -652,86 +656,126 @@ export default function PermohonanTamuAdminView({
         </div>
       )}
 
-      {/* Strip Metrik Ringkasan — 4 Kolom Bersih */}
+      {/* Kartu KPI Ringkasan — 4 Kolom Elegan */}
       <section
         aria-label={`Ringkasan ${pageTitle}`}
-        className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
       >
         {isSuratMasukMode ? (
           <>
-            <div>
-              <p className="text-sm text-zinc-500">Total Surat Masuk</p>
-              <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.total}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Agenda surat dinas</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Total Surat Masuk</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.total}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Agenda surat dinas</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 ring-1 ring-sky-200/60 flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Di Meja Pimpinan</p>
-              <p className="font-display text-3xl font-semibold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.keKepsek}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Menunggu ACC KS / POH / Waka</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Di Meja Pimpinan</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.keKepsek}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Menunggu ACC KS / POH / Waka</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-red-50 text-[#CD0B20] ring-1 ring-red-200/60 flex items-center justify-center shrink-0">
+                <Send className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Belum Diteruskan</p>
-              <p className="font-display text-3xl font-semibold text-amber-600 tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.menungguProses}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Perlu verifikasi TU</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Belum Diteruskan</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-amber-600 tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.menungguProses}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Perlu verifikasi TU</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/60 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Didisposisi / Selesai</p>
-              <p className="font-display text-3xl font-semibold text-emerald-700 tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.selesaiDisetujui}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Sudah ditindaklanjuti</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Didisposisi / Selesai</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-emerald-700 tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.selesaiDisetujui}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Sudah ditindaklanjuti</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/60 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
           </>
         ) : (
           <>
-            <div>
-              <p className="text-sm text-zinc-500">Total Permintaan</p>
-              <p className="font-display text-3xl font-semibold text-zinc-950 tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.total}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2 tabular-nums">
-                Siswa &amp; Alumni {summary.siswaAlumni} · Mahasiswa {summary.mahasiswa}
-              </p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Total Permintaan</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.total}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2 tabular-nums">
+                  Siswa &amp; Alumni {summary.siswaAlumni} · Mahasiswa {summary.mahasiswa}
+                </p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-600 flex items-center justify-center shrink-0">
+                <FileCheck2 className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Menunggu / Diproses</p>
-              <p className="font-display text-3xl font-semibold text-amber-600 tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.menungguProses}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Perlu verifikasi TU</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Menunggu / Diproses</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-amber-600 tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.menungguProses}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Perlu verifikasi TU</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/60 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Disetujui / Selesai</p>
-              <p className="font-display text-3xl font-semibold text-emerald-700 tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.selesaiDisetujui}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Siap diambil / selesai</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Disetujui / Selesai</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-emerald-700 tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.selesaiDisetujui}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Siap diambil / selesai</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/60 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="lg:pl-8">
-              <p className="text-sm text-zinc-500">Ditolak</p>
-              <p className="font-display text-3xl font-semibold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
-                {loading ? '—' : summary.ditolak}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2">Perlu revisi pemohon</p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-zinc-500">Ditolak</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-[#CD0B20] tabular-nums mt-1.5 leading-none">
+                  {loading ? '—' : summary.ditolak}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2">Perlu revisi pemohon</p>
+              </div>
+              <span className="w-10 h-10 rounded-xl bg-red-50 text-[#CD0B20] ring-1 ring-red-200/60 flex items-center justify-center shrink-0">
+                <XCircle className="w-5 h-5" aria-hidden="true" />
+              </span>
             </div>
           </>
         )}
       </section>
 
       {/* Tabel Utama — Bersih, 5 Kolom, Tanpa Kotak Bertumpuk */}
-      <section className="bg-white rounded-xl border border-zinc-200/80 overflow-hidden">
+      <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden">
         {/* Header Tabel */}
         <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
@@ -740,7 +784,7 @@ export default function PermohonanTamuAdminView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 sm:w-64 min-w-[200px]">
+            <div className="relative flex-1 sm:flex-none sm:w-72 min-w-[200px]">
               <Search
                 className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -755,7 +799,7 @@ export default function PermohonanTamuAdminView({
                     : 'Cari resi, nama siswa/mahasiswa, perihal...'
                 }
                 aria-label={`Cari ${pageTitle.toLowerCase()}`}
-                className="w-full h-9 pl-9 pr-3 text-sm bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/80 border border-zinc-200 rounded-xl focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none transition-all"
               />
             </div>
 
@@ -763,7 +807,7 @@ export default function PermohonanTamuAdminView({
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label={`Filter status ${pageTitle.toLowerCase()}`}
-              className="h-9 px-3 text-sm font-medium text-zinc-700 bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+              className="h-9 px-3 text-sm font-medium text-zinc-700 bg-white border border-zinc-200 rounded-xl hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
             >
               <option value="ALL">Semua Status</option>
               {statusFilterOptions.map((st) => (
@@ -777,9 +821,9 @@ export default function PermohonanTamuAdminView({
 
         {/* Pemilah Jenis Permintaan Surat — Grid 4x2 Rapi & Proporsional */}
         {!isSuratMasukMode && (
-          <div className="px-5 py-4 border-b border-zinc-200/80 bg-zinc-50/50 space-y-3">
+          <div className="px-5 py-4 border-b border-zinc-200/80 bg-zinc-50/60 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-zinc-600">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 Pilah Berdasarkan Jenis Layanan Surat
               </p>
               <div className="flex items-center gap-3 text-xs">
@@ -792,7 +836,7 @@ export default function PermohonanTamuAdminView({
                     Tampilkan semua
                   </button>
                 )}
-                <span className="text-zinc-400 font-mono tabular-nums">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-zinc-200/80 text-[11px] font-semibold text-zinc-600 font-mono tabular-nums">
                   {filteredItems.length} data ditampilkan
                 </span>
               </div>
@@ -801,13 +845,14 @@ export default function PermohonanTamuAdminView({
             <div
               role="tablist"
               aria-label="Filter jenis layanan permintaan surat"
-              className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-2.5 pb-1 sm:pb-0"
+              className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-2 xl:grid-cols-4 gap-2.5 pb-1 sm:pb-0"
             >
               {PERMINTAAN_LAYANAN_FILTERS.map((opt) => {
                 const active = layananFilter === opt.id;
                 const Icon = opt.Icon;
                 const count = layananStats.counts[opt.id] ?? 0;
                 const pendingCount = layananStats.pending[opt.id] ?? 0;
+                const isMahasiswa = opt.group === 'Mahasiswa';
 
                 return (
                   <button
@@ -816,23 +861,25 @@ export default function PermohonanTamuAdminView({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setLayananFilter((prev) => (prev === opt.id ? 'ALL' : opt.id))}
-                    className={`group shrink-0 w-[215px] sm:w-auto rounded-xl border px-3 sm:px-3.5 py-2.5 text-left transition-all flex items-start justify-between gap-2 sm:gap-2.5 min-h-[58px] sm:min-h-[62px] ${
+                    className={`group shrink-0 w-[225px] sm:w-auto rounded-xl border px-3.5 py-3 text-left transition-all duration-150 flex items-start justify-between gap-2.5 min-h-[64px] cursor-pointer ${
                       opt.wide ? 'sm:col-span-2 xl:col-span-2' : ''
                     } ${
                       active
-                        ? 'bg-white border-[#CD0B20] ring-1 ring-[#CD0B20]/20 shadow-xs'
-                        : 'bg-white/90 border-zinc-200/80 hover:border-zinc-300 hover:bg-white'
+                        ? 'bg-gradient-to-br from-white via-white to-red-50/70 border-[#CD0B20] ring-1 ring-[#CD0B20]/20 shadow-sm shadow-[#CD0B20]/10'
+                        : 'bg-white border-zinc-200/80 hover:border-zinc-300 hover:shadow-xs'
                     }`}
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
-                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                        className={`w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                           active
-                            ? 'bg-red-50 text-[#CD0B20]'
-                            : 'bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/70 group-hover:text-zinc-800'
+                            ? 'bg-[#CD0B20] text-white shadow-2xs'
+                            : isMahasiswa
+                            ? 'bg-sky-50 text-sky-600 group-hover:bg-sky-100'
+                            : 'bg-zinc-100 text-zinc-600 group-hover:bg-zinc-200/80 group-hover:text-zinc-900'
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                        <Icon className="w-4 h-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
                         <p
@@ -842,7 +889,7 @@ export default function PermohonanTamuAdminView({
                         >
                           {opt.label}
                         </p>
-                        <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                        <p className="text-[11px] text-zinc-500 mt-0.5 truncate">
                           {opt.group}
                           {pendingCount > 0 ? (
                             <span className="text-[#CD0B20] font-semibold">
@@ -855,11 +902,11 @@ export default function PermohonanTamuAdminView({
                     </div>
 
                     <span
-                      className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md shrink-0 mt-0.5 ${
+                      className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-full shrink-0 mt-0.5 ${
                         active
                           ? 'bg-[#CD0B20] text-white'
                           : count > 0
-                          ? 'bg-zinc-100 text-zinc-700'
+                          ? 'bg-zinc-100 text-zinc-800'
                           : 'bg-zinc-50 text-zinc-400'
                       }`}
                     >
@@ -921,18 +968,18 @@ export default function PermohonanTamuAdminView({
             <div className="hidden lg:block">
               <table className="w-full table-fixed text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-200/80 text-xs font-medium text-zinc-500 bg-zinc-50/40">
-                    <th className="py-3 pl-5 pr-3 w-[23%] font-medium">
+                  <tr className="border-b border-zinc-200/80 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50/90">
+                    <th className="py-3 pl-5 pr-3 w-[22%]">
                       {isSuratMasukMode ? 'Pengirim / Instansi' : 'Pemohon'}
                     </th>
-                    <th className="py-3 px-3 w-[31%] font-medium">
+                    <th className="py-3 px-3 w-[31%]">
                       {isSuratMasukMode ? 'Perihal & Keterangan' : 'Jenis Layanan & Perihal'}
                     </th>
-                    <th className="py-3 px-3 w-[19%] font-medium">
+                    <th className="py-3 px-3 w-[21%]">
                       {isSuratMasukMode ? 'Nomor & Unit' : 'Nomor / Resi & Unit'}
                     </th>
-                    <th className="py-3 px-3 w-[11%] font-medium">Status</th>
-                    <th className="py-3 pl-3 pr-5 w-[16%] font-medium text-right">Aksi</th>
+                    <th className="py-3 px-3 w-[10%]">Status</th>
+                    <th className="py-3 pl-3 pr-5 w-[16%] text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 text-sm">
@@ -1117,9 +1164,15 @@ export default function PermohonanTamuAdminView({
                                 <button
                                   type="button"
                                   onClick={() => openReplyModal(item.raw)}
-                                  className="inline-flex items-center justify-center px-3 py-1.5 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
+                                  className={`inline-flex items-center justify-center px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                                    item.status === 'Diajukan' || item.status === 'Diproses'
+                                      ? 'text-white bg-[#CD0B20] hover:bg-[#A8091A] shadow-2xs'
+                                      : 'text-zinc-800 bg-zinc-100 hover:bg-zinc-200'
+                                  }`}
                                 >
-                                  Ubah Status
+                                  {item.status === 'Diajukan' || item.status === 'Diproses'
+                                    ? 'Proses / ACC'
+                                    : 'Kelola'}
                                 </button>
                                 {!isSuratMasukMode && onPrintTicket && (
                                   <button

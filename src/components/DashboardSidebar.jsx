@@ -19,14 +19,14 @@ import {
 } from 'lucide-react';
 
 function navItemClass(isActive, accent = 'red') {
-  return `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-[14px] transition-colors whitespace-nowrap ${
+  return `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all whitespace-nowrap ${
     isActive
       ? accent === 'indigo'
-        ? 'bg-indigo-50/90 text-indigo-800 font-semibold'
-        : 'bg-zinc-100 text-zinc-950 font-semibold'
+        ? 'bg-gradient-to-r from-indigo-50 to-indigo-50/40 text-indigo-800 font-semibold ring-1 ring-indigo-200/80 shadow-[0_1px_2px_rgba(79,70,229,0.07)]'
+        : 'bg-gradient-to-r from-red-50 to-rose-50/40 text-[#B4091B] font-semibold ring-1 ring-red-200/80 shadow-[0_1px_2px_rgba(205,11,32,0.07)]'
       : accent === 'indigo'
-      ? 'text-indigo-700/90 hover:bg-indigo-50/50 font-medium'
-      : 'text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-950 font-medium'
+      ? 'text-indigo-700/90 hover:bg-indigo-50/60 font-medium'
+      : 'text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 font-medium'
   }`;
 }
 
@@ -45,7 +45,7 @@ function renderPendingBadge(pendingCount) {
     return (
       <span
         title={`${pendingCount} item menunggu tindak lanjut`}
-        className="font-mono text-xs font-bold text-[#CD0B20] tabular-nums shrink-0"
+        className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-100/90 text-[#CD0B20] font-mono text-[11px] font-bold tabular-nums shrink-0"
       >
         {pendingCount > 99 ? '99+' : pendingCount}
       </span>
@@ -560,7 +560,7 @@ export default function DashboardSidebar({
     <>
       <aside
         aria-label="Navigasi Utama Persuratan"
-        className="hidden lg:flex lg:flex-col w-[256px] shrink-0 bg-white border-r border-zinc-200/80 sticky top-0 h-screen"
+        className="hidden lg:flex lg:flex-col w-[260px] shrink-0 bg-white border-r border-zinc-200/90 shadow-[1px_0_10px_rgba(16,24,40,0.03)] sticky top-0 h-screen"
       >
         <div className="h-16 px-5 border-b border-zinc-200/75 flex items-center shrink-0">
           <button

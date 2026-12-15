@@ -2651,7 +2651,7 @@ export default function Dashboard({
       : 'Kelola Admin';
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 flex">
+    <div className="min-h-screen bg-[#F4F5F7] text-zinc-900 flex">
       {/* Sidebar Desktop + Drawer Mobile */}
       <DashboardSidebar
         activeView={activeView}
@@ -2680,8 +2680,8 @@ export default function Dashboard({
 
       {/* Area Utama Kanan */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/95 backdrop-blur-sm border-b border-zinc-200/80">
-          <div className="h-full px-3.5 sm:px-8 lg:px-10 flex items-center justify-between gap-3 sm:gap-6">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+          <div className="h-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6">
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <button
                 type="button"
@@ -2738,7 +2738,7 @@ export default function Dashboard({
                   </p>
                 </div>
                 <div
-                  className="w-9 h-9 rounded-lg bg-zinc-900 text-white text-xs font-semibold tracking-wider flex items-center justify-center shrink-0 shadow-2xs ring-1 ring-zinc-900/10"
+                  className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#CD0B20] to-[#980716] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 shadow-sm shadow-[#CD0B20]/20 ring-2 ring-red-100"
                   aria-hidden="true"
                 >
                   {getUserInitials(user?.nama)}
@@ -2749,7 +2749,7 @@ export default function Dashboard({
         </header>
 
         <div className="flex-1 flex flex-col justify-between">
-          <main className="w-full max-w-[1220px] mx-auto px-3.5 sm:px-8 lg:px-10 py-5 sm:py-10">
+          <main className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8">
             {activeView === 'meja-kepsek' ? (
               <KepalaSekolahDeskView
                 user={user}
@@ -3083,7 +3083,7 @@ export default function Dashboard({
           </main>
 
           <footer className="border-t border-zinc-200/70 px-5 sm:px-8 lg:px-10 py-4">
-            <div className="max-w-[1220px] mx-auto pr-14 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+            <div className="max-w-[1440px] mx-auto pr-14 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
               <span>© 2026 SMK Telkom Purwokerto · Tata Usaha Persuratan</span>
               <span>Jl. DI Panjaitan No. 128, Purwokerto</span>
             </div>
