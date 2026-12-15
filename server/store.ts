@@ -58,6 +58,29 @@ export const REKAP_SOURCE_COLLECTIONS: ReadonlySet<CollectionName> = new Set<Col
   'permohonan_tamu',
 ]);
 
+export const DIRECTORY_COLLECTIONS: readonly CollectionName[] = [
+  'data_siswa',
+  'data_siswa_individu',
+  'data_guru',
+  'pegawai',
+];
+
+export const DYNAMIC_COLLECTIONS: readonly CollectionName[] = [
+  'surat_keluar',
+  'surat_masuk',
+  'disposisi',
+  'booking_fasilitas',
+  'permohonan_tamu',
+  'pengantar_lomba',
+  'dispen_siswa',
+  'sertifikat_guru',
+  'rekap_arsip',
+];
+
+const DIRECTORY_COLLECTION_SET: ReadonlySet<CollectionName> = new Set<CollectionName>(
+  DIRECTORY_COLLECTIONS
+);
+
 const ALL_COLLECTION_LIST: CollectionName[] = Array.from(ALLOWED_COLLECTIONS);
 
 export interface StoredRecord {
@@ -187,6 +210,7 @@ function syncRekapArsipState(state: DatabaseState): boolean {
 let dbState: DatabaseState | null = null;
 const sseClients = new Set<Response>();
 const cloudLastSyncAt = new Map<CollectionName, number>();
+const inFlightBlobReads = new Map<CollectionName, Promise<StoredRecord[] | null>>();
 
 function persistState(state: DatabaseState) {
   if (isCloudBlobEnabled() && process.env.VERCEL) {
@@ -275,24 +299,36 @@ export function getDbState(): DatabaseState {
 // ==================== VERCEL PRIVATE BLOB CLOUD SYNC ====================
 
 async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecord[] | null> {
-  try {
-    const result = await blobGet(getCollectionBlobKey(name), {
-      access: 'private',
-      useCache: false,
-    });
-    if (!result || result.statusCode !== 200 || !result.stream) {
-      return null;
-    }
-    const text = await new Response(result.stream).text();
-    const parsed = JSON.parse(text);
-    return Array.isArray(parsed) ? (parsed as StoredRecord[]) : null;
-  } catch (err) {
-    const msg = String((err as { message?: string })?.message || err || '');
-    if (!/not found|404|BlobNotFoundError/i.test(msg)) {
-      console.warn(`Gagal membaca koleksi cloud ${name}:`, msg);
-    }
-    return null;
+  const existingPromise = inFlightBlobReads.get(name);
+  if (existingPromise) {
+    return existingPromise;
   }
+
+  const readTask = (async (): Promise<StoredRecord[] | null> => {
+    try {
+      const result = await blobGet(getCollectionBlobKey(name), {
+        access: 'private',
+        useCache: false,
+      });
+      if (!result || result.statusCode !== 200 || !result.stream) {
+        return null;
+      }
+      const text = await new Response(result.stream).text();
+      const parsed = JSON.parse(text);
+      return Array.isArray(parsed) ? (parsed as StoredRecord[]) : null;
+    } catch (err) {
+      const msg = String((err as { message?: string })?.message || err || '');
+      if (!/not found|404|BlobNotFoundError/i.test(msg)) {
+        console.warn(`Gagal membaca koleksi cloud ${name}:`, msg);
+      }
+      return null;
+    } finally {
+      inFlightBlobReads.delete(name);
+    }
+  })();
+
+  inFlightBlobReads.set(name, readTask);
+  return readTask;
 }
 
 async function writeCollectionToBlob(name: CollectionName, rows: StoredRecord[]): Promise<void> {
@@ -306,12 +342,15 @@ async function writeCollectionToBlob(name: CollectionName, rows: StoredRecord[])
 }
 
 /**
- * Muat koleksi terbaru langsung dari Private Vercel Blob (tanpa cache)
- * agar semua instance serverless & seluruh perangkat selalu melihat data yang sama.
+ * Muat koleksi terbaru langsung dari Private Vercel Blob (tanpa cache edge)
+ * dengan deduplikasi request serentak & TTL pintar per kategori koleksi agar respons cepat.
  */
 export async function syncCollectionsFromCloud(
   collections?: CollectionName[],
-  { maxAgeMs = 0 }: { maxAgeMs?: number } = {}
+  {
+    maxAgeMs = 0,
+    directoryMaxAgeMs,
+  }: { maxAgeMs?: number; directoryMaxAgeMs?: number } = {}
 ): Promise<void> {
   if (!isCloudBlobEnabled()) return;
 
@@ -322,10 +361,15 @@ export async function syncCollectionsFromCloud(
       : ALL_COLLECTION_LIST;
 
   const now = Date.now();
-  const toFetch =
-    maxAgeMs > 0
-      ? requested.filter((col) => now - (cloudLastSyncAt.get(col) || 0) >= maxAgeMs)
-      : requested;
+  const toFetch = requested.filter((col) => {
+    const ttl =
+      directoryMaxAgeMs !== undefined && DIRECTORY_COLLECTION_SET.has(col)
+        ? directoryMaxAgeMs
+        : maxAgeMs;
+    if (ttl <= 0) return true;
+    const last = cloudLastSyncAt.get(col) || 0;
+    return now - last >= ttl;
+  });
 
   if (toFetch.length === 0) return;
 

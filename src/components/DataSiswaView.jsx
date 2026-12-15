@@ -1,18 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
+  FileSpreadsheet,
+  FileUp,
   GraduationCap,
   Layers,
+  Loader2,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { downloadCsvFile } from '../utils/exportAndPrint';
@@ -52,7 +59,7 @@ function getRombelProgramLabel(item) {
   return PROGRAM_OPTIONS.find((p) => p.code === code)?.label || code;
 }
 
-function parseCsvLine(line) {
+function parseCsvLine(line, delimiter = ',') {
   const result = [];
   let current = '';
   let inQuotes = false;
@@ -65,7 +72,7 @@ function parseCsvLine(line) {
       } else {
         inQuotes = !inQuotes;
       }
-    } else if ((ch === ',' || ch === ';') && !inQuotes) {
+    } else if (ch === delimiter && !inQuotes) {
       result.push(current.trim());
       current = '';
     } else {
@@ -74,6 +81,205 @@ function parseCsvLine(line) {
   }
   result.push(current.trim());
   return result;
+}
+
+function detectCsvDelimiter(headerLine) {
+  const tabs = (headerLine.match(/\t/g) || []).length;
+  const semis = (headerLine.match(/;/g) || []).length;
+  const commas = (headerLine.match(/,/g) || []).length;
+  if (tabs >= semis && tabs >= commas && tabs > 0) return '\t';
+  if (semis > commas) return ';';
+  return ',';
+}
+
+function inferTingkatFromKelas(rawTingkat, kelas) {
+  const t = String(rawTingkat || '').trim().toUpperCase();
+  if (t === 'XII' || t === '12') return 'XII';
+  if (t === 'XI' || t === '11') return 'XI';
+  if (t === 'X' || t === '10') return 'X';
+  const k = String(kelas || '').trim().toUpperCase();
+  if (/^(XII|12)\b/.test(k)) return 'XII';
+  if (/^(XI|11)\b/.test(k)) return 'XI';
+  if (/^(X|10)\b/.test(k)) return 'X';
+  return 'X';
+}
+
+function normalizeKelasLabel(rawKelas, tingkat) {
+  let k = String(rawKelas || '').replace(/\s+/g, ' ').trim();
+  if (!k) return `${tingkat} PPLG 1`;
+  k = k.replace(/^12\s+/i, 'XII ').replace(/^11\s+/i, 'XI ').replace(/^10\s+/i, 'X ');
+  return k;
+}
+
+function inferProgramFromKelas(rawProgram, kelas) {
+  const combined = `${String(rawProgram || '')} ${String(kelas || '')}`.toUpperCase();
+  if (combined.includes('TJKT') || combined.includes('TKJ') || combined.includes('TJA')) {
+    return 'TJKT';
+  }
+  return 'PPLG';
+}
+
+function normalizeJk(rawJk) {
+  const val = String(rawJk || '').trim().toUpperCase();
+  if (val === 'P' || val.startsWith('PEREMPUAN') || val === 'W' || val === 'F') return 'P';
+  return 'L';
+}
+
+function parseUploadedSiswaCsv(text) {
+  const lines = String(text || '')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length < 2) {
+    return { error: 'File CSV kosong atau hanya berisi header tanpa baris siswa.' };
+  }
+
+  const delimiter = detectCsvDelimiter(lines[0]);
+  const headers = parseCsvLine(lines[0], delimiter).map((h) =>
+    h.toLowerCase().replace(/[^a-z0-9/\s]/g, ' ').replace(/\s+/g, ' ').trim()
+  );
+
+  const findCol = (preds) => headers.findIndex((h) => preds.some((fn) => fn(h)));
+  const idxNama = findCol([
+    (h) => h === 'nama',
+    (h) => h.includes('nama peserta'),
+    (h) => h.includes('nama siswa'),
+    (h) => h.includes('nama lengkap'),
+    (h) => h.includes('nama'),
+  ]);
+  const idxNis = findCol([
+    (h) => h === 'nis',
+    (h) => h.includes('nis') && !h.includes('nisn'),
+    (h) => h.includes('no induk'),
+    (h) => h.includes('nomor induk'),
+  ]);
+  const idxNisn = findCol([(h) => h.includes('nisn')]);
+  const idxKelas = findCol([
+    (h) => h === 'kelas',
+    (h) => h.includes('kelas'),
+    (h) => h.includes('rombel'),
+  ]);
+  const idxTingkat = findCol([(h) => h === 'tingkat', (h) => h.includes('tingkat')]);
+  const idxJk = findCol([
+    (h) => h === 'l/p' || h === 'jk' || h === 'lp',
+    (h) => h.includes('jenis kelamin') || h.includes('kelamin') || h.includes('gender'),
+  ]);
+  const idxProgram = findCol([
+    (h) => h.includes('jurusan') || h.includes('program') || h.includes('kompetensi'),
+  ]);
+  const idxHp = findCol([
+    (h) => h.includes('hp') || h.includes('wa') || h.includes('telp') || h.includes('kontak'),
+  ]);
+  const idxStatus = findCol([(h) => h === 'status' || h.includes('status')]);
+
+  if (idxNama === -1) {
+    return {
+      error:
+        'Kolom "Nama" / "Nama Peserta Didik" tidak ditemukan. Unduh template CSV resmi agar format kolom sesuai.',
+    };
+  }
+
+  const parsedRows = [];
+  let skippedCount = 0;
+  let sciNisWarnings = 0;
+
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = parseCsvLine(lines[i], delimiter);
+    const rawNama = String(cols[idxNama] || '').replace(/\s+/g, ' ').trim();
+    if (!rawNama || rawNama.length < 2) {
+      skippedCount += 1;
+      continue;
+    }
+
+    let cleanNis = idxNis >= 0 ? String(cols[idxNis] || '').replace(/\s+/g, '').trim() : '';
+    if (cleanNis && /e\+/i.test(cleanNis)) {
+      sciNisWarnings += 1;
+      cleanNis = '';
+    }
+    const cleanNisn = idxNisn >= 0 ? String(cols[idxNisn] || '').replace(/\s+/g, '').trim() : '';
+    const rawKelas = idxKelas >= 0 ? cols[idxKelas] : '';
+    const rawTingkat = idxTingkat >= 0 ? cols[idxTingkat] : '';
+    const tingkat = inferTingkatFromKelas(rawTingkat, rawKelas);
+    const kelas = normalizeKelasLabel(rawKelas, tingkat);
+    const kode_program = inferProgramFromKelas(idxProgram >= 0 ? cols[idxProgram] : '', kelas);
+    const jk = normalizeJk(idxJk >= 0 ? cols[idxJk] : 'L');
+    const no_hp = idxHp >= 0 ? String(cols[idxHp] || '').trim() || '-' : '-';
+    const status = idxStatus >= 0 ? String(cols[idxStatus] || '').trim() || 'Aktif' : 'Aktif';
+
+    parsedRows.push({
+      id: `SIS-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+      tingkat,
+      kelas,
+      nis: cleanNis,
+      nisn: cleanNisn || '-',
+      nama: rawNama.toUpperCase(),
+      jk,
+      kode_program,
+      no_hp,
+      status,
+    });
+  }
+
+  if (parsedRows.length === 0) {
+    return { error: 'Tidak ada baris siswa valid yang dapat dibaca dari file tersebut.' };
+  }
+
+  return {
+    rows: parsedRows,
+    skippedCount,
+    sciNisWarnings,
+    hasKelasCol: idxKelas >= 0,
+    hasNisCol: idxNis >= 0,
+  };
+}
+
+function buildRombelsFromIndividu(individuRows, existingRombels, tahunPelajaran = '2026/2027') {
+  const existingMap = new Map();
+  for (const r of existingRombels || []) {
+    const key = getRombelName(r).toUpperCase();
+    if (key) existingMap.set(key, r);
+  }
+
+  const grouped = new Map();
+  for (const s of individuRows) {
+    const kelas = String(s.kelas || '').trim();
+    if (!kelas) continue;
+    const key = kelas.toUpperCase();
+    if (!grouped.has(key)) {
+      const prev = existingMap.get(key);
+      const tingkat = inferTingkatFromKelas(s.tingkat, kelas);
+      const progCode = inferProgramFromKelas(s.kode_program, kelas);
+      grouped.set(key, {
+        id: prev?.id || `RMB-${key.replace(/[^A-Z0-9]+/g, '-')}`,
+        tingkat,
+        kode_program: progCode,
+        program_keahlian: progCode,
+        kelas,
+        nama_rombel: kelas,
+        wali_kelas: prev?.wali_kelas || 'Belum ditentukan',
+        jumlah_l: 0,
+        jumlah_p: 0,
+        total_siswa: 0,
+        tahun_pelajaran: tahunPelajaran || prev?.tahun_pelajaran || '2026/2027',
+      });
+    }
+    const entry = grouped.get(key);
+    if (String(s.jk || '').toUpperCase() === 'P') {
+      entry.jumlah_p += 1;
+    } else {
+      entry.jumlah_l += 1;
+    }
+    entry.total_siswa = entry.jumlah_l + entry.jumlah_p;
+  }
+
+  const tingkatOrder = { X: 1, XI: 2, XII: 3 };
+  return Array.from(grouped.values()).sort((a, b) => {
+    const diff = (tingkatOrder[a.tingkat] || 9) - (tingkatOrder[b.tingkat] || 9);
+    if (diff !== 0) return diff;
+    return a.nama_rombel.localeCompare(b.nama_rombel, 'id', { numeric: true });
+  });
 }
 
 export default function DataSiswaView({
@@ -137,7 +343,23 @@ export default function DataSiswaView({
     tahun_pelajaran: '2026/2027',
   });
 
+  // Modal Upload Data Siswa Massal (Ganti Peserta Didik / Tahun Ajaran Baru / Tambah / NIS)
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [uploadMode, setUploadMode] = useState('replace'); // 'replace' | 'merge' | 'nis-only'
+  const [uploadTahunPelajaran, setUploadTahunPelajaran] = useState(
+    () => siswaList?.[0]?.tahun_pelajaran || '2026/2027'
+  );
+  const [uploadFileName, setUploadFileName] = useState('');
+  const [uploadPreview, setUploadPreview] = useState(null);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadingSiswa, setUploadingSiswa] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const csvImportInputRef = useRef(null);
+
+  const activeTahunPelajaran = useMemo(
+    () => siswaList?.[0]?.tahun_pelajaran || '2026/2027',
+    [siswaList]
+  );
 
   // Reset pagination whenever filters change
   useEffect(() => {
@@ -184,6 +406,7 @@ export default function DataSiswaView({
   const summary = useMemo(() => {
     let totalL = 0;
     let totalP = 0;
+    const rombelSets = { X: new Set(), XI: new Set(), XII: new Set() };
     const byTingkat = {
       X: { rombel: 0, l: 0, p: 0, total: 0, blankNis: 0 },
       XI: { rombel: 0, l: 0, p: 0, total: 0, blankNis: 0 },
@@ -191,8 +414,9 @@ export default function DataSiswaView({
     };
 
     for (const r of siswaList) {
-      if (byTingkat[r.tingkat]) {
-        byTingkat[r.tingkat].rombel += 1;
+      const name = getRombelName(r);
+      if (name && rombelSets[r.tingkat]) {
+        rombelSets[r.tingkat].add(name.toUpperCase());
       }
     }
 
@@ -207,11 +431,17 @@ export default function DataSiswaView({
         if (!String(s.nis || '').trim()) {
           byTingkat[s.tingkat].blankNis += 1;
         }
+        const k = String(s.kelas || '').trim();
+        if (k) rombelSets[s.tingkat].add(k.toUpperCase());
       }
     }
 
+    byTingkat.X.rombel = rombelSets.X.size;
+    byTingkat.XI.rombel = rombelSets.XI.size;
+    byTingkat.XII.rombel = rombelSets.XII.size;
+
     return {
-      totalRombel: siswaList.length || 35,
+      totalRombel: byTingkat.X.rombel + byTingkat.XI.rombel + byTingkat.XII.rombel,
       totalSiswa: individuList.length,
       totalL,
       totalP,
@@ -370,65 +600,162 @@ export default function DataSiswaView({
     }
   };
 
-  // Impor CSV untuk memperbarui NIS (terutama Kelas XII) berdasarkan Nama + Kelas secara massal
-  const handleImportNisCsv = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !canCrud || !onBulkSyncSiswa) return;
+  // ==================== HANDLERS UPLOAD DATA SISWA MASSAL ====================
+  const handleOpenUploadModal = () => {
+    if (!canCrud) return;
+    setUploadTahunPelajaran(activeTahunPelajaran || '2026/2027');
+    setUploadFileName('');
+    setUploadPreview(null);
+    setUploadError('');
+    setUploadModalOpen(true);
+  };
 
+  const handleDownloadUploadTemplate = () => {
+    const headers = ['NIS', 'NISN', 'Nama Peserta Didik', 'Kelas', 'L/P', 'Jurusan', 'No HP', 'Status'];
+    const sampleRows = [
+      ['541261001', '0091234567', 'ANDI PRATAMA PUTRA', 'X PPLG 1', 'L', 'PPLG', '081234567890', 'Aktif'],
+      ['541251002', '0087654321', 'CITRA AYU LESTARI', 'XI TJKT 1', 'P', 'TJKT', '081298765432', 'Aktif'],
+      ['541241003', '0071122334', 'DIMAS SETIAWAN', 'XII PPLG 2', 'L', 'PPLG', '-', 'Aktif'],
+    ];
+    const csv =
+      '\uFEFF' +
+      [
+        headers.join(','),
+        ...sampleRows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')),
+      ].join('\r\n');
+    downloadCsvFile(csv, 'Template-Upload-Data-Siswa-SMK-Telkom.csv');
+    showToast?.('success', 'Template CSV berhasil diunduh. Isi di Excel lalu simpan sebagai CSV.');
+  };
+
+  const processUploadFile = async (file) => {
+    if (!file) return;
+    setUploadError('');
+    setUploadFileName(file.name);
     try {
       const text = await file.text();
-      const lines = text
-        .replace(/^\uFEFF/, '')
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (lines.length < 2) {
-        showToast?.('error', 'File CSV kosong atau tidak memiliki baris data.');
+      const parsed = parseUploadedSiswaCsv(text);
+      if (parsed.error) {
+        setUploadPreview(null);
+        setUploadError(parsed.error);
         return;
       }
-
-      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-      const idxNis = headers.findIndex((h) => h.includes('nis') && !h.includes('nisn'));
-      const idxNama = headers.findIndex((h) => h.includes('nama'));
-      const idxKelas = headers.findIndex((h) => h.includes('kelas') || h.includes('rombel'));
-
-      if (idxNis === -1 || idxNama === -1) {
-        showToast?.('error', 'Header CSV minimal harus memiliki kolom "NIS" dan "Nama".');
-        return;
+      const countsByTingkat = { X: 0, XI: 0, XII: 0 };
+      const rombelSet = new Set();
+      for (const r of parsed.rows) {
+        if (countsByTingkat[r.tingkat] !== undefined) countsByTingkat[r.tingkat] += 1;
+        if (r.kelas) rombelSet.add(r.kelas.toUpperCase());
       }
+      setUploadPreview({
+        ...parsed,
+        countsByTingkat,
+        rombelCount: rombelSet.size,
+      });
+    } catch (err) {
+      setUploadPreview(null);
+      setUploadError(err?.message || 'Gagal membaca file. Pastikan format file adalah CSV.');
+    }
+  };
 
-      const nisMap = new Map();
-      for (let i = 1; i < lines.length; i += 1) {
-        const cols = parseCsvLine(lines[i]);
-        const nisVal = String(cols[idxNis] || '').replace(/\s+/g, '').trim();
-        const namaKey = String(cols[idxNama] || '').trim().toUpperCase();
-        const kelasKey = idxKelas >= 0 ? String(cols[idxKelas] || '').trim().toUpperCase() : '';
-        if (!nisVal || !namaKey || /e\+/i.test(nisVal)) continue;
-        nisMap.set(`${namaKey}|${kelasKey}`, nisVal);
-        nisMap.set(namaKey, nisVal);
-      }
+  const handleUploadFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) await processUploadFile(file);
+  };
 
-      let updatedCount = 0;
-      const merged = individuList.map((s) => {
-        const exactKey = `${String(s.nama || '').trim().toUpperCase()}|${String(s.kelas || '').trim().toUpperCase()}`;
-        const fallbackKey = String(s.nama || '').trim().toUpperCase();
-        const nextNis = nisMap.get(exactKey) || nisMap.get(fallbackKey);
-        if (nextNis && nextNis !== s.nis) {
-          updatedCount += 1;
-          return { ...s, nis: nextNis };
+  const handleConfirmUploadSiswa = async () => {
+    if (!canCrud || !onBulkSyncSiswa || !uploadPreview?.rows?.length) return;
+    setUploadError('');
+    setUploadingSiswa(true);
+
+    try {
+      const uploadedRows = uploadPreview.rows;
+      let nextIndividuList = [];
+      let summaryLabel = '';
+
+      if (uploadMode === 'replace') {
+        nextIndividuList = uploadedRows;
+        summaryLabel = `${uploadedRows.length.toLocaleString('id-ID')} peserta didik baru (TP ${uploadTahunPelajaran}) berhasil diunggah & menggantikan data lama`;
+      } else if (uploadMode === 'nis-only') {
+        const nisMap = new Map();
+        for (const r of uploadedRows) {
+          if (!r.nis) continue;
+          nisMap.set(`${r.nama}|${r.kelas.toUpperCase()}`, r.nis);
+          nisMap.set(r.nama, r.nis);
         }
-        return s;
+        let updatedCount = 0;
+        nextIndividuList = individuList.map((s) => {
+          const exactKey = `${String(s.nama || '').trim().toUpperCase()}|${String(s.kelas || '').trim().toUpperCase()}`;
+          const fallbackKey = String(s.nama || '').trim().toUpperCase();
+          const nextNis = nisMap.get(exactKey) || nisMap.get(fallbackKey);
+          if (nextNis && nextNis !== s.nis) {
+            updatedCount += 1;
+            return { ...s, nis: nextNis };
+          }
+          return s;
+        });
+        if (updatedCount === 0) {
+          setUploadError(
+            'Tidak ada NIS baru yang cocok dengan siswa yang sudah terdaftar (pastikan NIS bukan format 5,41E+08).'
+          );
+          setUploadingSiswa(false);
+          return;
+        }
+        summaryLabel = `${updatedCount.toLocaleString('id-ID')} NIS siswa berhasil dilengkapi`;
+      } else {
+        // Mode 'merge': update jika NIS atau Nama+Kelas cocok, tambahkan sisanya
+        const nextList = individuList.map((s) => ({ ...s }));
+        const idxByNis = new Map();
+        const idxByNamaKelas = new Map();
+        nextList.forEach((s, idx) => {
+          if (s.nis) idxByNis.set(String(s.nis).trim(), idx);
+          idxByNamaKelas.set(
+            `${String(s.nama || '').trim().toUpperCase()}|${String(s.kelas || '').trim().toUpperCase()}`,
+            idx
+          );
+        });
+
+        let addedCount = 0;
+        let updatedCount = 0;
+        for (const row of uploadedRows) {
+          const matchIdx =
+            (row.nis && idxByNis.has(row.nis) ? idxByNis.get(row.nis) : undefined) ??
+            idxByNamaKelas.get(`${row.nama}|${row.kelas.toUpperCase()}`);
+          if (matchIdx !== undefined) {
+            nextList[matchIdx] = {
+              ...nextList[matchIdx],
+              ...row,
+              id: nextList[matchIdx].id,
+            };
+            updatedCount += 1;
+          } else {
+            nextList.push(row);
+            addedCount += 1;
+          }
+        }
+        nextIndividuList = nextList;
+        summaryLabel = `${addedCount.toLocaleString('id-ID')} siswa ditambahkan & ${updatedCount.toLocaleString('id-ID')} siswa diperbarui`;
+      }
+
+      const nextRombels =
+        uploadMode === 'nis-only'
+          ? null
+          : buildRombelsFromIndividu(nextIndividuList, siswaList, uploadTahunPelajaran);
+
+      await onBulkSyncSiswa(nextIndividuList, {
+        summaryLabel,
+        nextRombels,
       });
 
-      if (updatedCount === 0) {
-        showToast?.('error', 'Tidak ada NIS baru yang cocok dengan daftar siswa (pastikan NIS bukan format 5,41E+08).');
-        return;
-      }
-
-      await onBulkSyncSiswa(merged, updatedCount);
+      setUploadModalOpen(false);
+      setUploadPreview(null);
+      setUploadFileName('');
+      setTingkatFilter('ALL');
+      setKelasFilter('ALL');
+      setCurrentPage(1);
     } catch (err) {
-      showToast?.('error', err?.message || 'Gagal membaca file CSV NIS.');
+      setUploadError(err?.message || 'Gagal menyimpan data siswa ke server.');
+    } finally {
+      setUploadingSiswa(false);
     }
   };
 
@@ -587,57 +914,51 @@ export default function DataSiswaView({
           </div>
 
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
-            Data Peserta Didik TP 2026/2027
+            Data Peserta Didik TP {activeTahunPelajaran}
           </h1>
           <p className="text-sm text-zinc-500 mt-1">
             Direktori resmi {summary.totalSiswa.toLocaleString('id-ID')} siswa aktif pada {summary.totalRombel} rombel (Kelas X, XI, XII) · tersinkron langsung untuk Guru, Kepala Sekolah, dan Petugas Administrasi.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start sm:self-auto">
           <button
             type="button"
             onClick={handleExportSiswaCsv}
-            className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors"
+            className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-700 bg-white border border-zinc-200/90 hover:border-zinc-300 hover:bg-zinc-50 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
           >
             <Download className="w-4 h-4 text-emerald-600" />
             <span>Export CSV</span>
           </button>
 
+          {canCrud && (
+            <button
+              type="button"
+              onClick={handleOpenUploadModal}
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-900 bg-white border border-zinc-300/90 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/40 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
+              title="Upload file CSV peserta didik baru (ganti tahun ajaran, tambah siswa, atau lengkapi NIS)"
+            >
+              <Upload className="w-4 h-4 text-[#CD0B20]" />
+              <span>Upload Siswa</span>
+            </button>
+          )}
+
           {canCrud && activeMode === 'individu' && (
-            <>
-              <input
-                ref={csvImportInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                onChange={handleImportNisCsv}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => csvImportInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors"
-                title="Impor file CSV berisi kolom NIS dan Nama untuk melengkapi NIS secara massal"
-              >
-                <Upload className="w-4 h-4 text-zinc-500" />
-                <span>Impor NIS CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleOpenAddSiswa(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors whitespace-nowrap"
-              >
-                <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Tambah Siswa</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => handleOpenAddSiswa(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all whitespace-nowrap"
+            >
+              <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Tambah Siswa</span>
+            </button>
           )}
 
           {canCrud && activeMode === 'rombel' && (
             <button
               type="button"
               onClick={() => handleOpenAddRombel(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Rombel</span>
@@ -646,10 +967,10 @@ export default function DataSiswaView({
         </div>
       </div>
 
-      {/* Ringkasan 4 Kolom Per Tingkat */}
+      {/* Ringkasan 4 Kartu KPI Per Tingkat */}
       <section
         aria-label="Ringkasan Data Siswa Per Tingkat"
-        className="bg-white border border-zinc-200/90 rounded-2xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden"
+        className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4"
       >
         <button
           type="button"
@@ -657,27 +978,61 @@ export default function DataSiswaView({
             setTingkatFilter('ALL');
             setKelasFilter('ALL');
           }}
-          className={`p-5 text-left transition-colors ${
-            tingkatFilter === 'ALL' ? 'bg-red-50/40' : 'hover:bg-zinc-50/70'
+          className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
+            tingkatFilter === 'ALL'
+              ? 'bg-gradient-to-br from-white via-white to-red-50/70 border-[#CD0B20] shadow-md shadow-[#CD0B20]/10 ring-1 ring-[#CD0B20]/20'
+              : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-zinc-700">Seluruh Tingkat</p>
-            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-700">
+            <span
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                tingkatFilter === 'ALL'
+                  ? 'bg-gradient-to-br from-[#DC142A] to-[#B4091B] text-white shadow-sm shadow-[#CD0B20]/25'
+                  : 'bg-zinc-100 text-zinc-600'
+              }`}
+            >
+              <Users className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700">
               X · XI · XII
             </span>
           </div>
-          <p className="font-display text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
-            {summary.totalSiswa.toLocaleString('id-ID')}
-          </p>
-          <p className="text-xs text-zinc-500 mt-2 tabular-nums">
-            {summary.totalRombel} rombel · L {summary.totalL} · P {summary.totalP}
-          </p>
+          <div>
+            <p className="text-xs font-semibold text-zinc-500">Seluruh Tingkat</p>
+            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
+              {summary.totalSiswa.toLocaleString('id-ID')}
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-2 tabular-nums">
+              {summary.totalRombel} rombel · L {summary.totalL} · P {summary.totalP}
+            </p>
+          </div>
         </button>
 
-        {TINGKAT_META.map((tg) => {
+        {TINGKAT_META.map((tg, idx) => {
           const stat = summary.byTingkat[tg.code] || { rombel: 0, total: 0, l: 0, p: 0 };
           const isSelected = tingkatFilter === tg.code;
+          const accentStyles = [
+            {
+              active: 'bg-gradient-to-br from-white via-white to-sky-50/80 border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-400/25',
+              iconActive: 'bg-sky-600 text-white shadow-sm shadow-sky-600/25',
+              iconIdle: 'bg-sky-50 text-sky-600 ring-1 ring-sky-200/60',
+              pill: 'bg-sky-50 text-sky-700 border-sky-200',
+            },
+            {
+              active: 'bg-gradient-to-br from-white via-white to-amber-50/80 border-amber-500 shadow-md shadow-amber-500/10 ring-1 ring-amber-400/25',
+              iconActive: 'bg-amber-600 text-white shadow-sm shadow-amber-600/25',
+              iconIdle: 'bg-amber-50 text-amber-600 ring-1 ring-amber-200/60',
+              pill: 'bg-amber-50 text-amber-700 border-amber-200',
+            },
+            {
+              active: 'bg-gradient-to-br from-white via-white to-emerald-50/80 border-emerald-500 shadow-md shadow-emerald-500/10 ring-1 ring-emerald-400/25',
+              iconActive: 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25',
+              iconIdle: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/60',
+              pill: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            },
+          ][idx];
+
           return (
             <button
               key={tg.code}
@@ -686,29 +1041,42 @@ export default function DataSiswaView({
                 setTingkatFilter(isSelected ? 'ALL' : tg.code);
                 setKelasFilter('ALL');
               }}
-              className={`p-5 text-left transition-colors ${
-                isSelected ? 'bg-red-50/40' : 'hover:bg-zinc-50/70'
+              className={`group p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
+                isSelected
+                  ? accentStyles.active
+                  : 'bg-white border-zinc-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-zinc-300 hover:shadow-md hover:-translate-y-0.5'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-zinc-900">{tg.label}</p>
-                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-red-50 text-[#CD0B20] border border-red-200">
+                <span
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                    isSelected ? accentStyles.iconActive : accentStyles.iconIdle
+                  }`}
+                >
+                  <GraduationCap className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <span
+                  className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${accentStyles.pill}`}
+                >
                   {stat.rombel} Rombel
                 </span>
               </div>
-              <p className="font-display text-3xl font-bold text-zinc-950 tabular-nums mt-2 leading-none">
-                {stat.total.toLocaleString('id-ID')}
-              </p>
-              <p className="text-xs text-zinc-500 mt-2 tabular-nums">
-                Laki-laki {stat.l} · Perempuan {stat.p}
-              </p>
+              <div>
+                <p className="text-xs font-semibold text-zinc-500">{tg.label}</p>
+                <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 tabular-nums mt-1 leading-none">
+                  {stat.total.toLocaleString('id-ID')}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-2 tabular-nums">
+                  Laki-laki {stat.l} · Perempuan {stat.p}
+                </p>
+              </div>
             </button>
           );
         })}
       </section>
 
       {/* Panel Utama Daftar Siswa & Rekap Rombel */}
-      <div className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden">
+      <div className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden">
         {/* Header Mode Switcher + Filter Tingkat */}
         <div className="px-5 pt-4 pb-3 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/50">
           <div className="inline-flex items-center p-1 bg-zinc-200/70 rounded-xl">
@@ -859,7 +1227,7 @@ export default function DataSiswaView({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
+                  <tr className="bg-zinc-50/90 border-b border-zinc-200/80 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                     <th className="py-3.5 px-4 w-14">No</th>
                     <th className="py-3.5 px-4">Nomor Induk (NIS)</th>
                     <th className="py-3.5 px-4">Nama Peserta Didik</th>
@@ -1001,7 +1369,7 @@ export default function DataSiswaView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">
+                <tr className="bg-zinc-50/90 border-b border-zinc-200/80 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   <th className="py-3.5 px-4 w-14">No</th>
                   <th className="py-3.5 px-4">Rombel / Kelas</th>
                   <th className="py-3.5 px-4">Tingkat</th>
@@ -1477,6 +1845,280 @@ export default function DataSiswaView({
                 className="h-9 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg disabled:opacity-60"
               >
                 {submitting ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL UPLOAD DATA SISWA MASSAL (CSV / EXCEL) ==================== */}
+      {canCrud && uploadModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-upload-siswa-title"
+          onClick={() => !uploadingSiswa && setUploadModalOpen(false)}
+          className="fixed inset-0 z-50 bg-zinc-950/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-[#CD0B20] flex items-center justify-center shrink-0">
+                  <FileUp className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h2 id="modal-upload-siswa-title" className="font-display text-base sm:text-lg font-bold text-zinc-950">
+                    Upload Data Peserta Didik (CSV / Excel)
+                  </h2>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    Cocok untuk ganti peserta didik tahun ajaran baru, tambah siswa massal, atau lengkapi NIS.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={uploadingSiswa}
+                onClick={() => setUploadModalOpen(false)}
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 inline-flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-6 space-y-5">
+              {/* Pilihan Mode Upload */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-zinc-800">1. Pilih Mode Pembaruan Data</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    {
+                      id: 'replace',
+                      title: 'Ganti Semua (TA Baru)',
+                      desc: 'Ganti seluruh siswa & rombel untuk tahun ajaran baru',
+                      Icon: RefreshCw,
+                    },
+                    {
+                      id: 'merge',
+                      title: 'Tambah & Update',
+                      desc: 'Tambah siswa baru & update yang sudah ada',
+                      Icon: UserPlus,
+                    },
+                    {
+                      id: 'nis-only',
+                      title: 'Lengkapi NIS Saja',
+                      desc: 'Hanya isi/update kolom NIS siswa terdaftar',
+                      Icon: CheckCircle2,
+                    },
+                  ].map((opt) => {
+                    const active = uploadMode === opt.id;
+                    const OptIcon = opt.Icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setUploadMode(opt.id)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-red-50/70 border-[#CD0B20] ring-1 ring-[#CD0B20]/20'
+                            : 'bg-white border-zinc-200 hover:border-zinc-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <OptIcon
+                            className={`w-4 h-4 shrink-0 ${active ? 'text-[#CD0B20]' : 'text-zinc-400'}`}
+                            aria-hidden="true"
+                          />
+                          <span className="text-xs font-bold text-zinc-900">{opt.title}</span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 mt-1 leading-snug">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Tahun Pelajaran + Unduh Template */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                {uploadMode !== 'nis-only' && (
+                  <div>
+                    <label
+                      htmlFor="upload-tp-input"
+                      className="block text-xs font-bold text-zinc-800 mb-1.5"
+                    >
+                      Tahun Pelajaran
+                    </label>
+                    <input
+                      id="upload-tp-input"
+                      type="text"
+                      value={uploadTahunPelajaran}
+                      onChange={(e) => setUploadTahunPelajaran(e.target.value)}
+                      placeholder="Contoh: 2027/2028"
+                      className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className={uploadMode === 'nis-only' ? 'sm:col-span-2' : ''}>
+                  <button
+                    type="button"
+                    onClick={handleDownloadUploadTemplate}
+                    className="w-full h-10 px-3.5 inline-flex items-center justify-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Unduh Template CSV Resmi</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Dropzone File CSV */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-zinc-800">2. Pilih File Data Siswa (.CSV dari Excel)</p>
+                <input
+                  ref={csvImportInputRef}
+                  type="file"
+                  accept=".csv,.tsv,.txt,text/csv"
+                  onChange={handleUploadFileChange}
+                  className="hidden"
+                />
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={async (e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) await processUploadFile(file);
+                  }}
+                  onClick={() => csvImportInputRef.current?.click()}
+                  className={`p-6 rounded-2xl border-2 border-dashed text-center cursor-pointer transition-all ${
+                    dragActive
+                      ? 'border-[#CD0B20] bg-red-50/50'
+                      : 'border-zinc-300 hover:border-[#CD0B20] hover:bg-zinc-50/70'
+                  }`}
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-zinc-100 text-zinc-600 flex items-center justify-center mx-auto mb-2.5">
+                    <Upload className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-semibold text-zinc-900">
+                    {uploadFileName ? uploadFileName : 'Klik untuk pilih file CSV atau seret ke sini'}
+                  </p>
+                  <p className="text-xs text-zinc-500 mt-1">
+                    Mendukung pemisah koma (,) maupun titik koma (;) dari Excel · Kolom: NIS, Nama, Kelas, L/P, Jurusan
+                  </p>
+                </div>
+              </div>
+
+              {uploadError && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-[#CD0B20] flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{uploadError}</span>
+                </div>
+              )}
+
+              {/* Ringkasan Pratinjau File */}
+              {uploadPreview && (
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                      <span>
+                        {uploadPreview.rows.length.toLocaleString('id-ID')} siswa siap diproses ·{' '}
+                        {uploadPreview.rombelCount} rombel terdeteksi
+                      </span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
+                        X: {uploadPreview.countsByTingkat.X}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200">
+                        XI: {uploadPreview.countsByTingkat.XI}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        XII: {uploadPreview.countsByTingkat.XII}
+                      </span>
+                    </div>
+                  </div>
+
+                  {uploadPreview.sciNisWarnings > 0 && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      Perhatian: {uploadPreview.sciNisWarnings} baris memiliki NIS berformat ilmiah Excel (seperti 5,41E+08) dan dikosongkan otomatis agar tidak salah. Format kolom NIS sebagai Text di Excel sebelum simpan CSV.
+                    </p>
+                  )}
+
+                  {uploadMode === 'replace' && (
+                    <p className="text-[11px] text-[#CD0B20] bg-red-50 border border-red-200/80 rounded-lg px-3 py-2 font-medium">
+                      Mode Ganti Semua aktif: seluruh {individuList.length.toLocaleString('id-ID')} data siswa lama akan diganti dengan {uploadPreview.rows.length.toLocaleString('id-ID')} data baru ini, dan Rekap Rombel otomatis diperbarui.
+                    </p>
+                  )}
+
+                  <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-zinc-50 border-b border-zinc-200 text-[10px] uppercase tracking-wider text-zinc-500">
+                          <th className="py-2 px-3">NIS</th>
+                          <th className="py-2 px-3">Nama Peserta Didik</th>
+                          <th className="py-2 px-3">Kelas</th>
+                          <th className="py-2 px-3">L/P</th>
+                          <th className="py-2 px-3">Jurusan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {uploadPreview.rows.slice(0, 6).map((row) => (
+                          <tr key={row.id}>
+                            <td className="py-2 px-3 font-mono text-zinc-700">{row.nis || '—'}</td>
+                            <td className="py-2 px-3 font-semibold text-zinc-900">{row.nama}</td>
+                            <td className="py-2 px-3">{row.kelas}</td>
+                            <td className="py-2 px-3 font-mono">{row.jk}</td>
+                            <td className="py-2 px-3">{row.kode_program}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {uploadPreview.rows.length > 6 && (
+                      <p className="px-3 py-1.5 text-[11px] text-zinc-400 bg-zinc-50/70 border-t border-zinc-100">
+                        + {(uploadPreview.rows.length - 6).toLocaleString('id-ID')} siswa lainnya...
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-zinc-200 bg-zinc-50/60 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={uploadingSiswa}
+                onClick={() => setUploadModalOpen(false)}
+                className="h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-xl transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={uploadingSiswa || !uploadPreview?.rows?.length}
+                onClick={handleConfirmUploadSiswa}
+                className="inline-flex items-center gap-2 h-10 px-5 text-xs sm:text-sm font-semibold text-white bg-gradient-to-b from-[#DC142A] to-[#BD091D] hover:from-[#C81024] hover:to-[#A40818] rounded-xl shadow-sm shadow-[#CD0B20]/25 transition-all disabled:opacity-50"
+              >
+                {uploadingSiswa ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Menyimpan ke Cloud...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>Upload &amp; Simpan ke Cloud</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

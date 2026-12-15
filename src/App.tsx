@@ -1,17 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import Lobby from './pages/Lobby';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import PublicPortal from './pages/PublicPortal';
-import AiAssistant from './components/AiAssistant';
 import {
   buildPageUrl,
   navigateToUrl,
   parseLocationPath,
 } from './utils/router';
+
+const Lobby = lazy(() => import('./pages/Lobby'));
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const PublicPortal = lazy(() => import('./pages/PublicPortal'));
+const AiAssistant = lazy(() => import('./components/AiAssistant'));
+
+function PageFallback() {
+  return (
+    <div className="min-h-screen bg-[#F4F5F7] flex flex-col items-center justify-center gap-3 text-zinc-600">
+      <Loader2 className="w-7 h-7 animate-spin text-[#CD0B20]" aria-hidden="true" />
+      <p className="text-sm font-medium">Memuat halaman...</p>
+    </div>
+  );
+}
 
 function AppShell() {
   const { user, authReady } = useAuth();
@@ -109,8 +119,10 @@ function AppShell() {
 
   return (
     <>
-      {content}
-      <AiAssistant />
+      <Suspense fallback={<PageFallback />}>{content}</Suspense>
+      <Suspense fallback={null}>
+        <AiAssistant />
+      </Suspense>
     </>
   );
 }

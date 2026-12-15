@@ -22,6 +22,8 @@ import {
   ALLOWED_COLLECTIONS,
   deleteRecord,
   deleteRekapArsipRecord,
+  DIRECTORY_COLLECTIONS,
+  DYNAMIC_COLLECTIONS,
   flushCollectionsToCloud,
   getCollection,
   getDbState,
@@ -370,7 +372,7 @@ export function createApiRouter() {
   router.get(
     '/auth/me',
     asyncRoute(async (req: Request, res: Response) => {
-      await syncCollectionsFromCloud(['pegawai']);
+      await syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 15000 });
       const user = resolveSessionUser(req);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.json({ authenticated: Boolean(user), user });
@@ -536,13 +538,81 @@ export function createApiRouter() {
     '/data/bootstrap',
     requireAuth,
     asyncRoute(async (req: AuthedRequest, res: Response) => {
-      await syncCollectionsFromCloud();
-      const state = getDbState();
+      const scope = String(req.query.scope || 'all').toLowerCase();
+      const forceFresh = req.query.fresh === '1' || req.query.fresh === 'true';
       const user = req.user!;
+
+      if (scope === 'dynamic') {
+        await syncCollectionsFromCloud([...DYNAMIC_COLLECTIONS], {
+          maxAgeMs: forceFresh ? 0 : 1500,
+        });
+        const state = getDbState();
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.json({
+          version: state.version,
+          updatedAt: state.updatedAt,
+          scope: 'dynamic',
+          collections: {
+            surat_keluar: filterCollectionForUser(user, 'surat_keluar', getCollection('surat_keluar')),
+            surat_masuk: filterCollectionForUser(user, 'surat_masuk', getCollection('surat_masuk')),
+            disposisi: filterCollectionForUser(user, 'disposisi', getCollection('disposisi')),
+            booking_fasilitas: getCollection('booking_fasilitas'),
+            permohonan_tamu: filterCollectionForUser(
+              user,
+              'permohonan_tamu',
+              getCollection('permohonan_tamu')
+            ),
+            pengantar_lomba: filterCollectionForUser(
+              user,
+              'pengantar_lomba',
+              getCollection('pengantar_lomba')
+            ),
+            dispen_siswa: filterCollectionForUser(
+              user,
+              'dispen_siswa',
+              getCollection('dispen_siswa')
+            ),
+            sertifikat_guru: filterCollectionForUser(
+              user,
+              'sertifikat_guru',
+              getCollection('sertifikat_guru')
+            ),
+            rekap_arsip: filterCollectionForUser(user, 'rekap_arsip', getCollection('rekap_arsip')),
+          },
+        });
+        return;
+      }
+
+      if (scope === 'directory') {
+        await syncCollectionsFromCloud([...DIRECTORY_COLLECTIONS], {
+          maxAgeMs: forceFresh ? 0 : 15000,
+        });
+        const state = getDbState();
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.json({
+          version: state.version,
+          updatedAt: state.updatedAt,
+          scope: 'directory',
+          collections: {
+            data_siswa: getCollection('data_siswa'),
+            data_siswa_individu: getCollection('data_siswa_individu'),
+            data_guru: getCollection('data_guru'),
+            pegawai: getCollection('pegawai'),
+          },
+        });
+        return;
+      }
+
+      await syncCollectionsFromCloud(undefined, {
+        maxAgeMs: forceFresh ? 0 : 1500,
+        directoryMaxAgeMs: forceFresh ? 0 : 20000,
+      });
+      const state = getDbState();
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.json({
         version: state.version,
         updatedAt: state.updatedAt,
+        scope: 'all',
         collections: {
           surat_keluar: filterCollectionForUser(user, 'surat_keluar', getCollection('surat_keluar')),
           surat_masuk: filterCollectionForUser(user, 'surat_masuk', getCollection('surat_masuk')),

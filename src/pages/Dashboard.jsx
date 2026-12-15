@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Inbox, Loader2, Menu, MessageSquareText, Plus, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -29,26 +29,10 @@ import {
 } from '../services/apiClient';
 import DashboardSidebar from '../components/DashboardSidebar';
 import DashboardOverview from '../components/DashboardOverview';
-import AgendaSuratView from '../components/AgendaSuratView';
 import SuratKeluarPengajuanView from '../components/SuratKeluarPengajuanView';
-import SuratModal from '../components/SuratModal';
-import AttachmentPreviewModal from '../components/AttachmentPreviewModal';
-import ChangePasswordModal from '../components/ChangePasswordModal';
-import PrintPreviewModal from '../components/PrintPreviewModal';
-import TutorialVideoModal from '../components/TutorialVideoModal';
-import { timesOverlap } from '../components/BookingFasilitasView';
-import DisposisiView from '../components/DisposisiView';
 import PermohonanTamuAdminView from '../components/PermohonanTamuAdminView';
-import KelolaAdminView from '../components/KelolaAdminView';
-import KepalaSekolahDeskView from '../components/KepalaSekolahDeskView';
-import StafUnitInboxView from '../components/StafUnitInboxView';
-import DataSiswaView from '../components/DataSiswaView';
-import DataGuruView from '../components/DataGuruView';
-import PengajuanSuratGuruView from '../components/PengajuanSuratGuruView';
-import PengantarLombaView from '../components/PengantarLombaView';
-import DispenSiswaView from '../components/DispenSiswaView';
-import SertifikatGuruTpaView from '../components/SertifikatGuruTpaView';
-import RekapitulasiView from '../components/RekapitulasiView';
+import SuratModal from '../components/SuratModal';
+import { timesOverlap } from '../components/BookingFasilitasView';
 import { computeRoleNotificationBadges } from '../utils/notificationBadges';
 import {
   buildBuktiResiPrintHtml,
@@ -56,6 +40,51 @@ import {
   buildSuratResmiPrintHtml,
   generateQrSvg,
 } from '../utils/exportAndPrint';
+
+const AgendaSuratView = lazy(() => import('../components/AgendaSuratView'));
+const AttachmentPreviewModal = lazy(() => import('../components/AttachmentPreviewModal'));
+const ChangePasswordModal = lazy(() => import('../components/ChangePasswordModal'));
+const PrintPreviewModal = lazy(() => import('../components/PrintPreviewModal'));
+const TutorialVideoModal = lazy(() => import('../components/TutorialVideoModal'));
+const DisposisiView = lazy(() => import('../components/DisposisiView'));
+const KelolaAdminView = lazy(() => import('../components/KelolaAdminView'));
+const KepalaSekolahDeskView = lazy(() => import('../components/KepalaSekolahDeskView'));
+const StafUnitInboxView = lazy(() => import('../components/StafUnitInboxView'));
+const DataSiswaView = lazy(() => import('../components/DataSiswaView'));
+const DataGuruView = lazy(() => import('../components/DataGuruView'));
+const PengajuanSuratGuruView = lazy(() => import('../components/PengajuanSuratGuruView'));
+const PengantarLombaView = lazy(() => import('../components/PengantarLombaView'));
+const DispenSiswaView = lazy(() => import('../components/DispenSiswaView'));
+const SertifikatGuruTpaView = lazy(() => import('../components/SertifikatGuruTpaView'));
+const RekapitulasiView = lazy(() => import('../components/RekapitulasiView'));
+
+const SWR_DYNAMIC_KEYS = [
+  'surat_keluar',
+  'surat_masuk',
+  'disposisi',
+  'booking_fasilitas',
+  'permohonan_tamu',
+  'pengantar_lomba',
+  'dispen_siswa',
+  'sertifikat_guru',
+  'rekap_arsip',
+  'data_siswa',
+  'data_guru',
+  'pegawai',
+];
+
+function updateListIfChanged(setter, nextList) {
+  setter((prev) => (JSON.stringify(prev) === JSON.stringify(nextList) ? prev : nextList));
+}
+
+function DashboardViewFallback() {
+  return (
+    <div className="py-16 flex flex-col items-center justify-center gap-2.5 text-zinc-500">
+      <Loader2 className="w-6 h-6 animate-spin text-[#CD0B20]" aria-hidden="true" />
+      <p className="text-xs font-medium">Memuat tampilan...</p>
+    </div>
+  );
+}
 
 function sortSuratList(items) {
   return [...items].sort((a, b) => {
@@ -334,47 +363,63 @@ export default function Dashboard({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const lastDynamicSyncRef = useRef(0);
+  const lastDirectorySyncRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+
   const applyCollectionRows = useCallback((colName, rows) => {
     const safeRows = Array.isArray(rows) ? rows : [];
     switch (colName) {
       case 'surat_keluar':
-        setSuratKeluarList(sortSuratList(safeRows));
+        updateListIfChanged(setSuratKeluarList, sortSuratList(safeRows));
         break;
       case 'surat_masuk':
-        setSuratMasukList(sortSuratList(safeRows));
+        updateListIfChanged(setSuratMasukList, sortSuratList(safeRows));
         break;
       case 'disposisi':
-        setDisposisiList(sortDisposisiList(safeRows));
+        updateListIfChanged(setDisposisiList, sortDisposisiList(safeRows));
         break;
       case 'booking_fasilitas':
-        setBookingList(sortBookingList(safeRows));
+        updateListIfChanged(setBookingList, sortBookingList(safeRows));
         break;
       case 'permohonan_tamu':
-        setGuestTickets([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
+        updateListIfChanged(
+          setGuestTickets,
+          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+        );
         break;
       case 'sertifikat_guru':
-        setSertifikatList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
+        updateListIfChanged(
+          setSertifikatList,
+          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+        );
         break;
       case 'pengantar_lomba':
-        setPengantarLombaList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
+        updateListIfChanged(
+          setPengantarLombaList,
+          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+        );
         break;
       case 'dispen_siswa':
-        setDispenSiswaList([...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a)));
+        updateListIfChanged(
+          setDispenSiswaList,
+          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+        );
         break;
       case 'data_siswa':
-        setDataSiswaList(safeRows);
+        updateListIfChanged(setDataSiswaList, safeRows);
         break;
       case 'data_siswa_individu':
-        setDataSiswaIndividuList(safeRows);
+        updateListIfChanged(setDataSiswaIndividuList, safeRows);
         break;
       case 'data_guru':
-        setDataGuruList(safeRows);
+        updateListIfChanged(setDataGuruList, safeRows);
         break;
       case 'pegawai':
-        setAdminList(safeRows);
+        updateListIfChanged(setAdminList, safeRows);
         break;
       case 'rekap_arsip':
-        setRekapArsipList(safeRows);
+        updateListIfChanged(setRekapArsipList, safeRows);
         setRekapLoaded(true);
         break;
       default:
@@ -382,49 +427,96 @@ export default function Dashboard({
     }
   }, []);
 
-  // Sinkronisasi data live dari server (anti-cache, lintas perangkat & tab — aman untuk localhost maupun Vercel)
-  const syncLiveServerData = useCallback(
-    async ({ silent = true } = {}) => {
+  const persistSwrCache = useCallback(
+    (collectionsObj) => {
+      if (!user?.nip || typeof window === 'undefined' || !collectionsObj) return;
       try {
-        const data = await bootstrapServerData();
+        const key = `smktel_dash_swr_v1_${String(user.nip).toLowerCase()}`;
+        let prev = {};
+        try {
+          const raw = window.sessionStorage.getItem(key);
+          if (raw) prev = JSON.parse(raw) || {};
+        } catch {
+          prev = {};
+        }
+        const next = { ...prev };
+        for (const col of SWR_DYNAMIC_KEYS) {
+          if (Array.isArray(collectionsObj[col])) {
+            next[col] = collectionsObj[col];
+          }
+        }
+        window.sessionStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // Abaikan jika sessionStorage penuh / diblokir browser
+      }
+    },
+    [user?.nip]
+  );
+
+  // Sinkronisasi data live dari server (ringan & terpilah agar navigasi selalu instan tanpa jeda)
+  const syncLiveServerData = useCallback(
+    async ({ silent = true, scope = 'dynamic', fresh = false } = {}) => {
+      if (syncInFlightRef.current && silent) return;
+      syncInFlightRef.current = true;
+      try {
+        const data = await bootstrapServerData({ scope, fresh });
         if (!data?.collections) return;
         Object.entries(data.collections).forEach(([col, rows]) => {
           applyCollectionRows(col, rows);
         });
+        const now = Date.now();
+        if (scope === 'all' || scope === 'dynamic') lastDynamicSyncRef.current = now;
+        if (scope === 'all' || scope === 'directory') lastDirectorySyncRef.current = now;
+        persistSwrCache(data.collections);
       } catch (err) {
         if (!silent) {
           console.error('Gagal memuat data server:', err);
           showToast('error', 'Gagal menyinkronkan data dari server.');
         }
+      } finally {
+        syncInFlightRef.current = false;
       }
     },
-    [applyCollectionRows, showToast]
+    [applyCollectionRows, persistSwrCache, showToast]
   );
 
-  // Muat seluruh koleksi dari server + langganan SSE real-time + auto-refresh saat fokus/tab aktif
+  // Muat seluruh koleksi dari server + hidrasi instan 0ms dari cache sesi + polling ringan
   useEffect(() => {
     let active = true;
-    let lastSyncAt = 0;
-    let inFlight = false;
-    setLoading(true);
 
-    const runThrottledSync = async (force = false) => {
-      if (!active || inFlight) return;
-      const now = Date.now();
-      if (!force && now - lastSyncAt < 2500) return;
-      inFlight = true;
-      lastSyncAt = now;
+    // Hidrasi instan 0ms dari sessionStorage agar perpindahan / refresh terasa tanpa jeda
+    let hydratedFromCache = false;
+    if (user?.nip && typeof window !== 'undefined') {
       try {
-        await syncLiveServerData({ silent: true });
-      } finally {
-        inFlight = false;
+        const raw = window.sessionStorage.getItem(
+          `smktel_dash_swr_v1_${String(user.nip).toLowerCase()}`
+        );
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && typeof cached === 'object') {
+            Object.entries(cached).forEach(([col, rows]) => {
+              if (Array.isArray(rows)) applyCollectionRows(col, rows);
+            });
+            hydratedFromCache = true;
+          }
+        }
+      } catch {
+        // Abaikan cache korup
       }
+    }
+
+    setLoading(!hydratedFromCache);
+
+    const runThrottledDynamicSync = async (force = false) => {
+      if (!active) return;
+      const now = Date.now();
+      if (!force && now - lastDynamicSyncRef.current < 3500) return;
+      await syncLiveServerData({ silent: true, scope: 'dynamic', fresh: false });
     };
 
     (async () => {
       try {
-        await syncLiveServerData({ silent: false });
-        lastSyncAt = Date.now();
+        await syncLiveServerData({ silent: hydratedFromCache, scope: 'all', fresh: true });
       } finally {
         if (active) setLoading(false);
       }
@@ -441,11 +533,11 @@ export default function Dashboard({
     });
 
     const handleFocus = () => {
-      runThrottledSync(false);
+      runThrottledDynamicSync(false);
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        runThrottledSync(false);
+        runThrottledDynamicSync(false);
       }
     };
 
@@ -453,9 +545,9 @@ export default function Dashboard({
     document.addEventListener('visibilitychange', handleVisibility);
     const pollTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        runThrottledSync(false);
+        runThrottledDynamicSync(false);
       }
-    }, 10000);
+    }, 25000);
 
     return () => {
       active = false;
@@ -466,32 +558,23 @@ export default function Dashboard({
     };
   }, [user?.nip, applyCollectionRows, syncLiveServerData]);
 
-  // Segarkan koleksi saat berpindah menu agar editan karyawan selalu langsung terlihat segar
+  // Sinkronisasi ringan saat berpindah menu (tidak mengunduh ulang 1.000+ siswa di setiap klik)
   useEffect(() => {
     if (!user?.nip) return undefined;
-    syncLiveServerData({ silent: true });
+    const now = Date.now();
+    const isDirectoryView =
+      activeView === 'data-siswa' || activeView === 'data-guru' || activeView === 'kelola-admin';
+    if (isDirectoryView) {
+      if (now - lastDirectorySyncRef.current >= 15000) {
+        syncLiveServerData({ silent: true, scope: 'directory', fresh: false });
+      }
+      return undefined;
+    }
+    if (now - lastDynamicSyncRef.current >= 3000) {
+      syncLiveServerData({ silent: true, scope: 'dynamic', fresh: false });
+    }
     return undefined;
   }, [activeView, user?.nip, syncLiveServerData]);
-
-  // Pastikan arsip rekapitulasi selalu segar setiap kali membuka menu Rekapitulasi
-  useEffect(() => {
-    if (activeView !== 'rekapitulasi') return undefined;
-    let active = true;
-    (async () => {
-      try {
-        const rows = await fetchCollection('rekap_arsip');
-        if (active) {
-          setRekapArsipList(Array.isArray(rows) ? rows : []);
-          setRekapLoaded(true);
-        }
-      } catch {
-        // Abaikan jika refresh sementara gagal
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [activeView]);
 
   const handleDeleteRekapArsip = useCallback(
     async (item) => {
@@ -2020,16 +2103,28 @@ export default function Dashboard({
     }
   };
 
-  const handleBulkSyncSiswaIndividu = async (updatedList, updatedCount) => {
+  const handleBulkSyncSiswaIndividu = async (updatedList, metaOrCount) => {
     try {
-      await replaceCollectionItems('data_siswa_individu', updatedList);
+      const isMeta = metaOrCount && typeof metaOrCount === 'object';
+      const nextRombels = isMeta && Array.isArray(metaOrCount.nextRombels) ? metaOrCount.nextRombels : null;
+      const summaryLabel = isMeta
+        ? metaOrCount.summaryLabel
+        : `${metaOrCount} NIS siswa berhasil diperbarui`;
+
+      const tasks = [replaceCollectionItems('data_siswa_individu', updatedList)];
+      if (nextRombels && nextRombels.length > 0) {
+        tasks.push(replaceCollectionItems('data_siswa', nextRombels));
+      }
+      await Promise.all(tasks);
+
       setDataSiswaIndividuList(updatedList);
-      showToast(
-        'success',
-        `${updatedCount} NIS siswa berhasil diperbarui dan langsung tersinkron ke semua akun.`
-      );
+      if (nextRombels && nextRombels.length > 0) {
+        setDataSiswaList(nextRombels);
+      }
+      showToast('success', `${summaryLabel} dan langsung tersinkron ke semua akun.`);
     } catch (error) {
-      showToast('error', error?.message || 'Gagal mengimpor pembaruan NIS siswa.');
+      showToast('error', error?.message || 'Gagal mengunggah data siswa ke server.');
+      throw error;
     }
   };
 
@@ -2750,6 +2845,7 @@ export default function Dashboard({
 
         <div className="flex-1 flex flex-col justify-between">
           <main className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8">
+            <Suspense fallback={<DashboardViewFallback />}>
             {activeView === 'meja-kepsek' ? (
               <KepalaSekolahDeskView
                 user={user}
@@ -3080,6 +3176,7 @@ export default function Dashboard({
                 onShowToast={showToast}
               />
             )}
+            </Suspense>
           </main>
 
           <footer className="border-t border-zinc-200/70 px-5 sm:px-8 lg:px-10 py-4">
@@ -3112,10 +3209,14 @@ export default function Dashboard({
       />
 
       {/* Modal Pratinjau Scan / Lampiran */}
-      <AttachmentPreviewModal
-        attachment={previewAttachment}
-        onClose={() => setPreviewAttachment(null)}
-      />
+      {previewAttachment && (
+        <Suspense fallback={null}>
+          <AttachmentPreviewModal
+            attachment={previewAttachment}
+            onClose={() => setPreviewAttachment(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Modal Konfirmasi Hapus */}
       {deleteTarget && (
@@ -3178,29 +3279,41 @@ export default function Dashboard({
       )}
 
       {/* Modal Ubah Password */}
-      <ChangePasswordModal
-        isOpen={changePasswordOpen}
-        onClose={() => setChangePasswordOpen(false)}
-        user={user}
-        onChangePassword={handleSelfChangePassword}
-      />
+      {changePasswordOpen && (
+        <Suspense fallback={null}>
+          <ChangePasswordModal
+            isOpen={changePasswordOpen}
+            onClose={() => setChangePasswordOpen(false)}
+            user={user}
+            onChangePassword={handleSelfChangePassword}
+          />
+        </Suspense>
+      )}
 
       {/* Modal Pratinjau Cetak Resmi */}
-      <PrintPreviewModal
-        open={printPreview.open}
-        title={printPreview.title}
-        subtitle={printPreview.subtitle}
-        html={printPreview.html}
-        suratContext={printPreview.suratContext || null}
-        pegawaiList={adminList}
-        onClose={() => setPrintPreview((prev) => ({ ...prev, open: false, suratContext: null }))}
-      />
+      {printPreview.open && (
+        <Suspense fallback={null}>
+          <PrintPreviewModal
+            open={printPreview.open}
+            title={printPreview.title}
+            subtitle={printPreview.subtitle}
+            html={printPreview.html}
+            suratContext={printPreview.suratContext || null}
+            pegawaiList={adminList}
+            onClose={() => setPrintPreview((prev) => ({ ...prev, open: false, suratContext: null }))}
+          />
+        </Suspense>
+      )}
 
       {/* Modal Panduan */}
-      <TutorialVideoModal
-        isOpen={tutorialOpen}
-        onClose={() => setTutorialOpen(false)}
-      />
+      {tutorialOpen && (
+        <Suspense fallback={null}>
+          <TutorialVideoModal
+            isOpen={tutorialOpen}
+            onClose={() => setTutorialOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Toast Notifikasi */}
       {toast && (

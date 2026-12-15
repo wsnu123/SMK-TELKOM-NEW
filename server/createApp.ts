@@ -101,7 +101,7 @@ export function createApiApp() {
   // Upload berkas asli ke penyimpanan server (sebelum express.json)
   app.use('/api/uploads', createUploadRouter());
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '6mb' }));
 
   // Auth NIP server-side, sinkronisasi data lintas perangkat (REST + SSE), dan API Portal Tamu
   app.use('/api', createApiRouter());

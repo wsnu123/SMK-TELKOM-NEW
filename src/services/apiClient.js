@@ -97,8 +97,12 @@ export async function changeServerPassword(currentPassword, newPassword) {
 
 // ==================== SINKRONISASI DATA LINTAS PERANGKAT ====================
 
-export async function bootstrapServerData() {
-  const res = await fetch('/api/data/bootstrap', {
+export async function bootstrapServerData({ scope = 'all', fresh = false } = {}) {
+  const params = new URLSearchParams();
+  if (scope && scope !== 'all') params.set('scope', scope);
+  if (fresh) params.set('fresh', '1');
+  const qs = params.toString();
+  const res = await fetch(`/api/data/bootstrap${qs ? `?${qs}` : ''}`, {
     method: 'GET',
     cache: 'no-store',
     credentials: 'include',
@@ -168,6 +172,12 @@ export async function replaceCollectionItems(collectionName, items) {
 
 export function subscribeServerSyncEvents(onSyncEvent) {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+    return () => {};
+  }
+  // Hanya aktifkan long-lived SSE di server lokal agar tidak menahan slot serverless di produksi
+  const host = String(window.location?.hostname || '').toLowerCase();
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (!isLocalHost) {
     return () => {};
   }
   const source = new EventSource('/api/events', { withCredentials: true });
