@@ -35,25 +35,27 @@ const VIDEO_SCENES = [
     shortLabel: 'Jalur Masuk',
     topicTag: 'Halaman Utama Portal',
     title: 'Pilih Jalur: Layanan Tamu atau Login NIP',
-    duration: 7,
+    duration: 26.6,
+    audioUrl: '/audio/panduan/panduan-01.mp3',
     subtitle:
-      'Tamu, siswa, dan alumni cukup klik Layanan Tamu tanpa akun. Guru, Kepala Sekolah, dan Petugas Administrasi masuk memakai NIP resmi.',
-    who: 'Tamu / Siswa / Alumni (tanpa login) · Pegawai Sekolah (login NIP).',
+      'Selamat datang di Portal Administrasi Persuratan SMK Telkom Purwokerto. Siswa, alumni, mahasiswa, atau tamu cukup klik Layanan Tamu tanpa akun. Guru, Waka, Kepala Sekolah, dan Petugas Administrasi masuk memakai NIP resmi.',
+    who: 'Tamu / Siswa / Alumni / Mahasiswa (tanpa login) · Pegawai Sekolah (login NIP).',
     how: 'Klik "Layanan Tamu / Umum" untuk publik, atau "Login Internal NIP" untuk pegawai SMK Telkom Purwokerto.',
     result: 'Setiap pengguna langsung masuk ke ruang kerja yang sesuai tanpa halaman yang rumit.',
   },
   {
     id: 'scene-2-ajukan',
     step: '02',
-    shortLabel: 'Ajukan & Ruang',
-    topicTag: 'Surat & Booking Fasilitas',
-    title: 'Kirim Permohonan Surat & Cek Jadwal Ruangan Otomatis',
-    duration: 7.5,
+    shortLabel: 'Ajukan Surat',
+    topicTag: 'Surat Publik & Pengajuan Guru',
+    title: 'Ajukan Surat Lebih Praktis dari Portal atau Dashboard',
+    duration: 22.8,
+    audioUrl: '/audio/panduan/panduan-02.mp3',
     subtitle:
-      'Isi keperluan surat atau pilih ruangan (Aula, Lab, Ruang Rapat). Sistem otomatis mengecek bentrok jadwal dan menerima lampiran hingga 10 MB.',
-    who: 'Tamu eksternal, siswa/alumni, serta Bapak/Ibu Guru melalui Pengajuan Surat.',
+      'Mengajukan surat kini jauh lebih praktis. Pilih jenis layanan yang dibutuhkan, lengkapi formulir dan lampiran jika ada, lalu kirim. Guru dan karyawan juga bisa mengajukan Surat Tugas, Pengantar Lomba, maupun Dispen Siswa langsung di dashboard.',
+    who: 'Tamu eksternal, siswa/alumni, mahasiswa, serta Bapak/Ibu Guru dan karyawan.',
     how: 'Pilih jenis layanan, isi tanggal & keperluan, unggah lampiran jika ada, lalu klik Kirim.',
-    result: 'Kode resi otomatis langsung terbit dan jadwal booking langsung tercatat tanpa bentrok.',
+    result: 'Pengajuan langsung masuk real-time ke sistem dan kode resi otomatis langsung terbit.',
   },
   {
     id: 'scene-3-resi',
@@ -61,42 +63,45 @@ const VIDEO_SCENES = [
     shortLabel: 'Lacak Resi',
     topicTag: 'Pantau Progres Real-Time',
     title: 'Lacak Kode Resi & Cetak Bukti Ber-QR',
-    duration: 7,
+    duration: 19.3,
+    audioUrl: '/audio/panduan/panduan-03.mp3',
     subtitle:
-      'Masukkan kode resi TAMU atau GURU untuk memantau progres secara langsung dari Diajukan, Diproses TU, hingga Nomor Surat Terbit.',
-    who: 'Semua pemohon surat (tamu, siswa, maupun guru) dari perangkat mana saja.',
+      'Setelah permohonan terkirim, sistem langsung menerbitkan kode resi otomatis. Anda bisa memantau statusnya kapan saja secara langsung, mulai dari diajukan, diproses tata usaha, hingga disetujui dan siap diambil atau dicetak.',
+    who: 'Semua pemohon surat (tamu, siswa, mahasiswa, maupun guru) dari perangkat mana saja.',
     how: 'Ketik kode resi di kolom Lacak Resi lalu tekan Cek Status.',
     result: 'Status terbaru dan nomor surat resmi tampil transparan lengkap dengan tombol Cetak Bukti QR.',
   },
   {
     id: 'scene-4-superadmin',
     step: '04',
-    shortLabel: 'Pusat Petugas Administrasi',
-    topicTag: 'Pemegang Penuh Administrasi',
-    title: 'Semua Kiriman Langsung Masuk ke Petugas Administrasi TU',
-    duration: 8,
+    shortLabel: 'Petugas Admin',
+    topicTag: 'Pusat Kendali Tata Usaha',
+    title: 'Semua Kiriman Terkumpul Rapi di Petugas Administrasi',
+    duration: 22.8,
+    audioUrl: '/audio/panduan/panduan-04.mp3',
     subtitle:
-      'Setiap tiket tamu, booking ruangan, pengajuan guru, surat masuk/keluar, dan sertifikat otomatis tersinkron ke Petugas Administrasi sebagai pemegang kendali penuh.',
-    who: 'Petugas Administrasi (staf administrasi / Tata Usaha pemegang penuh sistem).',
-    how: 'Petugas Administrasi memverifikasi seluruh berkas masuk, menerbitkan nomor surat resmi, mengelola data siswa/guru, dan meneruskan surat ke Kepala Sekolah.',
+      'Seluruh pengajuan dari tamu, siswa, mahasiswa, maupun guru otomatis terkumpul rapi di dashboard Petugas Administrasi. Petugas dapat memeriksa, mengedit jika perlu, menerbitkan nomor surat resmi otomatis, serta mencetak dokumen PDF maupun Word.',
+    who: 'Petugas Administrasi (staf Tata Usaha pemegang kendali penuh sistem).',
+    how: 'Verifikasi berkas masuk, koreksi isian jika perlu, terbitkan nomor surat otomatis, lalu cetak PDF atau unduh Word.',
     result: 'Tidak ada permohonan yang terlewat karena semua saluran terkumpul rapi dalam satu dashboard real-time.',
   },
   {
     id: 'scene-5-kepsek-siswa',
     step: '05',
     shortLabel: 'Disposisi & Siswa',
-    topicTag: 'Kepala Sekolah & 1.003 Siswa',
-    title: 'Kepala Sekolah Fokus Disposisi · 1.003 Data Siswa Tersinkron',
-    duration: 8,
+    topicTag: 'Disposisi, Rekap & Data Siswa',
+    title: 'Disposisi Cepat, Rekap Permanen & 1.003 Data Siswa',
+    duration: 18.5,
+    audioUrl: '/audio/panduan/panduan-05.mp3',
     subtitle:
-      'Kepala Sekolah fokus di Meja Disposisi untuk memberi ACC ke Waka/TU. Seluruh Guru, Kepala Sekolah, dan Petugas Administrasi dapat mengakses direktori 1.003 siswa resmi.',
-    who: 'Kepala Sekolah (khusus Disposisi & Data Siswa) serta semua Guru & Petugas Administrasi.',
-    how: 'Kepala Sekolah ACC disposisi 1 klik dari Meja Disposisi. Semua Guru & KS dapat mencari NIS dan nama 1.003 siswa pada 35 rombel di menu Data Siswa.',
-    result: 'Disposisi pimpinan berjalan cepat dan seluruh pendidik memiliki akses direktori siswa TP 2026/2027 yang akurat.',
+      'Kepala Sekolah dapat memberikan disposisi cepat langsung dari meja pimpinan. Seluruh arsip tersimpan permanen di menu Rekapitulasi, dan data lebih dari seribu peserta didik tersinkron otomatis untuk seluruh guru dan petugas administrasi.',
+    who: 'Kepala Sekolah (Meja Disposisi), seluruh Guru/Waka, serta Petugas Administrasi.',
+    how: 'Kepala Sekolah ACC disposisi 1 klik. Semua arsip terekam permanen di Rekapitulasi, dan direktori siswa bisa dicari atau diperbarui via Upload CSV.',
+    result: 'Disposisi berjalan cepat, arsip aman di cloud permanen, dan data siswa selalu siap pakai.',
   },
 ];
 
-const TOTAL_VIDEO_SECONDS = VIDEO_SCENES.reduce((sum, s) => sum + s.duration, 0);
+const DEFAULT_TOTAL_VIDEO_SECONDS = VIDEO_SCENES.reduce((sum, s) => sum + s.duration, 0);
 const PLAYBACK_SPEEDS = [0.75, 1, 1.25];
 
 function formatClock(sec) {
@@ -106,123 +111,11 @@ function formatClock(sec) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-/**
- * Mesin musik latar akustik lembut (Web Audio API murni — TANPA suara AI/TTS robotik).
- * Menghasilkan harmoni pad hangat yang sangat pelan dan chime transisi halus per bab.
- */
-function createSoftAmbientEngine() {
-  let ctx = null;
-  let masterGain = null;
-  let intervalId = null;
-  let chordStep = 0;
-
-  // Progresi akor lembut (Cmaj7 -> Am7 -> Fmaj7 -> G6)
-  const CHORDS = [
-    [261.63, 329.63, 392.0, 493.88],
-    [220.0, 261.63, 329.63, 392.0],
-    [174.61, 220.0, 261.63, 329.63],
-    [196.0, 246.94, 293.66, 329.63],
-  ];
-
-  function ensureContext() {
-    if (typeof window === 'undefined') return null;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!ctx) {
-      ctx = new AudioCtx();
-      masterGain = ctx.createGain();
-      masterGain.gain.value = 0.0001;
-      masterGain.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    return ctx;
-  }
-
-  function triggerWarmChord() {
-    const audioCtx = ensureContext();
-    if (!audioCtx || !masterGain) return;
-    const now = audioCtx.currentTime;
-    const notes = CHORDS[chordStep % CHORDS.length];
-    chordStep += 1;
-
-    notes.forEach((freq, idx) => {
-      const osc = audioCtx.createOscillator();
-      const noteGain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.04);
-
-      noteGain.gain.setValueAtTime(0.0001, now + idx * 0.04);
-      noteGain.gain.exponentialRampToValueAtTime(0.014, now + idx * 0.04 + 0.55);
-      noteGain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.04 + 3.4);
-
-      osc.connect(noteGain);
-      noteGain.connect(masterGain);
-      osc.start(now + idx * 0.04);
-      osc.stop(now + idx * 0.04 + 3.5);
-    });
-  }
-
-  return {
-    start() {
-      const audioCtx = ensureContext();
-      if (!audioCtx || !masterGain) return;
-      masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
-      masterGain.gain.setTargetAtTime(1, audioCtx.currentTime, 0.25);
-      if (!intervalId) {
-        triggerWarmChord();
-        intervalId = window.setInterval(triggerWarmChord, 3400);
-      }
-    },
-    playStepChime() {
-      const audioCtx = ensureContext();
-      if (!audioCtx || !masterGain) return;
-      const now = audioCtx.currentTime;
-      [523.25, 659.25].forEach((freq, i) => {
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + i * 0.07);
-        g.gain.setValueAtTime(0.0001, now + i * 0.07);
-        g.gain.exponentialRampToValueAtTime(0.022, now + i * 0.07 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.07 + 0.34);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now + i * 0.07);
-        osc.stop(now + i * 0.07 + 0.36);
-      });
-    },
-    stop() {
-      if (intervalId) {
-        window.clearInterval(intervalId);
-        intervalId = null;
-      }
-      if (ctx && masterGain) {
-        try {
-          masterGain.gain.cancelScheduledValues(ctx.currentTime);
-          masterGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.12);
-        } catch {
-          // ignore
-        }
-      }
-    },
-    dispose() {
-      this.stop();
-      if (ctx) {
-        ctx.close().catch(() => {});
-        ctx = null;
-        masterGain = null;
-      }
-    },
-  };
-}
-
 function buildFullGuidePlainText() {
   const header = [
     'PANDUAN VIDEO PENGGUNAAN SISTEM ADMINISTRASI PERSURATAN',
     'SMK TELKOM PURWOKERTO',
-    `Total Durasi Video: ${formatClock(TOTAL_VIDEO_SECONDS)} (5 Tahap Utama)`,
+    `Total Durasi Video: ${formatClock(DEFAULT_TOTAL_VIDEO_SECONDS)} (5 Tahap Utama + Dubbing Suara)`,
     '====================================================================',
     '',
   ].join('\n');
@@ -555,16 +448,20 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
   const [sceneIndex, setSceneIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [musicOn, setMusicOn] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [totalDurationSec, setTotalDurationSec] = useState(DEFAULT_TOTAL_VIDEO_SECONDS);
   const [copiedScript, setCopiedScript] = useState(false);
 
-  // Refs untuk update timeline 60fps langsung ke DOM (ZERO React re-render per frame!)
+  // Refs untuk update timeline 60fps & pemutar dubbing MP3 preloaded (anti putus-putus!)
   const progressFillRef = useRef(null);
   const clockRef = useRef(null);
   const sceneElapsedRef = useRef(0);
   const sceneIndexRef = useRef(0);
   const playbackRateRef = useRef(1);
-  const ambientRef = useRef(null);
+  const sceneDurationsRef = useRef(VIDEO_SCENES.map((s) => s.duration));
+  const audioPoolRef = useRef([]);
+  const advanceTimeoutRef = useRef(null);
 
   useEffect(() => {
     sceneIndexRef.current = sceneIndex;
@@ -572,52 +469,198 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
 
   useEffect(() => {
     playbackRateRef.current = playbackRate;
+    const currentAudio = audioPoolRef.current[sceneIndexRef.current];
+    if (currentAudio) {
+      currentAudio.playbackRate = playbackRate;
+    }
   }, [playbackRate]);
 
-  // Inisialisasi & pembersihan mesin musik akustik lembut
-  useEffect(() => {
-    ambientRef.current = createSoftAmbientEngine();
-    return () => {
-      ambientRef.current?.dispose();
-      ambientRef.current = null;
-    };
+  const stopAllDubbing = useCallback((resetTime = false) => {
+    if (advanceTimeoutRef.current) {
+      window.clearTimeout(advanceTimeoutRef.current);
+      advanceTimeoutRef.current = null;
+    }
+    audioPoolRef.current.forEach((audio) => {
+      if (!audio) return;
+      try {
+        audio.pause();
+        if (resetTime) audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    });
   }, []);
 
-  // Sinkronkan musik lembut dengan status putar
-  useEffect(() => {
-    if (visible && activeMode === 'video' && isPlaying && musicOn) {
-      ambientRef.current?.start();
-    } else {
-      ambientRef.current?.stop();
-    }
-  }, [visible, activeMode, isPlaying, musicOn]);
+  const getTotalSeconds = useCallback(
+    () => sceneDurationsRef.current.reduce((sum, d) => sum + d, 0),
+    []
+  );
 
-  // Reset rapi saat modal dibuka/ditutup
+  const updateDomTimeline = useCallback(
+    (idx, localElapsed) => {
+      const durations = sceneDurationsRef.current;
+      const totalAll = Math.max(1, durations.reduce((sum, d) => sum + d, 0));
+      const completedBefore = durations.slice(0, idx).reduce((sum, d) => sum + d, 0);
+      const totalNow = Math.min(totalAll, completedBefore + localElapsed);
+      const ratio = Math.min(1, Math.max(0, totalNow / totalAll));
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${ratio})`;
+      }
+      if (clockRef.current) {
+        clockRef.current.textContent = formatClock(totalNow);
+      }
+    },
+    []
+  );
+
+  // Preload ke-5 file audio MP3 sekaligus saat modal dibuka agar perpindahan bab mulus tanpa jeda
   useEffect(() => {
     if (!visible) {
-      ambientRef.current?.stop();
-      return;
+      stopAllDubbing(true);
+      setAutoplayBlocked(false);
+      return undefined;
     }
+
+    if (audioPoolRef.current.length === 0 && typeof Audio !== 'undefined') {
+      audioPoolRef.current = VIDEO_SCENES.map((scene, idx) => {
+        const audio = new Audio(scene.audioUrl);
+        audio.preload = 'auto';
+        audio.addEventListener('loadedmetadata', () => {
+          if (Number.isFinite(audio.duration) && audio.duration > 1) {
+            sceneDurationsRef.current[idx] = audio.duration;
+            setTotalDurationSec(
+              sceneDurationsRef.current.reduce((sum, d) => sum + d, 0)
+            );
+          }
+        });
+        return audio;
+      });
+    }
+
     setActiveMode('video');
     setSceneIndex(0);
     sceneIndexRef.current = 0;
     sceneElapsedRef.current = 0;
+    setAutoplayBlocked(false);
     setIsPlaying(true);
-  }, [visible]);
 
-  const updateDomTimeline = useCallback((idx, localElapsed) => {
-    const completedBefore = VIDEO_SCENES.slice(0, idx).reduce((sum, s) => sum + s.duration, 0);
-    const totalNow = Math.min(TOTAL_VIDEO_SECONDS, completedBefore + localElapsed);
-    const ratio = Math.min(1, Math.max(0, totalNow / TOTAL_VIDEO_SECONDS));
-    if (progressFillRef.current) {
-      progressFillRef.current.style.transform = `scaleX(${ratio})`;
-    }
-    if (clockRef.current) {
-      clockRef.current.textContent = formatClock(totalNow);
-    }
-  }, []);
+    return () => {
+      stopAllDubbing(false);
+    };
+  }, [visible, stopAllDubbing]);
 
-  // Loop 60fps mulus langsung ke DOM ref (tidak memicu React re-render!)
+  // Bersihkan seluruh pool audio saat komponen unmount
+  useEffect(() => {
+    return () => {
+      stopAllDubbing(true);
+      audioPoolRef.current = [];
+    };
+  }, [stopAllDubbing]);
+
+  // Sinkronisasi pemutaran dubbing suara MP3 dengan bab aktif (master clock anti-kepotong!)
+  useEffect(() => {
+    if (!visible || activeMode !== 'video') {
+      stopAllDubbing(false);
+      return undefined;
+    }
+
+    const activeAudio = audioPoolRef.current[sceneIndex];
+    // Hentikan audio bab lain terlebih dahulu
+    audioPoolRef.current.forEach((audio, idx) => {
+      if (!audio || idx === sceneIndex) return;
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    });
+
+    if (advanceTimeoutRef.current) {
+      window.clearTimeout(advanceTimeoutRef.current);
+      advanceTimeoutRef.current = null;
+    }
+
+    if (!activeAudio || !voiceOn) {
+      if (activeAudio) {
+        try {
+          activeAudio.pause();
+        } catch {
+          // ignore
+        }
+      }
+      setAutoplayBlocked(false);
+      return undefined;
+    }
+
+    activeAudio.playbackRate = playbackRateRef.current;
+
+    const handleEnded = () => {
+      const idx = sceneIndexRef.current;
+      const dur = Number.isFinite(activeAudio.duration)
+        ? activeAudio.duration
+        : sceneDurationsRef.current[idx];
+      sceneElapsedRef.current = dur;
+      updateDomTimeline(idx, dur);
+
+      if (idx < VIDEO_SCENES.length - 1) {
+        // Jeda napas halus 450ms antar bab agar narasi terdengar sangat natural
+        advanceTimeoutRef.current = window.setTimeout(() => {
+          sceneElapsedRef.current = 0;
+          sceneIndexRef.current = idx + 1;
+          updateDomTimeline(idx + 1, 0);
+          setSceneIndex(idx + 1);
+        }, 450);
+      } else {
+        setIsPlaying(false);
+      }
+    };
+
+    activeAudio.addEventListener('ended', handleEnded);
+
+    if (isPlaying) {
+      const targetStart = Math.max(
+        0,
+        Math.min(
+          sceneElapsedRef.current,
+          Number.isFinite(activeAudio.duration) ? Math.max(0, activeAudio.duration - 0.1) : sceneElapsedRef.current
+        )
+      );
+      if (Math.abs((activeAudio.currentTime || 0) - targetStart) > 0.35) {
+        try {
+          activeAudio.currentTime = targetStart;
+        } catch {
+          // ignore if metadata not yet loaded
+        }
+      }
+      const playPromise = activeAudio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            setAutoplayBlocked(false);
+          })
+          .catch(() => {
+            setAutoplayBlocked(true);
+          });
+      }
+    } else {
+      try {
+        activeAudio.pause();
+      } catch {
+        // ignore
+      }
+    }
+
+    return () => {
+      activeAudio.removeEventListener('ended', handleEnded);
+      if (advanceTimeoutRef.current) {
+        window.clearTimeout(advanceTimeoutRef.current);
+        advanceTimeoutRef.current = null;
+      }
+    };
+  }, [visible, activeMode, sceneIndex, isPlaying, voiceOn, stopAllDubbing, updateDomTimeline]);
+
+  // Loop 60fps mulus langsung ke DOM ref (sinkron dengan waktu audio asli saat dubbing aktif)
   useEffect(() => {
     if (!visible || activeMode !== 'video') return undefined;
     updateDomTimeline(sceneIndexRef.current, sceneElapsedRef.current);
@@ -631,21 +674,34 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
       lastTs = now;
 
       const idx = sceneIndexRef.current;
-      const scene = VIDEO_SCENES[idx];
-      if (!scene) return;
+      const activeAudio = audioPoolRef.current[idx];
+      const audioPlaying =
+        voiceOn &&
+        activeAudio &&
+        !activeAudio.paused &&
+        !activeAudio.ended &&
+        Number.isFinite(activeAudio.currentTime);
 
+      if (audioPlaying) {
+        sceneElapsedRef.current = activeAudio.currentTime;
+        updateDomTimeline(idx, activeAudio.currentTime);
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      // Fallback timer halus saat mode Bisu (tanpa suara) atau saat audio belum dimulai
+      const sceneDur = sceneDurationsRef.current[idx] || VIDEO_SCENES[idx]?.duration || 10;
       const nextElapsed = sceneElapsedRef.current + dt * playbackRateRef.current;
-      if (nextElapsed >= scene.duration) {
+      if (nextElapsed >= sceneDur) {
         if (idx < VIDEO_SCENES.length - 1) {
           sceneElapsedRef.current = 0;
           sceneIndexRef.current = idx + 1;
           updateDomTimeline(idx + 1, 0);
-          if (musicOn) ambientRef.current?.playStepChime();
           setSceneIndex(idx + 1);
           return;
         }
-        sceneElapsedRef.current = scene.duration;
-        updateDomTimeline(idx, scene.duration);
+        sceneElapsedRef.current = sceneDur;
+        updateDomTimeline(idx, sceneDur);
         setIsPlaying(false);
         return;
       }
@@ -657,19 +713,30 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [visible, activeMode, isPlaying, sceneIndex, musicOn, updateDomTimeline]);
+  }, [visible, activeMode, isPlaying, sceneIndex, voiceOn, updateDomTimeline]);
 
   const handleJumpScene = useCallback(
     (targetIdx) => {
       const safeIdx = Math.max(0, Math.min(VIDEO_SCENES.length - 1, targetIdx));
+      if (advanceTimeoutRef.current) {
+        window.clearTimeout(advanceTimeoutRef.current);
+        advanceTimeoutRef.current = null;
+      }
+      const nextAudio = audioPoolRef.current[safeIdx];
+      if (nextAudio) {
+        try {
+          nextAudio.currentTime = 0;
+        } catch {
+          // ignore
+        }
+      }
       sceneElapsedRef.current = 0;
       sceneIndexRef.current = safeIdx;
       updateDomTimeline(safeIdx, 0);
       setSceneIndex(safeIdx);
       setIsPlaying(true);
-      if (musicOn) ambientRef.current?.playStepChime();
     },
-    [musicOn, updateDomTimeline]
+    [updateDomTimeline]
   );
 
   // Pintasan keyboard (Esc, Space, Panah Kiri/Kanan)
@@ -677,7 +744,7 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
     if (!visible) return undefined;
     const onKey = (e) => {
       if (e.key === 'Escape') {
-        ambientRef.current?.stop();
+        stopAllDubbing(true);
         onClose?.();
       } else if (e.key === ' ' && activeMode === 'video') {
         e.preventDefault();
@@ -692,16 +759,17 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, activeMode, handleJumpScene, onClose]);
+  }, [visible, activeMode, handleJumpScene, stopAllDubbing, onClose]);
 
   if (!visible) return null;
 
   const currentScene = VIDEO_SCENES[sceneIndex] || VIDEO_SCENES[0];
+  const currentSceneDuration = sceneDurationsRef.current[sceneIndex] || currentScene.duration;
 
   const handleTogglePlay = () => {
     if (
       sceneIndex === VIDEO_SCENES.length - 1 &&
-      sceneElapsedRef.current >= currentScene.duration - 0.05 &&
+      sceneElapsedRef.current >= currentSceneDuration - 0.1 &&
       !isPlaying
     ) {
       handleJumpScene(0);
@@ -710,18 +778,38 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
     setIsPlaying((prev) => !prev);
   };
 
+  const handleEnableAutoplayVoice = () => {
+    const activeAudio = audioPoolRef.current[sceneIndexRef.current];
+    setVoiceOn(true);
+    setAutoplayBlocked(false);
+    setIsPlaying(true);
+    if (activeAudio) {
+      activeAudio.playbackRate = playbackRateRef.current;
+      activeAudio.play().catch(() => {});
+    }
+  };
+
   const handleScrub = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    const targetSec = ratio * TOTAL_VIDEO_SECONDS;
+    const durations = sceneDurationsRef.current;
+    const targetSec = ratio * getTotalSeconds();
 
     let acc = 0;
     for (let i = 0; i < VIDEO_SCENES.length; i += 1) {
-      const dur = VIDEO_SCENES[i].duration;
+      const dur = durations[i] || VIDEO_SCENES[i].duration;
       if (targetSec <= acc + dur || i === VIDEO_SCENES.length - 1) {
         const local = Math.max(0, Math.min(dur, targetSec - acc));
         sceneElapsedRef.current = local;
         sceneIndexRef.current = i;
+        const targetAudio = audioPoolRef.current[i];
+        if (targetAudio) {
+          try {
+            targetAudio.currentTime = local;
+          } catch {
+            // ignore
+          }
+        }
         updateDomTimeline(i, local);
         setSceneIndex(i);
         return;
@@ -741,7 +829,7 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
   };
 
   const handleCloseModal = () => {
-    ambientRef.current?.stop();
+    stopAllDubbing(true);
     onClose?.();
   };
 
@@ -768,7 +856,7 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
                 Video Panduan Portal Persuratan
               </h2>
               <p className="text-[11px] text-zinc-500 hidden sm:block">
-                5 Tahap Singkat · Animasi Mulus 60fps · Tanpa Suara AI
+                5 Tahap Singkat · Animasi Mulus + Dubbing Suara Bahasa Indonesia
               </p>
             </div>
           </div>
@@ -807,16 +895,19 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
             {activeMode === 'video' && (
               <button
                 type="button"
-                onClick={() => setMusicOn((v) => !v)}
-                title={musicOn ? 'Matikan musik latar lembut' : 'Nyalakan musik latar akustik lembut'}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-                  musicOn
+                onClick={() => {
+                  setAutoplayBlocked(false);
+                  setVoiceOn((v) => !v);
+                }}
+                title={voiceOn ? 'Matikan suara dubbing' : 'Nyalakan suara dubbing Bahasa Indonesia'}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
+                  voiceOn
                     ? 'bg-red-50 text-[#CD0B20] border-red-200'
                     : 'bg-white text-zinc-500 border-zinc-200 hover:text-zinc-900'
                 }`}
               >
-                {musicOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">{musicOn ? 'Musik Lembut' : 'Hening'}</span>
+                {voiceOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{voiceOn ? 'Dubbing Aktif' : 'Suara Mati'}</span>
               </button>
             )}
 
@@ -874,7 +965,17 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
               </div>
 
               {/* Strip Subtitle Jelas & Mudah Dibaca */}
-              <div className="rounded-xl bg-white border border-zinc-200/90 px-4 py-3 text-center shadow-2xs">
+              <div className="rounded-xl bg-white border border-zinc-200/90 px-4 py-3 text-center shadow-2xs space-y-2">
+                {autoplayBlocked && voiceOn && (
+                  <button
+                    type="button"
+                    onClick={handleEnableAutoplayVoice}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CD0B20] hover:bg-[#A8091A] text-white text-xs font-semibold transition-colors"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Klik di sini untuk menyalakan suara dubbing</span>
+                  </button>
+                )}
                 <p className="text-xs sm:text-sm text-zinc-800 font-medium leading-relaxed">
                   {currentScene.subtitle}
                 </p>
@@ -896,7 +997,7 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
                   tabIndex={0}
                   aria-label="Posisi pemutaran video"
                   aria-valuemin={0}
-                  aria-valuemax={TOTAL_VIDEO_SECONDS}
+                  aria-valuemax={Math.round(totalDurationSec)}
                   onClick={handleScrub}
                   className="flex-1 h-2 bg-zinc-200 rounded-full overflow-hidden cursor-pointer group relative"
                 >
@@ -907,7 +1008,7 @@ export default function TutorialVideoModal({ open, isOpen, onClose, onStartNow }
                   />
                 </div>
                 <span className="font-mono text-xs font-medium text-zinc-400 tabular-nums w-10 text-right shrink-0">
-                  {formatClock(TOTAL_VIDEO_SECONDS)}
+                  {formatClock(totalDurationSec)}
                 </span>
               </div>
 
