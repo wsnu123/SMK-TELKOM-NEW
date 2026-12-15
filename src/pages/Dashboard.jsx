@@ -2825,7 +2825,7 @@ export default function Dashboard({
       />
 
       {/* Area Utama Kanan dengan Latar Sketsa Arsitektur Gedung SMK Telkom + Efek Cahaya Halus */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen relative isolate overflow-x-clip">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen relative overflow-x-clip">
         {/* Lapisan Latar Belakang Artistik: Grid Arsitektur + Pendaran Cahaya + Sketsa Gedung SMK Telkom */}
         <div
           className="fixed inset-y-0 right-0 left-0 lg:left-[260px] pointer-events-none select-none z-0 overflow-hidden"
@@ -2943,7 +2943,7 @@ export default function Dashboard({
           </div>
         </header>
 
-        <div className="relative z-10 flex-1 flex flex-col justify-between">
+        <div className="relative flex-1 flex flex-col justify-between">
           <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
             <div key={activeView} className="animate-view-enter">
             <Suspense fallback={<DashboardViewFallback />}>
