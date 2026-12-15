@@ -156,6 +156,9 @@ export async function deleteCollectionItem(collectionName, id) {
       headers: JSON_HEADERS,
     }
   );
+  if (res.status === 404) {
+    return { success: true, id, alreadyDeleted: true };
+  }
   return parseJsonResponse(res);
 }
 

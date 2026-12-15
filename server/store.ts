@@ -465,7 +465,8 @@ export function upsertRecord(
 ): StoredRecord {
   const state = getDbState();
   const list = state.collections[name] || [];
-  const idx = list.findIndex((item) => item.id === record.id);
+  const targetId = String(record.id);
+  const idx = list.findIndex((item) => String(item.id) === targetId);
   let nextRows: StoredRecord[];
   if (idx >= 0) {
     nextRows = list.map((item, i) => (i === idx ? { ...item, ...record } : item));
@@ -479,7 +480,12 @@ export function upsertRecord(
 export function deleteRecord(name: CollectionName, id: string): boolean {
   const state = getDbState();
   const list = state.collections[name] || [];
-  const nextRows = list.filter((item) => item.id !== id);
+  const targetId = String(id).trim();
+  const nextRows = list.filter((item) => {
+    if (String(item.id) === targetId) return false;
+    if (name === 'permohonan_tamu' && String(item.kode_tiket || '') === targetId) return false;
+    return true;
+  });
   if (nextRows.length === list.length) return false;
   setCollection(name, nextRows);
   return true;
@@ -488,15 +494,20 @@ export function deleteRecord(name: CollectionName, id: string): boolean {
 export function deleteRekapArsipRecord(id: string): boolean {
   const state = getDbState();
   const list = state.collections.rekap_arsip || [];
-  const target = list.find((item) => item.id === id || item.rekap_id === id);
+  const targetKey = String(id).trim();
+  const target = list.find(
+    (item) => String(item.id) === targetKey || String(item.rekap_id || '') === targetKey
+  );
   if (!target || target.deleted_from_rekap === true) return false;
 
-  const targetId = String(target.id || target.rekap_id || id);
+  const targetId = String(target.id || target.rekap_id || targetKey);
   const nextRows =
     target.sumber_dihapus === true
-      ? list.filter((item) => item.id !== targetId && item.rekap_id !== targetId)
+      ? list.filter(
+          (item) => String(item.id) !== targetId && String(item.rekap_id || '') !== targetId
+        )
       : list.map((item) =>
-          item.id === targetId || item.rekap_id === targetId
+          String(item.id) === targetId || String(item.rekap_id || '') === targetId
             ? {
                 id: targetId,
                 rekap_id: targetId,

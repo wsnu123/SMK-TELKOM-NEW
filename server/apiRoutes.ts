@@ -835,7 +835,12 @@ export function createApiRouter() {
       );
 
       const currentRows = getCollection(col, { includeSecrets: col === 'pegawai' });
-      const existing = currentRows.find((r) => r.id === id) || null;
+      const existing =
+        currentRows.find(
+          (r) =>
+            String(r.id) === id ||
+            (col === 'permohonan_tamu' && String(r.kode_tiket || '') === id)
+        ) || null;
       if (!existing) {
         res.status(404).json({ error: 'Data tidak ditemukan.' });
         return;
@@ -967,9 +972,26 @@ export function createApiRouter() {
       );
 
       const currentRows = getCollection(col);
-      const existing = currentRows.find((r) => r.id === id) || null;
+      const existing =
+        currentRows.find(
+          (r) =>
+            String(r.id) === id ||
+            (col === 'rekap_arsip' && String(r.rekap_id || '') === id) ||
+            (col === 'permohonan_tamu' && String(r.kode_tiket || '') === id)
+        ) || null;
+
       if (!existing) {
-        res.status(404).json({ error: 'Data tidak ditemukan.' });
+        const isProtectedCol =
+          col === 'pegawai' ||
+          col === 'data_siswa' ||
+          col === 'data_siswa_individu' ||
+          col === 'data_guru';
+        if (isProtectedCol && !isServerCrudAdmin(user)) {
+          res.status(403).json({ error: 'Anda tidak memiliki izin menghapus data ini.' });
+          return;
+        }
+        // DELETE bersifat idempoten: jika data sudah terhapus di cloud / sesi lain, kembalikan sukses agar UI langsung sinkron
+        res.json({ success: true, id, alreadyDeleted: true });
         return;
       }
 
@@ -978,13 +1000,14 @@ export function createApiRouter() {
         return;
       }
 
+      const resolvedId = String(existing.id || id);
       if (col === 'rekap_arsip') {
-        deleteRekapArsipRecord(id);
+        deleteRekapArsipRecord(resolvedId);
       } else {
-        deleteRecord(col, id);
+        deleteRecord(col, resolvedId);
       }
       await flushCollectionsToCloud([col]);
-      res.json({ success: true, id });
+      res.json({ success: true, id: resolvedId });
     })
   );
 

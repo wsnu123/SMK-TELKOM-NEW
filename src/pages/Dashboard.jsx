@@ -576,27 +576,59 @@ export default function Dashboard({
     return undefined;
   }, [activeView, user?.nip, syncLiveServerData]);
 
+  // Sinkronisasi otomatis sessionStorage SWR setiap kali daftar lokal berubah (0ms, tidak pernah memunculkan data terhapus saat refresh)
+  useEffect(() => {
+    if (loading || !user?.nip) return;
+    persistSwrCache({
+      surat_masuk: suratMasukList,
+      surat_keluar: suratKeluarList,
+      pengantar_lomba: pengantarLombaList,
+      dispen_siswa: dispenSiswaList,
+      permohonan_tamu: guestTickets,
+      sertifikat_guru: sertifikatList,
+      disposisi: disposisiList,
+      booking_fasilitas: bookingList,
+      rekap_arsip: rekapArsipList,
+    });
+  }, [
+    loading,
+    user?.nip,
+    persistSwrCache,
+    suratMasukList,
+    suratKeluarList,
+    pengantarLombaList,
+    dispenSiswaList,
+    guestTickets,
+    sertifikatList,
+    disposisiList,
+    bookingList,
+    rekapArsipList,
+  ]);
+
   const handleDeleteRekapArsip = useCallback(
     async (item) => {
       if (!canManageCrud) return;
-      const targetId = item?.id || item?.rekap_id;
+      const targetId = String(item?.id || item?.rekap_id || '');
       if (!targetId) return;
+      const snapshot = rekapArsipList;
+      // Optimistic 0ms UI update
+      setRekapArsipList((prev) =>
+        prev.filter((r) => String(r.id || r.rekap_id || '') !== targetId)
+      );
+      showToast(
+        'success',
+        `Arsip "${item.perihal_rekap || item.nomor_resmi || 'dokumen'}" berhasil dihapus dari Rekapitulasi.`
+      );
       try {
         await deleteCollectionItem('rekap_arsip', targetId);
-        setRekapArsipList((prev) =>
-          prev.filter((r) => (r.id || r.rekap_id) !== targetId)
-        );
-        showToast(
-          'success',
-          `Arsip "${item.perihal_rekap || item.nomor_resmi || 'dokumen'}" berhasil dihapus dari Rekapitulasi.`
-        );
       } catch (error) {
         console.error('Gagal menghapus data rekapitulasi:', error);
+        setRekapArsipList(snapshot);
         showToast('error', error?.message || 'Gagal menghapus data dari Rekapitulasi.');
         throw error;
       }
     },
-    [canManageCrud, showToast]
+    [canManageCrud, rekapArsipList, showToast]
   );
 
   // Nomor urut & pratinjau otomatis
@@ -994,24 +1026,27 @@ export default function Dashboard({
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setIsDeleting(true);
-    const isMasuk = deleteTarget.mode === 'masuk';
+    const target = deleteTarget;
+    const isMasuk = target.mode === 'masuk';
     const colName = isMasuk ? 'surat_masuk' : 'surat_keluar';
     const setList = isMasuk ? setSuratMasukList : setSuratKeluarList;
+    const snapshot = isMasuk ? suratMasukList : suratKeluarList;
+    const targetId = String(target.item.id);
+
+    // Optimistic 0ms: tutup modal & hapus dari layar seketika (satset tanpa jeda)
+    setDeleteTarget(null);
+    setList((prev) => prev.filter((item) => String(item.id) !== targetId));
+    showToast(
+      'success',
+      `Agenda ${target.item.nomor_surat || target.item.perihal || ''} berhasil dihapus.`
+    );
 
     try {
-      await deleteCollectionItem(colName, deleteTarget.item.id);
-      setList((prev) => prev.filter((item) => item.id !== deleteTarget.item.id));
-      showToast(
-        'success',
-        `Agenda ${deleteTarget.item.nomor_surat || deleteTarget.item.perihal || ''} berhasil dihapus.`
-      );
-      setDeleteTarget(null);
+      await deleteCollectionItem(colName, targetId);
     } catch (error) {
       console.error('Gagal menghapus agenda:', error);
+      setList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus data agenda.');
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -1304,12 +1339,15 @@ export default function Dashboard({
   };
 
   const handleDeleteDisposisi = async (item) => {
+    const snapshot = disposisiList;
+    const targetId = String(item.id);
+    setDisposisiList((prev) => prev.filter((d) => String(d.id) !== targetId));
+    showToast('success', `Disposisi ${item.nomor_surat} berhasil dihapus.`);
     try {
-      await deleteCollectionItem('disposisi', item.id);
-      setDisposisiList((prev) => prev.filter((d) => d.id !== item.id));
-      showToast('success', `Disposisi ${item.nomor_surat} berhasil dihapus.`);
+      await deleteCollectionItem('disposisi', targetId);
     } catch (error) {
       console.error('Gagal menghapus disposisi:', error);
+      setDisposisiList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus data disposisi.');
     }
   };
@@ -1836,12 +1874,19 @@ export default function Dashboard({
   };
 
   const handleDeleteGuestTicket = async (ticket) => {
+    const snapshot = guestTickets;
+    const targetId = String(ticket.id || ticket.kode_tiket);
+    setGuestTickets((prev) =>
+      prev.filter(
+        (t) => String(t.id || '') !== targetId && String(t.kode_tiket || '') !== String(ticket.kode_tiket || '')
+      )
+    );
+    showToast('success', `Tiket ${ticket.kode_tiket} berhasil dihapus.`);
     try {
-      await deleteCollectionItem('permohonan_tamu', ticket.id || ticket.kode_tiket);
-      setGuestTickets((prev) => prev.filter((t) => t.kode_tiket !== ticket.kode_tiket));
-      showToast('success', `Tiket ${ticket.kode_tiket} dihapus.`);
+      await deleteCollectionItem('permohonan_tamu', targetId);
     } catch (error) {
       console.error('Gagal menghapus tiket tamu:', error);
+      setGuestTickets(snapshot);
       showToast('error', error?.message || 'Gagal menghapus tiket tamu.');
     }
   };
@@ -2209,11 +2254,14 @@ export default function Dashboard({
   };
 
   const handleDeleteSertifikat = async (target) => {
+    const snapshot = sertifikatList;
+    const targetId = String(target.id);
+    setSertifikatList((prev) => prev.filter((s) => String(s.id) !== targetId));
+    showToast('success', `Sertifikat "${target.nama_pelatihan}" telah dihapus.`);
     try {
-      await deleteCollectionItem('sertifikat_guru', target.id);
-      setSertifikatList((prev) => prev.filter((s) => s.id !== target.id));
-      showToast('success', `Sertifikat "${target.nama_pelatihan}" telah dihapus.`);
+      await deleteCollectionItem('sertifikat_guru', targetId);
     } catch (error) {
+      setSertifikatList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus sertifikat.');
     }
   };
@@ -2290,11 +2338,14 @@ export default function Dashboard({
   };
 
   const handleDeletePengantarLomba = async (target) => {
+    const snapshot = pengantarLombaList;
+    const targetId = String(target.id);
+    setPengantarLombaList((prev) => prev.filter((item) => String(item.id) !== targetId));
+    showToast('success', `Pengajuan Pengantar Lomba/Kegiatan Siswa "${target.perihal}" telah dihapus.`);
     try {
-      await deleteCollectionItem('pengantar_lomba', target.id);
-      setPengantarLombaList((prev) => prev.filter((item) => item.id !== target.id));
-      showToast('success', `Pengajuan Pengantar Lomba/Kegiatan Siswa "${target.perihal}" telah dihapus.`);
+      await deleteCollectionItem('pengantar_lomba', targetId);
     } catch (error) {
+      setPengantarLombaList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus pengantar lomba/kegiatan siswa.');
     }
   };
@@ -2389,11 +2440,14 @@ export default function Dashboard({
   };
 
   const handleDeleteDispenSiswa = async (target) => {
+    const snapshot = dispenSiswaList;
+    const targetId = String(target.id);
+    setDispenSiswaList((prev) => prev.filter((item) => String(item.id) !== targetId));
+    showToast('success', `Pengajuan Surat Dispen Siswa "${target.perihal}" telah dihapus.`);
     try {
-      await deleteCollectionItem('dispen_siswa', target.id);
-      setDispenSiswaList((prev) => prev.filter((item) => item.id !== target.id));
-      showToast('success', `Pengajuan Surat Dispen Siswa "${target.perihal}" telah dihapus.`);
+      await deleteCollectionItem('dispen_siswa', targetId);
     } catch (error) {
+      setDispenSiswaList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus surat dispen siswa.');
     }
   };
@@ -3142,11 +3196,14 @@ export default function Dashboard({
                 onEditSuratMasuk={(surat) => handleOpenEdit('masuk', surat)}
                 onPrintSuratMasuk={(surat) => handlePrintSurat('masuk', surat)}
                 onDeleteSuratMasuk={async (surat) => {
+                  const snapshot = suratMasukList;
+                  const targetId = String(surat.id);
+                  setSuratMasukList((prev) => prev.filter((item) => String(item.id) !== targetId));
+                  showToast('success', `Permintaan surat ${surat.nomor_surat || ''} berhasil dihapus.`);
                   try {
-                    await deleteCollectionItem('surat_masuk', surat.id);
-                    setSuratMasukList((prev) => prev.filter((item) => item.id !== surat.id));
-                    showToast('success', `Permintaan surat ${surat.nomor_surat || ''} berhasil dihapus.`);
+                    await deleteCollectionItem('surat_masuk', targetId);
                   } catch (error) {
+                    setSuratMasukList(snapshot);
                     showToast('error', error?.message || 'Gagal menghapus permintaan surat.');
                   }
                 }}
@@ -3170,11 +3227,14 @@ export default function Dashboard({
                 onForwardTicketToKepsek={handleForwardTicketToKepsek}
                 onPrintSuratMasuk={(surat) => handlePrintSurat('masuk', surat)}
                 onDeleteSuratMasuk={async (surat) => {
+                  const snapshot = suratMasukList;
+                  const targetId = String(surat.id);
+                  setSuratMasukList((prev) => prev.filter((item) => String(item.id) !== targetId));
+                  showToast('success', `Surat masuk ${surat.nomor_surat || ''} berhasil dihapus.`);
                   try {
-                    await deleteCollectionItem('surat_masuk', surat.id);
-                    setSuratMasukList((prev) => prev.filter((item) => item.id !== surat.id));
-                    showToast('success', `Surat masuk ${surat.nomor_surat || ''} berhasil dihapus.`);
+                    await deleteCollectionItem('surat_masuk', targetId);
                   } catch (error) {
+                    setSuratMasukList(snapshot);
                     showToast('error', error?.message || 'Gagal menghapus surat masuk.');
                   }
                 }}
@@ -3284,12 +3344,16 @@ export default function Dashboard({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !isDeleting) setDeleteTarget(null);
+            if (e.key === 'Enter' && !isDeleting) handleConfirmDelete();
+          }}
           onClick={() => {
             if (!isDeleting) setDeleteTarget(null);
           }}
         >
           <div
-            className="w-full max-w-md bg-white rounded-xl border border-zinc-200 shadow-2xl overflow-hidden"
+            className="animate-card-reveal w-full max-w-md bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="h-1 w-full bg-[#CD0B20]" aria-hidden="true" />
@@ -3301,7 +3365,7 @@ export default function Dashboard({
                 <p className="text-sm text-zinc-600 leading-relaxed">
                   Anda akan menghapus data bernomor{' '}
                   <span className="font-mono font-semibold text-zinc-900">
-                    {deleteTarget.item.nomor_surat}
+                    {deleteTarget.item.nomor_surat || deleteTarget.item.perihal || 'tanpa nomor'}
                   </span>
                   . Tindakan ini bersifat permanen dan tidak dapat dibatalkan.
                 </p>
@@ -3312,15 +3376,16 @@ export default function Dashboard({
                   type="button"
                   disabled={isDeleting}
                   onClick={() => setDeleteTarget(null)}
-                  className="px-4 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-xl transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
+                  autoFocus
                   disabled={isDeleting}
                   onClick={handleConfirmDelete}
-                  className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
+                  className="telkom-sheen inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-xl shadow-[0_8px_18px_-6px_rgba(205,11,32,0.5)] transition-all disabled:opacity-60 cursor-pointer"
                 >
                   {isDeleting ? (
                     <>
