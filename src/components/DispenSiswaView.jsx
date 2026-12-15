@@ -73,7 +73,7 @@ function createEmptyForm() {
     perihal: 'Rekomendasi Dispensasi / Izin',
     penerima_tujuan: '',
     nama_sekolah: 'SMK Telkom Purwokerto',
-    tempat_tujuan: 'Di tempat',
+    tempat_tujuan: 'di Tempat',
     nama_kegiatan: '',
     penyelenggara: '',
     tanggal_kegiatan: '',
@@ -211,7 +211,7 @@ export default function DispenSiswaView({
       perihal: item.perihal || 'Rekomendasi Dispensasi / Izin',
       penerima_tujuan: item.penerima_tujuan || '',
       nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
-      tempat_tujuan: item.tempat_tujuan || 'Di tempat',
+      tempat_tujuan: 'di Tempat',
       nama_kegiatan: item.nama_kegiatan || '',
       penyelenggara: item.penyelenggara || '',
       tanggal_kegiatan: item.tanggal_kegiatan || '',
@@ -294,7 +294,7 @@ export default function DispenSiswaView({
         perihal: form.perihal.trim() || 'Rekomendasi Dispensasi / Izin',
         penerima_tujuan: form.penerima_tujuan.trim(),
         nama_sekolah: form.nama_sekolah.trim(),
-        tempat_tujuan: form.tempat_tujuan.trim() || 'di Tempat',
+        tempat_tujuan: 'di Tempat',
         nama_kegiatan: form.nama_kegiatan.trim(),
         penyelenggara: form.penyelenggara.trim(),
         tanggal_kegiatan: form.tanggal_kegiatan.trim(),
@@ -546,16 +546,15 @@ export default function DispenSiswaView({
 
             <div className="lg:col-span-2">
               <label htmlFor="ds-tempat-tujuan" className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                Keterangan Tempat
+                Tempat Tujuan
               </label>
               <input
                 id="ds-tempat-tujuan"
                 type="text"
-                value={form.tempat_tujuan}
-                onChange={(e) => handleFieldChange('tempat_tujuan', e.target.value)}
-                onBlur={() => handleFieldBlur('tempat_tujuan')}
-                placeholder="Di tempat"
-                className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
+                readOnly
+                value="di Tempat"
+                aria-readonly="true"
+                className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 bg-zinc-100/80 text-zinc-600 cursor-not-allowed outline-none"
               />
             </div>
           </div>

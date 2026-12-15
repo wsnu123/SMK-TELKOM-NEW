@@ -41,7 +41,6 @@ import { resolveJudulSurat } from '../utils/exportAndPrint';
 import {
   formatDateText,
   formatSentenceCase,
-  formatTempatTujuan,
   formatTimeText,
   formatTitleCase,
   normalizeWhitespaceAndPunctuation,
@@ -206,6 +205,11 @@ function getStatusBadgeMeta(rawStatus) {
 
 const ADMIN_STATUS_OPTIONS = ['Menunggu Diproses', 'Disetujui', 'Selesai', 'Ditolak'];
 
+const PERIHAL_PENGANTAR_OPTIONS = [
+  'Surat Pengantar Lomba',
+  'Surat Pengantar Kegiatan',
+];
+
 function buildTujuanPengajuanLabel(tujuanPengajuan, tujuanWakaUnits = [], wakaList = []) {
   if (tujuanPengajuan !== 'waka_super_admin') return 'Petugas Administrasi';
   const units = Array.isArray(tujuanWakaUnits) ? tujuanWakaUnits.filter(Boolean) : [];
@@ -245,9 +249,11 @@ export default function SuratKeluarPengajuanView({
   onNavigate,
   onSubmitPengajuan,
   onProcessPengajuan,
+  onCreatePengantarLomba,
   onProcessPengantarLomba,
   onDeletePengantarLomba,
   onPrintPengantarLomba,
+  onCreateDispenSiswa,
   onProcessDispenSiswa,
   onDeleteDispenSiswa,
   onPrintDispenSiswa,
@@ -361,7 +367,7 @@ export default function SuratKeluarPengajuanView({
   const [lombaEdit, setLombaEdit] = useState({
     kota_surat: 'Purwokerto',
     tgl_surat: getTodayIso(),
-    perihal: '',
+    perihal: 'Surat Pengantar Lomba',
     penerima_tujuan: '',
     tempat_tujuan: 'di Tempat',
     nama_kegiatan: '',
@@ -372,6 +378,7 @@ export default function SuratKeluarPengajuanView({
     tahun_pelajaran: '2026/2027',
     daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
   });
+  const [lombaError, setLombaError] = useState('');
   const [savingLomba, setSavingLomba] = useState(false);
   const [deleteLombaTarget, setDeleteLombaTarget] = useState(null);
   const [deletingLomba, setDeletingLomba] = useState(false);
@@ -392,15 +399,16 @@ export default function SuratKeluarPengajuanView({
     lampiran: '-',
     perihal: 'Rekomendasi Dispensasi / Izin',
     penerima_tujuan: '',
-    tempat_tujuan: 'Di tempat',
+    tempat_tujuan: 'di Tempat',
     nama_sekolah: 'SMK Telkom Purwokerto',
     nama_kegiatan: '',
     penyelenggara: '',
     tanggal_kegiatan: '',
-    waktu_kegiatan: '',
+    waktu_kegiatan: '08.00 WIB s.d. Selesai',
     tempat_kegiatan: '',
     daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
   });
+  const [dispenError, setDispenError] = useState('');
   const [savingDispen, setSavingDispen] = useState(false);
   const [deleteDispenTarget, setDeleteDispenTarget] = useState(null);
   const [deletingDispen, setDeletingDispen] = useState(false);
@@ -1090,8 +1098,43 @@ export default function SuratKeluarPengajuanView({
     });
   };
 
+  const openCreateLombaModal = () => {
+    const today = getTodayIso();
+    const pair = buildNextLombaPair({ unit_pengirim: 'Kesiswaan/SIS', tgl_surat: today }, today);
+    setLombaTarget({
+      _isCreate: true,
+      perihal: 'Surat Pengantar Lomba',
+      nama_pemohon: user?.nama || 'Petugas Administrasi',
+      nip_pemohon: user?.nip || '',
+      tgl_surat: today,
+      kota_surat: 'Purwokerto',
+      penerima_tujuan: '',
+    });
+    setLombaStatus('Disetujui');
+    setLombaNoUrut(pair.no_urut);
+    setLombaNomor(pair.nomor_surat);
+    setLombaNote('');
+    setLombaError('');
+    setLombaSig(createDefaultPenandatangan({ tgl_penandatanganan: today }));
+    setLombaEdit({
+      kota_surat: 'Purwokerto',
+      tgl_surat: today,
+      perihal: 'Surat Pengantar Lomba',
+      penerima_tujuan: '',
+      tempat_tujuan: 'di Tempat',
+      nama_kegiatan: '',
+      tanggal_kegiatan: '',
+      lokasi_1: '',
+      lokasi_2: '',
+      nama_sekolah: 'SMK Telkom Purwokerto',
+      tahun_pelajaran: '2026/2027',
+      daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
+    });
+  };
+
   const openLombaModal = (item) => {
     setLombaTarget(item);
+    setLombaError('');
     const currentStatus = item.status_surat || 'Menunggu ACC';
     setLombaStatus(currentStatus === 'Menunggu ACC' ? 'Disetujui' : currentStatus);
     if (item.nomor_surat) {
@@ -1120,9 +1163,11 @@ export default function SuratKeluarPengajuanView({
     setLombaEdit({
       kota_surat: item.kota_surat || 'Purwokerto',
       tgl_surat: item.tgl_surat || getTodayIso(),
-      perihal: item.perihal || '',
+      perihal: PERIHAL_PENGANTAR_OPTIONS.includes(item.perihal)
+        ? item.perihal
+        : 'Surat Pengantar Lomba',
       penerima_tujuan: item.penerima_tujuan || '',
-      tempat_tujuan: item.tempat_tujuan || 'di Tempat',
+      tempat_tujuan: 'di Tempat',
       nama_kegiatan: item.nama_kegiatan || '',
       tanggal_kegiatan: item.tanggal_kegiatan || '',
       lokasi_1: item.lokasi_1 || '',
@@ -1145,13 +1190,17 @@ export default function SuratKeluarPengajuanView({
 
   const buildEditedLombaPayload = () => {
     const cleanPeserta = normalizeDaftarPeserta(lombaEdit.daftar_peserta);
+    const resolvedPerihal = PERIHAL_PENGANTAR_OPTIONS.includes(lombaEdit.perihal)
+      ? lombaEdit.perihal
+      : 'Surat Pengantar Lomba';
     return {
+      jenis_template: 'pengantar_lomba',
       kota_surat: formatTitleCase(lombaEdit.kota_surat) || 'Purwokerto',
       tgl_surat: lombaEdit.tgl_surat || lombaTarget?.tgl_surat || getTodayIso(),
-      perihal: formatTitleCase(lombaEdit.perihal) || lombaTarget?.perihal || '',
+      perihal: resolvedPerihal,
       penerima_tujuan:
         formatTitleCase(lombaEdit.penerima_tujuan) || lombaTarget?.penerima_tujuan || '',
-      tempat_tujuan: formatTempatTujuan(lombaEdit.tempat_tujuan) || 'di Tempat',
+      tempat_tujuan: 'di Tempat',
       nama_kegiatan:
         formatTitleCase(lombaEdit.nama_kegiatan) || lombaTarget?.nama_kegiatan || '',
       tanggal_kegiatan:
@@ -1161,16 +1210,40 @@ export default function SuratKeluarPengajuanView({
       nama_sekolah: formatTitleCase(lombaEdit.nama_sekolah) || 'SMK Telkom Purwokerto',
       tahun_pelajaran: String(lombaEdit.tahun_pelajaran || '').trim() || '2026/2027',
       daftar_peserta: cleanPeserta,
+      unit_pengirim: lombaTarget?.unit_pengirim || 'Kesiswaan/SIS',
     };
   };
 
   const handleSaveLombaAcc = async (e) => {
     e.preventDefault();
-    if (!lombaTarget || !onProcessPengantarLomba || !canManageCrud) return;
+    if (!lombaTarget || !canManageCrud) return;
+    const editedFields = buildEditedLombaPayload();
+    if (lombaTarget._isCreate) {
+      if (editedFields.penerima_tujuan.length < 2) {
+        setLombaError('Kepada Yth. (Panitia / Instansi Tujuan) wajib diisi.');
+        return;
+      }
+      if (editedFields.nama_kegiatan.length < 3) {
+        setLombaError('Nama Kegiatan / Kompetisi wajib diisi.');
+        return;
+      }
+      if (editedFields.tanggal_kegiatan.length < 2) {
+        setLombaError('Tanggal Kegiatan wajib diisi.');
+        return;
+      }
+      if (editedFields.lokasi_1.length < 2) {
+        setLombaError('Lokasi Kegiatan 1 wajib diisi.');
+        return;
+      }
+      if (editedFields.daftar_peserta.length === 0) {
+        setLombaError('Minimal 1 peserta siswa wajib diisi.');
+        return;
+      }
+    }
+    setLombaError('');
     setSavingLomba(true);
     try {
-      const editedFields = buildEditedLombaPayload();
-      await onProcessPengantarLomba(lombaTarget, {
+      const fullPayload = {
         ...editedFields,
         status_surat: lombaStatus,
         no_urut: lombaNoUrut.trim(),
@@ -1181,7 +1254,12 @@ export default function SuratKeluarPengajuanView({
         jabatan_penandatangan: lombaSig.jabatan_penandatangan,
         nama_penandatangan: lombaSig.nama_penandatangan,
         nip_penandatangan: lombaSig.nip_penandatangan,
-      });
+      };
+      if (lombaTarget._isCreate && onCreatePengantarLomba) {
+        await onCreatePengantarLomba(fullPayload);
+      } else if (onProcessPengantarLomba) {
+        await onProcessPengantarLomba(lombaTarget, fullPayload);
+      }
       setLombaTarget(null);
     } finally {
       setSavingLomba(false);
@@ -1223,8 +1301,45 @@ export default function SuratKeluarPengajuanView({
     });
   };
 
+  const openCreateDispenModal = () => {
+    const today = getTodayIso();
+    const pair = buildNextDispenPair({ unit_pengirim: 'Kesiswaan/SIS', tgl_surat: today }, today);
+    setDispenTarget({
+      _isCreate: true,
+      perihal: 'Rekomendasi Dispensasi / Izin',
+      nama_pemohon: user?.nama || 'Petugas Administrasi',
+      nip_pemohon: user?.nip || '',
+      tgl_surat: today,
+      kota_surat: 'Purwokerto',
+      penerima_tujuan: '',
+    });
+    setDispenStatus('Disetujui');
+    setDispenNoUrut(pair.no_urut);
+    setDispenNomor(pair.nomor_surat);
+    setDispenKeterangan('');
+    setDispenNote('');
+    setDispenError('');
+    setDispenSig(createDefaultPenandatangan({ tgl_penandatanganan: today }));
+    setDispenEdit({
+      kota_surat: 'Purwokerto',
+      tgl_surat: today,
+      lampiran: '-',
+      perihal: 'Rekomendasi Dispensasi / Izin',
+      penerima_tujuan: '',
+      tempat_tujuan: 'di Tempat',
+      nama_sekolah: 'SMK Telkom Purwokerto',
+      nama_kegiatan: '',
+      penyelenggara: '',
+      tanggal_kegiatan: '',
+      waktu_kegiatan: '08.00 WIB s.d. Selesai',
+      tempat_kegiatan: '',
+      daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
+    });
+  };
+
   const openDispenModal = (item) => {
     setDispenTarget(item);
+    setDispenError('');
     const currentStatus = item.status_surat || 'Menunggu ACC';
     setDispenStatus(currentStatus === 'Menunggu ACC' ? 'Disetujui' : currentStatus);
     if (item.nomor_surat) {
@@ -1261,7 +1376,7 @@ export default function SuratKeluarPengajuanView({
       lampiran: item.lampiran || '-',
       perihal: item.perihal || 'Rekomendasi Dispensasi / Izin',
       penerima_tujuan: item.penerima_tujuan || '',
-      tempat_tujuan: item.tempat_tujuan || 'Di tempat',
+      tempat_tujuan: 'di Tempat',
       nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
       nama_kegiatan: item.nama_kegiatan || '',
       penyelenggara: item.penyelenggara || '',
@@ -1285,6 +1400,7 @@ export default function SuratKeluarPengajuanView({
   const buildEditedDispenPayload = () => {
     const cleanPeserta = normalizeDaftarPeserta(dispenEdit.daftar_peserta);
     return {
+      jenis_template: 'dispen_siswa',
       kota_surat: formatTitleCase(dispenEdit.kota_surat) || 'Purwokerto',
       tgl_surat: dispenEdit.tgl_surat || dispenTarget?.tgl_surat || getTodayIso(),
       lampiran: String(dispenEdit.lampiran || '').trim() || '-',
@@ -1293,7 +1409,7 @@ export default function SuratKeluarPengajuanView({
         dispenTarget?.perihal ||
         'Rekomendasi Dispensasi / Izin',
       penerima_tujuan: formatTitleCase(dispenEdit.penerima_tujuan) || '',
-      tempat_tujuan: formatTempatTujuan(dispenEdit.tempat_tujuan) || 'Di tempat',
+      tempat_tujuan: 'di Tempat',
       nama_sekolah: formatTitleCase(dispenEdit.nama_sekolah) || 'SMK Telkom Purwokerto',
       nama_kegiatan:
         formatTitleCase(dispenEdit.nama_kegiatan) || dispenTarget?.nama_kegiatan || '',
@@ -1305,16 +1421,40 @@ export default function SuratKeluarPengajuanView({
         : '',
       tempat_kegiatan: formatTitleCase(dispenEdit.tempat_kegiatan) || '',
       daftar_peserta: cleanPeserta,
+      unit_pengirim: dispenTarget?.unit_pengirim || 'Kesiswaan/SIS',
     };
   };
 
   const handleSaveDispenAcc = async (e) => {
     e.preventDefault();
-    if (!dispenTarget || !onProcessDispenSiswa || !canManageCrud) return;
+    if (!dispenTarget || !canManageCrud) return;
+    const editedFields = buildEditedDispenPayload();
+    if (dispenTarget._isCreate) {
+      if (editedFields.penerima_tujuan.length < 2) {
+        setDispenError('Kepada Yth. (Guru / Kelas) wajib diisi.');
+        return;
+      }
+      if (editedFields.nama_kegiatan.length < 3) {
+        setDispenError('Nama Kegiatan / Lomba wajib diisi.');
+        return;
+      }
+      if (editedFields.tanggal_kegiatan.length < 2) {
+        setDispenError('Hari / Tanggal Kegiatan wajib diisi.');
+        return;
+      }
+      if (editedFields.tempat_kegiatan.length < 2) {
+        setDispenError('Tempat Kegiatan wajib diisi.');
+        return;
+      }
+      if (editedFields.daftar_peserta.length === 0) {
+        setDispenError('Minimal 1 peserta siswa wajib diisi.');
+        return;
+      }
+    }
+    setDispenError('');
     setSavingDispen(true);
     try {
-      const editedFields = buildEditedDispenPayload();
-      await onProcessDispenSiswa(dispenTarget, {
+      const fullPayload = {
         ...editedFields,
         status_surat: dispenStatus,
         no_urut: dispenNoUrut.trim(),
@@ -1328,7 +1468,12 @@ export default function SuratKeluarPengajuanView({
         jabatan_penandatangan: dispenSig.jabatan_penandatangan,
         nama_penandatangan: dispenSig.nama_penandatangan,
         nip_penandatangan: dispenSig.nip_penandatangan,
-      });
+      };
+      if (dispenTarget._isCreate && onCreateDispenSiswa) {
+        await onCreateDispenSiswa(fullPayload);
+      } else if (onProcessDispenSiswa) {
+        await onProcessDispenSiswa(dispenTarget, fullPayload);
+      }
       setDispenTarget(null);
     } finally {
       setSavingDispen(false);
@@ -1391,7 +1536,29 @@ export default function SuratKeluarPengajuanView({
             className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Catat Surat Tugas Manual</span>
+            <span>Buat Surat Tugas</span>
+          </button>
+        )}
+
+        {canManageCrud && isAdminLombaTab && onCreatePengantarLomba && (
+          <button
+            type="button"
+            onClick={openCreateLombaModal}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Buat Pengantar Lomba/Kegiatan</span>
+          </button>
+        )}
+
+        {canManageCrud && isAdminDispenTab && onCreateDispenSiswa && (
+          <button
+            type="button"
+            onClick={openCreateDispenModal}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Buat Surat Dispen Siswa</span>
           </button>
         )}
       </div>
@@ -4265,17 +4432,20 @@ export default function SuratKeluarPengajuanView({
             <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <p className="font-mono text-xs font-semibold text-[#CD0B20]">
-                  EDIT &amp; ACC PENGANTAR LOMBA/KEGIATAN SISWA · {lombaTarget.nama_pemohon || lombaTarget.created_by}
+                  {lombaTarget._isCreate
+                    ? 'BUAT SURAT PENGANTAR LOMBA/KEGIATAN SISWA (PETUGAS ADMINISTRASI)'
+                    : `EDIT & ACC PENGANTAR LOMBA/KEGIATAN SISWA · ${lombaTarget.nama_pemohon || lombaTarget.created_by}`}
                 </p>
                 <h2
                   id="sk-lomba-acc-title"
                   className="font-display text-lg font-bold text-zinc-950 mt-0.5 leading-snug"
                 >
-                  {lombaTarget.perihal}
+                  {lombaTarget._isCreate ? 'Formulir Surat Pengantar Baru' : lombaEdit.perihal || lombaTarget.perihal}
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Kepada Yth. {lombaTarget.penerima_tujuan} · {lombaTarget.kota_surat || 'Purwokerto'},{' '}
-                  {formatTanggalIndo(lombaTarget.tgl_surat)}
+                  {lombaTarget._isCreate
+                    ? 'Isi data surat dan daftar peserta siswa — langsung tersimpan dengan nomor resmi.'
+                    : `Kepada Yth. ${lombaEdit.penerima_tujuan || lombaTarget.penerima_tujuan} · ${lombaEdit.kota_surat || 'Purwokerto'}, ${formatTanggalIndo(lombaEdit.tgl_surat || lombaTarget.tgl_surat)}`}
                 </p>
               </div>
               <button
@@ -4291,36 +4461,51 @@ export default function SuratKeluarPengajuanView({
 
             <div className="overflow-y-auto p-6 space-y-5">
               <form id="sk-lomba-acc-form" onSubmit={handleSaveLombaAcc} className="space-y-4">
+                {lombaError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-[#CD0B20]"
+                  >
+                    {lombaError}
+                  </div>
+                )}
+
                 {/* Rincian Isi Surat (Bisa Diedit Penuh oleh Petugas Administrasi) */}
                 <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/60 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-zinc-900">
-                      Edit Isi Surat &amp; Peserta (Koreksi Isian Guru/Karyawan)
+                      {lombaTarget._isCreate
+                        ? 'Isi Surat & Daftar Peserta Siswa'
+                        : 'Edit Isi Surat & Peserta (Koreksi Isian Guru/Karyawan)'}
                     </p>
                     <span className="text-[11px] text-zinc-500">
-                      Semua kolom bisa langsung diperbaiki
+                      Semua kolom bisa langsung disesuaikan
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="sm:col-span-2">
                       <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                        Perihal Surat
+                        Perihal Surat <span className="text-[#CD0B20]">*</span>
                       </label>
-                      <input
-                        type="text"
+                      <select
                         value={lombaEdit.perihal}
                         onChange={(e) =>
                           setLombaEdit((prev) => ({ ...prev, perihal: e.target.value }))
                         }
-                        placeholder="Perihal surat pengantar"
-                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
-                      />
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+                      >
+                        {PERIHAL_PENGANTAR_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div>
                       <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                        Kepada Yth. (Penerima / Panitia / Instansi)
+                        Kepada Yth. (Penerima / Panitia / Instansi) <span className="text-[#CD0B20]">*</span>
                       </label>
                       <input
                         type="text"
@@ -4339,12 +4524,10 @@ export default function SuratKeluarPengajuanView({
                       </label>
                       <input
                         type="text"
-                        value={lombaEdit.tempat_tujuan}
-                        onChange={(e) =>
-                          setLombaEdit((prev) => ({ ...prev, tempat_tujuan: e.target.value }))
-                        }
-                        placeholder="di Tempat"
-                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        readOnly
+                        value="di Tempat"
+                        aria-readonly="true"
+                        className="w-full h-9 px-3 text-xs bg-zinc-100/80 border border-zinc-200 rounded-lg text-zinc-600 cursor-not-allowed outline-none"
                       />
                     </div>
 
@@ -4585,7 +4768,9 @@ export default function SuratKeluarPengajuanView({
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
                 >
                   {savingLomba && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Simpan Keputusan ACC</span>
+                  <span>
+                    {lombaTarget._isCreate ? 'Simpan Surat Pengantar' : 'Simpan Keputusan ACC'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -4653,17 +4838,22 @@ export default function SuratKeluarPengajuanView({
             <div className="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <p className="font-mono text-xs font-semibold text-[#CD0B20]">
-                  EDIT &amp; ACC SURAT DISPEN SISWA · {dispenTarget.nama_pemohon || dispenTarget.created_by}
+                  {dispenTarget._isCreate
+                    ? 'BUAT SURAT DISPEN SISWA (PETUGAS ADMINISTRASI)'
+                    : `EDIT & ACC SURAT DISPEN SISWA · ${dispenTarget.nama_pemohon || dispenTarget.created_by}`}
                 </p>
                 <h2
                   id="sk-dispen-acc-title"
                   className="font-display text-lg font-bold text-zinc-950 mt-0.5 leading-snug"
                 >
-                  {dispenTarget.perihal}
+                  {dispenTarget._isCreate
+                    ? 'Formulir Surat Dispen Siswa Baru'
+                    : dispenEdit.perihal || dispenTarget.perihal}
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  {dispenTarget.penerima_tujuan ? `Kepada Yth. ${dispenTarget.penerima_tujuan} · ` : ''}
-                  {dispenTarget.kota_surat || 'Purwokerto'}, {formatTanggalIndo(dispenTarget.tgl_surat)}
+                  {dispenTarget._isCreate
+                    ? 'Isi data surat dispensasi dan daftar peserta siswa — langsung tersimpan dengan nomor resmi.'
+                    : `${dispenEdit.penerima_tujuan ? `Kepada Yth. ${dispenEdit.penerima_tujuan} · ` : ''}${dispenEdit.kota_surat || 'Purwokerto'}, ${formatTanggalIndo(dispenEdit.tgl_surat || dispenTarget.tgl_surat)}`}
                 </p>
               </div>
               <button
@@ -4679,14 +4869,25 @@ export default function SuratKeluarPengajuanView({
 
             <div className="overflow-y-auto p-6 space-y-5">
               <form id="sk-dispen-acc-form" onSubmit={handleSaveDispenAcc} className="space-y-4">
+                {dispenError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-[#CD0B20]"
+                  >
+                    {dispenError}
+                  </div>
+                )}
+
                 {/* Rincian Isi Surat Dispen Siswa (Bisa Diedit Penuh oleh Petugas Administrasi) */}
                 <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/60 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-zinc-900">
-                      Edit Isi Surat &amp; Peserta (Koreksi Isian Guru/Karyawan)
+                      {dispenTarget._isCreate
+                        ? 'Isi Surat Dispen & Daftar Peserta Siswa'
+                        : 'Edit Isi Surat & Peserta (Koreksi Isian Guru/Karyawan)'}
                     </p>
                     <span className="text-[11px] text-zinc-500">
-                      Semua kolom bisa langsung diperbaiki
+                      Semua kolom bisa langsung disesuaikan
                     </span>
                   </div>
 
@@ -4722,7 +4923,7 @@ export default function SuratKeluarPengajuanView({
 
                     <div>
                       <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                        Kepada Yth. (Guru / Kelas)
+                        Kepada Yth. (Guru / Kelas) <span className="text-[#CD0B20]">*</span>
                       </label>
                       <input
                         type="text"
@@ -4741,12 +4942,10 @@ export default function SuratKeluarPengajuanView({
                       </label>
                       <input
                         type="text"
-                        value={dispenEdit.tempat_tujuan}
-                        onChange={(e) =>
-                          setDispenEdit((prev) => ({ ...prev, tempat_tujuan: e.target.value }))
-                        }
-                        placeholder="Di tempat"
-                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        readOnly
+                        value="di Tempat"
+                        aria-readonly="true"
+                        className="w-full h-9 px-3 text-xs bg-zinc-100/80 border border-zinc-200 rounded-lg text-zinc-600 cursor-not-allowed outline-none"
                       />
                     </div>
 
@@ -4987,7 +5186,9 @@ export default function SuratKeluarPengajuanView({
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60"
                 >
                   {savingDispen && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Simpan Keputusan ACC</span>
+                  <span>
+                    {dispenTarget._isCreate ? 'Simpan Surat Dispen' : 'Simpan Keputusan ACC'}
+                  </span>
                 </button>
               </div>
             </div>

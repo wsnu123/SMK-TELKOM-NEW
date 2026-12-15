@@ -2130,13 +2130,20 @@ export default function Dashboard({
 
   const handleCreatePengantarLomba = async (payload) => {
     try {
+      const isDirectAdmin = canManageCrud;
       const saved = await createCollectionItem('pengantar_lomba', {
         ...payload,
-        nip_pemohon: user?.nip || '',
-        nama_pemohon: user?.nama || '',
-        status_surat: 'Menunggu ACC',
-        nomor_surat: '',
-        no_urut: '',
+        nip_pemohon: payload.nip_pemohon || user?.nip || '',
+        nama_pemohon: payload.nama_pemohon || user?.nama || '',
+        status_surat: isDirectAdmin ? payload.status_surat || 'Disetujui' : 'Menunggu ACC',
+        nomor_surat: isDirectAdmin ? payload.nomor_surat || '' : '',
+        no_urut: isDirectAdmin ? payload.no_urut || '' : '',
+        ...(isDirectAdmin
+          ? {
+              diproses_oleh: user?.nama || 'Petugas Administrasi',
+              diproses_pada: new Date().toISOString(),
+            }
+          : {}),
         created_by: user?.nip || '',
       });
       if (saved) {
@@ -2144,7 +2151,9 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        'Pengajuan Surat Pengantar Lomba/Kegiatan Siswa berhasil dikirim dan menunggu ACC Petugas Administrasi.'
+        isDirectAdmin
+          ? `Surat Pengantar Lomba/Kegiatan Siswa berhasil dibuat (${saved?.nomor_surat || saved?.status_surat || 'Disetujui'}).`
+          : 'Pengajuan Surat Pengantar Lomba/Kegiatan Siswa berhasil dikirim dan menunggu ACC Petugas Administrasi.'
       );
       return saved;
     } catch (error) {
@@ -2220,13 +2229,20 @@ export default function Dashboard({
 
   const handleCreateDispenSiswa = async (payload) => {
     try {
+      const isDirectAdmin = canManageCrud;
       const saved = await createCollectionItem('dispen_siswa', {
         ...payload,
-        nip_pemohon: user?.nip || '',
-        nama_pemohon: user?.nama || '',
-        status_surat: 'Menunggu ACC',
-        nomor_surat: '',
-        no_urut: '',
+        nip_pemohon: payload.nip_pemohon || user?.nip || '',
+        nama_pemohon: payload.nama_pemohon || user?.nama || '',
+        status_surat: isDirectAdmin ? payload.status_surat || 'Disetujui' : 'Menunggu ACC',
+        nomor_surat: isDirectAdmin ? payload.nomor_surat || '' : '',
+        no_urut: isDirectAdmin ? payload.no_urut || '' : '',
+        ...(isDirectAdmin
+          ? {
+              diproses_oleh: user?.nama || 'Petugas Administrasi',
+              diproses_pada: new Date().toISOString(),
+            }
+          : {}),
         created_by: user?.nip || '',
       });
       if (saved) {
@@ -2234,7 +2250,9 @@ export default function Dashboard({
       }
       showToast(
         'success',
-        'Pengajuan Surat Dispen Siswa berhasil dikirim dan menunggu ACC Petugas Administrasi.'
+        isDirectAdmin
+          ? `Surat Dispen Siswa berhasil dibuat (${saved?.nomor_surat || saved?.status_surat || 'Disetujui'}).`
+          : 'Pengajuan Surat Dispen Siswa berhasil dikirim dan menunggu ACC Petugas Administrasi.'
       );
       return saved;
     } catch (error) {
@@ -2942,9 +2960,11 @@ export default function Dashboard({
                 onNavigate={handleNavigate}
                 onSubmitPengajuan={handleSubmitPengajuanSuratKeluar}
                 onProcessPengajuan={handleProcessPengajuanSuratKeluar}
+                onCreatePengantarLomba={handleCreatePengantarLomba}
                 onProcessPengantarLomba={handleProcessPengantarLomba}
                 onDeletePengantarLomba={handleDeletePengantarLomba}
                 onPrintPengantarLomba={handlePrintPengantarLomba}
+                onCreateDispenSiswa={handleCreateDispenSiswa}
                 onProcessDispenSiswa={handleProcessDispenSiswa}
                 onDeleteDispenSiswa={handleDeleteDispenSiswa}
                 onPrintDispenSiswa={handlePrintDispenSiswa}

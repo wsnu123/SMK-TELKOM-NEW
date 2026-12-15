@@ -86,11 +86,16 @@ function getStatusBadge(status) {
   }
 }
 
+const PERIHAL_PENGANTAR_OPTIONS = [
+  'Surat Pengantar Lomba',
+  'Surat Pengantar Kegiatan',
+];
+
 function createEmptyForm() {
   return {
     kota_surat: 'Purwokerto',
     tgl_surat: getTodayIso(),
-    perihal: '',
+    perihal: 'Surat Pengantar Lomba',
     penerima_tujuan: '',
     tempat_tujuan: 'di Tempat',
     nama_kegiatan: '',
@@ -353,9 +358,11 @@ export default function PengantarLombaView({
     setForm({
       kota_surat: item.kota_surat || 'Purwokerto',
       tgl_surat: item.tgl_surat || getTodayIso(),
-      perihal: item.perihal || '',
+      perihal: PERIHAL_PENGANTAR_OPTIONS.includes(item.perihal)
+        ? item.perihal
+        : 'Surat Pengantar Lomba',
       penerima_tujuan: item.penerima_tujuan || '',
-      tempat_tujuan: item.tempat_tujuan || 'di Tempat',
+      tempat_tujuan: 'di Tempat',
       nama_kegiatan: item.nama_kegiatan || '',
       tanggal_kegiatan: item.tanggal_kegiatan || '',
       lokasi_1: item.lokasi_1 || '',
@@ -426,9 +433,11 @@ export default function PengantarLombaView({
         jenis_template: 'pengantar_lomba',
         kota_surat: form.kota_surat.trim(),
         tgl_surat: form.tgl_surat.trim(),
-        perihal: form.perihal.trim(),
+        perihal: PERIHAL_PENGANTAR_OPTIONS.includes(form.perihal)
+          ? form.perihal
+          : 'Surat Pengantar Lomba',
         penerima_tujuan: form.penerima_tujuan.trim(),
-        tempat_tujuan: form.tempat_tujuan.trim() || 'di Tempat',
+        tempat_tujuan: 'di Tempat',
         nama_kegiatan: form.nama_kegiatan.trim(),
         tanggal_kegiatan: form.tanggal_kegiatan.trim(),
         lokasi_1: form.lokasi_1.trim(),
@@ -646,19 +655,22 @@ export default function PengantarLombaView({
               <label htmlFor="pl-perihal" className="block text-xs font-semibold text-zinc-700 mb-1.5">
                 Perihal Surat <span className="text-[#CD0B20]">*</span>
               </label>
-              <input
+              <select
                 id="pl-perihal"
-                type="text"
                 value={form.perihal}
                 onChange={(e) => handleFieldChange('perihal', e.target.value)}
-                onBlur={() => handleFieldBlur('perihal')}
-                placeholder="Contoh: Surat Pengantar Peserta Lomba LKS ITNSA"
-                className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
+                className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors cursor-pointer ${
                   errors.perihal
                     ? 'border-[#CD0B20] bg-red-50/40'
                     : 'border-zinc-200 focus:border-[#CD0B20] bg-white'
                 }`}
-              />
+              >
+                {PERIHAL_PENGANTAR_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
               {errors.perihal && <p className="mt-1 text-xs text-[#CD0B20]">{errors.perihal}</p>}
             </div>
 
@@ -686,16 +698,15 @@ export default function PengantarLombaView({
 
             <div className="lg:col-span-2">
               <label htmlFor="pl-tempat-tujuan" className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                Keterangan Tempat
+                Tempat Tujuan
               </label>
               <input
                 id="pl-tempat-tujuan"
                 type="text"
-                value={form.tempat_tujuan}
-                onChange={(e) => handleFieldChange('tempat_tujuan', e.target.value)}
-                onBlur={() => handleFieldBlur('tempat_tujuan')}
-                placeholder="di Tempat"
-                className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
+                readOnly
+                value="di Tempat"
+                aria-readonly="true"
+                className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 bg-zinc-100/80 text-zinc-600 cursor-not-allowed outline-none"
               />
             </div>
           </div>
