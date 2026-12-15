@@ -818,7 +818,7 @@ export default function SuratModal({
               ))}
             </datalist>
 
-            {/* Strip Nomor Resmi, Kategori & Sifat Surat (Ringkas di Atas) */}
+            {/* Strip Nomor Resmi & Kategori Surat (Ringkas di Atas) */}
             <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/70 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -833,54 +833,10 @@ export default function SuratModal({
                     {isManualNumber ? 'Penomoran Manual' : 'Nomor Otomatis'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleToggleManualMode}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
-                >
-                  {isManualNumber ? (
-                    <>
-                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      <span>Reset Otomatis</span>
-                    </>
-                  ) : (
-                    <>
-                      <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
-                      <span>Ubah No. Urut</span>
-                    </>
-                  )}
-                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                {isManualNumber && (
-                  <div className="sm:col-span-3">
-                    <label
-                      htmlFor="field-no-urut"
-                      className="block text-xs font-semibold text-zinc-700 mb-1.5"
-                    >
-                      No. Urut <span className="text-[#CD0B20]">*</span>
-                    </label>
-                    <input
-                      id="field-no-urut"
-                      type="text"
-                      maxLength={20}
-                      value={formData.no_urut}
-                      onChange={(e) => handleChange('no_urut', e.target.value)}
-                      placeholder="001"
-                      className={`w-full h-10 px-3 text-sm font-mono font-semibold tabular-nums rounded-lg border outline-none transition-all ${
-                        errors.no_urut
-                          ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                          : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
-                      }`}
-                    />
-                    {errors.no_urut && (
-                      <p className="mt-1 text-xs text-[#CD0B20]">{errors.no_urut}</p>
-                    )}
-                  </div>
-                )}
-
-                <div className={isManualNumber ? 'sm:col-span-9' : 'sm:col-span-6'}>
+                <div className="sm:col-span-7">
                   <label
                     htmlFor="field-nomor-surat"
                     className="block text-xs font-semibold text-zinc-700 mb-1.5"
@@ -905,7 +861,7 @@ export default function SuratModal({
                   )}
                 </div>
 
-                <div className={isManualNumber ? 'sm:col-span-8' : 'sm:col-span-4'}>
+                <div className="sm:col-span-5">
                   <label
                     htmlFor="field-kategori-rekap"
                     className="block text-xs font-semibold text-zinc-700 mb-1.5"
@@ -928,27 +884,6 @@ export default function SuratModal({
                     <option value="Surat Mahasiswa Observasi">Surat Mahasiswa Observasi</option>
                     <option value="Mahasiswa Penelitian">Mahasiswa Penelitian</option>
                     <option value="Surat Keluar Lainnya">Surat Keluar Lainnya</option>
-                  </select>
-                </div>
-
-                <div className={isManualNumber ? 'sm:col-span-4' : 'sm:col-span-2'}>
-                  <label
-                    htmlFor="field-sifat-surat"
-                    className="block text-xs font-semibold text-zinc-700 mb-1.5"
-                  >
-                    Sifat
-                  </label>
-                  <select
-                    id="field-sifat-surat"
-                    value={formData.sifat_surat}
-                    onChange={(e) => handleChange('sifat_surat', e.target.value)}
-                    className="w-full h-10 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 bg-white text-zinc-900 outline-none transition-all cursor-pointer"
-                  >
-                    {SIFAT_SURAT_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
                   </select>
                 </div>
               </div>
