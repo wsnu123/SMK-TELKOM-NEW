@@ -22,16 +22,32 @@ import {
   ALLOWED_COLLECTIONS,
   deleteRecord,
   deleteRekapArsipRecord,
+  flushCollectionsToCloud,
   getCollection,
   getDbState,
+  REKAP_SOURCE_COLLECTIONS,
   registerSseClient,
   setCollection,
   stripSecretFields,
+  syncCollectionsFromCloud,
   upsertRecord,
   type CollectionName,
   type StoredRecord,
 } from './store.js';
 import { handleFileUpload, handleServeUpload, MAX_UPLOAD_SIZE_BYTES } from './uploads.js';
+
+function asyncRoute(
+  fn: (req: AuthedRequest, res: Response, next: express.NextFunction) => Promise<void>
+): express.RequestHandler {
+  return (req, res, next) => {
+    Promise.resolve(fn(req as AuthedRequest, res, next)).catch((err) => {
+      console.error('API route error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Terjadi gangguan sinkronisasi server. Silakan coba lagi.' });
+      }
+    });
+  };
+}
 
 function isAllowedCollection(value: string): value is CollectionName {
   return ALLOWED_COLLECTIONS.has(value as CollectionName);
@@ -329,12 +345,19 @@ function generateServerGuestTicketCode(existing: StoredRecord[]): string {
 
 export function createUploadRouter() {
   const router = express.Router();
-  router.get('/:filename', handleServeUpload);
+  router.get(
+    '/:filename',
+    asyncRoute(async (req, res) => {
+      await handleServeUpload(req, res);
+    })
+  );
   router.post(
     '/',
     csrfProtection,
     express.raw({ type: '*/*', limit: MAX_UPLOAD_SIZE_BYTES + 1024 }),
-    handleFileUpload
+    asyncRoute(async (req, res) => {
+      await handleFileUpload(req, res);
+    })
   );
   return router;
 }
@@ -344,33 +367,47 @@ export function createApiRouter() {
 
   // ==================== AUTH ROUTES ====================
 
-  router.get('/auth/me', (req: Request, res: Response) => {
-    const user = resolveSessionUser(req);
-    res.json({ authenticated: Boolean(user), user });
-  });
+  router.get(
+    '/auth/me',
+    asyncRoute(async (req: Request, res: Response) => {
+      await syncCollectionsFromCloud(['pegawai']);
+      const user = resolveSessionUser(req);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({ authenticated: Boolean(user), user });
+    })
+  );
 
-  router.post('/auth/login', csrfProtection, (req: Request, res: Response) => {
-    const { nip, password } = (req.body ?? {}) as { nip?: string; password?: string };
-    const clientKey = `${req.ip || 'ip'}:${String(nip || '').trim().toLowerCase()}`;
+  router.post(
+    '/auth/login',
+    csrfProtection,
+    asyncRoute(async (req: Request, res: Response) => {
+      const { nip, password } = (req.body ?? {}) as { nip?: string; password?: string };
+      const clientKey = `${req.ip || 'ip'}:${String(nip || '').trim().toLowerCase()}`;
 
-    if (!checkLoginRateLimit(clientKey)) {
-      res.status(429).json({
-        success: false,
-        message: 'Terlalu banyak percobaan login. Silakan tunggu 15 menit lalu coba lagi.',
-      });
-      return;
-    }
+      if (!checkLoginRateLimit(clientKey)) {
+        res.status(429).json({
+          success: false,
+          message: 'Terlalu banyak percobaan login. Silakan tunggu 15 menit lalu coba lagi.',
+        });
+        return;
+      }
 
-    const result = authenticateNipCredentials(String(nip || ''), String(password || ''));
-    if (!result.success) {
-      res.status(result.status).json({ success: false, message: result.message });
-      return;
-    }
+      await syncCollectionsFromCloud(['pegawai']);
+      const result = authenticateNipCredentials(String(nip || ''), String(password || ''));
+      if (!result.success) {
+        res.status(result.status).json({ success: false, message: result.message });
+        return;
+      }
 
-    resetLoginRateLimit(clientKey);
-    setSessionCookie(req, res, result.user.nip);
-    res.json({ success: true, user: result.user });
-  });
+      if (result.rehashed) {
+        await flushCollectionsToCloud(['pegawai']);
+      }
+
+      resetLoginRateLimit(clientKey);
+      setSessionCookie(req, res, result.user.nip);
+      res.json({ success: true, user: result.user });
+    })
+  );
 
   router.post('/auth/logout', csrfProtection, (req: Request, res: Response) => {
     clearSessionCookie(req, res);
@@ -381,7 +418,7 @@ export function createApiRouter() {
     '/auth/change-password',
     csrfProtection,
     requireAuth,
-    (req: AuthedRequest, res: Response) => {
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
       const user = req.user!;
       const { currentPassword, newPassword } = (req.body ?? {}) as {
         currentPassword?: string;
@@ -412,6 +449,7 @@ export function createApiRouter() {
         return;
       }
 
+      await syncCollectionsFromCloud(['pegawai']);
       const pegawaiList = getCollection('pegawai', { includeSecrets: true });
       const idx = pegawaiList.findIndex(
         (p) => String(p.nip || '').trim().toLowerCase() === user.nip.toLowerCase()
@@ -445,12 +483,13 @@ export function createApiRouter() {
           : item
       );
       setCollection('pegawai', updatedList);
+      await flushCollectionsToCloud(['pegawai']);
 
       res.json({
         success: true,
         message: 'Password berhasil diperbarui secara aman di server.',
       });
-    }
+    })
   );
 
   // ==================== REAL-TIME SSE STREAM (CROSS-DEVICE SYNC) ====================
@@ -493,65 +532,86 @@ export function createApiRouter() {
 
   // ==================== SHARED INTERNAL DATA API ====================
 
-  router.get('/data/bootstrap', requireAuth, (req: AuthedRequest, res: Response) => {
-    const state = getDbState();
-    const user = req.user!;
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.json({
-      version: state.version,
-      updatedAt: state.updatedAt,
-      collections: {
-        surat_keluar: filterCollectionForUser(user, 'surat_keluar', getCollection('surat_keluar')),
-        surat_masuk: filterCollectionForUser(user, 'surat_masuk', getCollection('surat_masuk')),
-        disposisi: filterCollectionForUser(user, 'disposisi', getCollection('disposisi')),
-        booking_fasilitas: getCollection('booking_fasilitas'),
-        permohonan_tamu: filterCollectionForUser(
-          user,
-          'permohonan_tamu',
-          getCollection('permohonan_tamu')
-        ),
-        pengantar_lomba: filterCollectionForUser(
-          user,
-          'pengantar_lomba',
-          getCollection('pengantar_lomba')
-        ),
-        dispen_siswa: filterCollectionForUser(
-          user,
-          'dispen_siswa',
-          getCollection('dispen_siswa')
-        ),
-        sertifikat_guru: filterCollectionForUser(
-          user,
-          'sertifikat_guru',
-          getCollection('sertifikat_guru')
-        ),
-        data_siswa: getCollection('data_siswa'),
-        data_siswa_individu: getCollection('data_siswa_individu'),
-        data_guru: getCollection('data_guru'),
-        pegawai: getCollection('pegawai'),
-        rekap_arsip: filterCollectionForUser(user, 'rekap_arsip', getCollection('rekap_arsip')),
-      },
-    });
-  });
+  router.get(
+    '/data/bootstrap',
+    requireAuth,
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
+      await syncCollectionsFromCloud();
+      const state = getDbState();
+      const user = req.user!;
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({
+        version: state.version,
+        updatedAt: state.updatedAt,
+        collections: {
+          surat_keluar: filterCollectionForUser(user, 'surat_keluar', getCollection('surat_keluar')),
+          surat_masuk: filterCollectionForUser(user, 'surat_masuk', getCollection('surat_masuk')),
+          disposisi: filterCollectionForUser(user, 'disposisi', getCollection('disposisi')),
+          booking_fasilitas: getCollection('booking_fasilitas'),
+          permohonan_tamu: filterCollectionForUser(
+            user,
+            'permohonan_tamu',
+            getCollection('permohonan_tamu')
+          ),
+          pengantar_lomba: filterCollectionForUser(
+            user,
+            'pengantar_lomba',
+            getCollection('pengantar_lomba')
+          ),
+          dispen_siswa: filterCollectionForUser(
+            user,
+            'dispen_siswa',
+            getCollection('dispen_siswa')
+          ),
+          sertifikat_guru: filterCollectionForUser(
+            user,
+            'sertifikat_guru',
+            getCollection('sertifikat_guru')
+          ),
+          data_siswa: getCollection('data_siswa'),
+          data_siswa_individu: getCollection('data_siswa_individu'),
+          data_guru: getCollection('data_guru'),
+          pegawai: getCollection('pegawai'),
+          rekap_arsip: filterCollectionForUser(user, 'rekap_arsip', getCollection('rekap_arsip')),
+        },
+      });
+    })
+  );
 
-  router.get('/data/:collection', requireAuth, (req: AuthedRequest, res: Response) => {
-    const col = String(req.params.collection || '');
-    const user = req.user!;
-    if (!isAllowedCollection(col)) {
-      res.status(400).json({ error: 'Koleksi data tidak dikenal.' });
-      return;
-    }
-    const items = getCollection(col);
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.json({ items: filterCollectionForUser(user, col, items) });
-  });
+  router.get(
+    '/data/:collection',
+    requireAuth,
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
+      const col = String(req.params.collection || '');
+      const user = req.user!;
+      if (!isAllowedCollection(col)) {
+        res.status(400).json({ error: 'Koleksi data tidak dikenal.' });
+        return;
+      }
+      await syncCollectionsFromCloud(
+        col === 'rekap_arsip'
+          ? [
+              'surat_masuk',
+              'surat_keluar',
+              'pengantar_lomba',
+              'dispen_siswa',
+              'permohonan_tamu',
+              'rekap_arsip',
+            ]
+          : [col]
+      );
+      const items = getCollection(col);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({ items: filterCollectionForUser(user, col, items) });
+    })
+  );
 
   // Create item in collection
   router.post(
     '/data/:collection',
     csrfProtection,
     requireAuth,
-    (req: AuthedRequest, res: Response) => {
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
       const col = String(req.params.collection || '');
       const user = req.user!;
       if (!isAllowedCollection(col)) {
@@ -563,6 +623,10 @@ export function createApiRouter() {
         res.status(403).json({ error: 'Anda tidak memiliki izin menambah data pada modul ini.' });
         return;
       }
+
+      await syncCollectionsFromCloud(
+        REKAP_SOURCE_COLLECTIONS.has(col) ? [col, 'rekap_arsip'] : [col]
+      );
 
       if (col === 'pegawai') {
         const raw = (req.body ?? {}) as Record<string, unknown>;
@@ -602,6 +666,7 @@ export function createApiRouter() {
         };
 
         const saved = upsertRecord('pegawai', nextAcc, { prepend: true });
+        await flushCollectionsToCloud(['pegawai']);
         res.status(201).json({ item: saved });
         return;
       }
@@ -676,8 +741,9 @@ export function createApiRouter() {
       }
 
       const saved = upsertRecord(col, record, { prepend: true });
+      await flushCollectionsToCloud([col]);
       res.status(201).json({ item: saved });
-    }
+    })
   );
 
   // Update item in collection
@@ -685,7 +751,7 @@ export function createApiRouter() {
     '/data/:collection/:id',
     csrfProtection,
     requireAuth,
-    (req: AuthedRequest, res: Response) => {
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
       const col = String(req.params.collection || '');
       const id = String(req.params.id || '').trim();
       const user = req.user!;
@@ -693,6 +759,10 @@ export function createApiRouter() {
         res.status(400).json({ error: 'Parameter koleksi atau ID tidak valid.' });
         return;
       }
+
+      await syncCollectionsFromCloud(
+        REKAP_SOURCE_COLLECTIONS.has(col) ? [col, 'rekap_arsip'] : [col]
+      );
 
       const currentRows = getCollection(col, { includeSecrets: col === 'pegawai' });
       const existing = currentRows.find((r) => r.id === id) || null;
@@ -725,6 +795,7 @@ export function createApiRouter() {
           updated_at: new Date().toISOString(),
         };
         const saved = upsertRecord('pegawai', updatedRecord);
+        await flushCollectionsToCloud(['pegawai']);
         res.json({ item: stripSecretFields(saved) });
         return;
       }
@@ -802,8 +873,9 @@ export function createApiRouter() {
         updated_at: new Date().toISOString(),
       };
       const saved = upsertRecord(col, updated);
+      await flushCollectionsToCloud([col]);
       res.json({ item: saved });
-    }
+    })
   );
 
   // Delete item in collection
@@ -811,7 +883,7 @@ export function createApiRouter() {
     '/data/:collection/:id',
     csrfProtection,
     requireAuth,
-    (req: AuthedRequest, res: Response) => {
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
       const col = String(req.params.collection || '');
       const id = String(req.params.id || '').trim();
       const user = req.user!;
@@ -819,6 +891,10 @@ export function createApiRouter() {
         res.status(400).json({ error: 'Parameter koleksi atau ID tidak valid.' });
         return;
       }
+
+      await syncCollectionsFromCloud(
+        REKAP_SOURCE_COLLECTIONS.has(col) ? [col, 'rekap_arsip'] : [col]
+      );
 
       const currentRows = getCollection(col);
       const existing = currentRows.find((r) => r.id === id) || null;
@@ -837,8 +913,9 @@ export function createApiRouter() {
       } else {
         deleteRecord(col, id);
       }
+      await flushCollectionsToCloud([col]);
       res.json({ success: true, id });
-    }
+    })
   );
 
   // Bulk sync / replace for admin batch operations (e.g. booking auto-promotion, multi-disposisi)
@@ -846,7 +923,7 @@ export function createApiRouter() {
     '/data/:collection',
     csrfProtection,
     requireAuth,
-    (req: AuthedRequest, res: Response) => {
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
       const col = String(req.params.collection || '');
       const user = req.user!;
       if (!isAllowedCollection(col)) {
@@ -877,48 +954,62 @@ export function createApiRouter() {
         return;
       }
 
+      await syncCollectionsFromCloud(
+        REKAP_SOURCE_COLLECTIONS.has(col) ? [col, 'rekap_arsip'] : [col]
+      );
+
       const sanitizedItems: StoredRecord[] = body.items
         .map((entry) => sanitizeRecordForStorage(entry))
         .filter((entry): entry is Record<string, unknown> => Boolean(entry && entry.id))
         .map((entry) => ({ ...entry, id: String(entry.id) }));
 
       const saved = setCollection(col, sanitizedItems);
+      await flushCollectionsToCloud([col]);
       res.json({ items: saved });
-    }
+    })
   );
 
   // ==================== PUBLIC GUEST PORTAL API (NO AUTH, NON-PII) ====================
 
-  router.get('/public/schedule', (_req: Request, res: Response) => {
-    const bookings = getCollection('booking_fasilitas');
-    const items = bookings
-      .filter((b) => b.status_booking === 'Disetujui' || b.status_booking === 'Daftar Tunggu')
-      .map((b) => ({
-        id: b.id,
-        fasilitas: b.fasilitas,
-        tgl_pemakaian: b.tgl_pemakaian,
-        jam_mulai: b.jam_mulai,
-        jam_selesai: b.jam_selesai,
-        kegiatan_singkat: sanitizeString(b.keperluan || 'Kegiatan Terjadwal', 120),
-        status_booking: b.status_booking,
-      }));
-    res.json({ items });
-  });
+  router.get(
+    '/public/schedule',
+    asyncRoute(async (_req: Request, res: Response) => {
+      await syncCollectionsFromCloud(['booking_fasilitas']);
+      const bookings = getCollection('booking_fasilitas');
+      const items = bookings
+        .filter((b) => b.status_booking === 'Disetujui' || b.status_booking === 'Daftar Tunggu')
+        .map((b) => ({
+          id: b.id,
+          fasilitas: b.fasilitas,
+          tgl_pemakaian: b.tgl_pemakaian,
+          jam_mulai: b.jam_mulai,
+          jam_selesai: b.jam_selesai,
+          kegiatan_singkat: sanitizeString(b.keperluan || 'Kegiatan Terjadwal', 120),
+          status_booking: b.status_booking,
+        }));
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({ items });
+    })
+  );
 
-  router.post('/public/tickets', csrfProtection, (req: Request, res: Response) => {
-    const raw = (req.body ?? {}) as Record<string, unknown>;
-    const namaPengirim = sanitizeString(raw.nama_pengirim, 100);
-    const instansi = sanitizeString(raw.instansi, 150);
-    const kontak = sanitizeString(raw.kontak, 80);
-    const jenisLayanan = sanitizeString(raw.jenis_layanan, 100);
-    const perihal = sanitizeString(raw.perihal, 500);
+  router.post(
+    '/public/tickets',
+    csrfProtection,
+    asyncRoute(async (req: Request, res: Response) => {
+      const raw = (req.body ?? {}) as Record<string, unknown>;
+      const namaPengirim = sanitizeString(raw.nama_pengirim, 100);
+      const instansi = sanitizeString(raw.instansi, 150);
+      const kontak = sanitizeString(raw.kontak, 80);
+      const jenisLayanan = sanitizeString(raw.jenis_layanan, 100);
+      const perihal = sanitizeString(raw.perihal, 500);
 
-    if (namaPengirim.length < 2 || instansi.length < 2 || jenisLayanan.length < 3 || perihal.length < 5) {
-      res.status(400).json({ error: 'Data permohonan belum lengkap atau terlalu singkat.' });
-      return;
-    }
+      if (namaPengirim.length < 2 || instansi.length < 2 || jenisLayanan.length < 3 || perihal.length < 5) {
+        res.status(400).json({ error: 'Data permohonan belum lengkap atau terlalu singkat.' });
+        return;
+      }
 
-    const existing = getCollection('permohonan_tamu');
+      await syncCollectionsFromCloud(['permohonan_tamu', 'booking_fasilitas', 'rekap_arsip']);
+      const existing = getCollection('permohonan_tamu');
     const requestedKode = sanitizeString(raw.kode_tiket, 40).toUpperCase();
     const isUniqueRequested =
       requestedKode &&
@@ -980,10 +1071,14 @@ export function createApiRouter() {
         created_at: ticketRecord.created_at,
       };
       upsertRecord('booking_fasilitas', bookingRecord, { prepend: true });
+      await flushCollectionsToCloud(['permohonan_tamu', 'booking_fasilitas']);
+    } else {
+      await flushCollectionsToCloud(['permohonan_tamu']);
     }
 
     res.status(201).json({ item: ticketRecord });
-  });
+    })
+  );
 
   const findPublicTrackingItem = (rawQuery: string) => {
     const q = String(rawQuery || '').trim().toUpperCase();
@@ -1091,37 +1186,57 @@ export function createApiRouter() {
     return null;
   };
 
-  router.get('/public/status', (req: Request, res: Response) => {
-    const rawKode = String(req.query.q || '').trim().toUpperCase();
-    if (rawKode.length < 4 || rawKode.length > 120) {
-      res.status(400).json({ error: 'Masukkan kode resi atau nomor surat yang valid.' });
-      return;
-    }
+  router.get(
+    '/public/status',
+    asyncRoute(async (req: Request, res: Response) => {
+      const rawKode = String(req.query.q || '').trim().toUpperCase();
+      if (rawKode.length < 4 || rawKode.length > 120) {
+        res.status(400).json({ error: 'Masukkan kode resi atau nomor surat yang valid.' });
+        return;
+      }
 
-    const item = findPublicTrackingItem(rawKode);
-    if (!item) {
-      res.status(404).json({ error: 'Kode resi atau nomor surat tidak ditemukan.' });
-      return;
-    }
+      await syncCollectionsFromCloud([
+        'permohonan_tamu',
+        'surat_keluar',
+        'surat_masuk',
+        'booking_fasilitas',
+      ]);
+      const item = findPublicTrackingItem(rawKode);
+      if (!item) {
+        res.status(404).json({ error: 'Kode resi atau nomor surat tidak ditemukan.' });
+        return;
+      }
 
-    res.json({ item });
-  });
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({ item });
+    })
+  );
 
-  router.get('/public/status/:kode', (req: Request, res: Response) => {
-    const rawKode = String(req.params.kode || '').trim().toUpperCase();
-    if (rawKode.length < 4 || rawKode.length > 120) {
-      res.status(400).json({ error: 'Masukkan kode resi atau nomor surat yang valid.' });
-      return;
-    }
+  router.get(
+    '/public/status/:kode',
+    asyncRoute(async (req: Request, res: Response) => {
+      const rawKode = String(req.params.kode || '').trim().toUpperCase();
+      if (rawKode.length < 4 || rawKode.length > 120) {
+        res.status(400).json({ error: 'Masukkan kode resi atau nomor surat yang valid.' });
+        return;
+      }
 
-    const item = findPublicTrackingItem(rawKode);
-    if (!item) {
-      res.status(404).json({ error: 'Kode resi atau nomor surat tidak ditemukan.' });
-      return;
-    }
+      await syncCollectionsFromCloud([
+        'permohonan_tamu',
+        'surat_keluar',
+        'surat_masuk',
+        'booking_fasilitas',
+      ]);
+      const item = findPublicTrackingItem(rawKode);
+      if (!item) {
+        res.status(404).json({ error: 'Kode resi atau nomor surat tidak ditemukan.' });
+        return;
+      }
 
-    res.json({ item });
-  });
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({ item });
+    })
+  );
 
   return router;
 }

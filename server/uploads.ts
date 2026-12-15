@@ -1,8 +1,10 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { Readable } from 'stream';
 import type { Request, Response } from 'express';
-import { DATA_DIR } from './store.js';
+import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { DATA_DIR, isCloudBlobEnabled } from './store.js';
 
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -35,6 +37,10 @@ function ensureUploadsDir() {
   if (!fs.existsSync(UPLOADS_DIR)) {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true, mode: 0o700 });
   }
+}
+
+function getUploadBlobKey(filename: string): string {
+  return `smktel-uploads/${filename}`;
 }
 
 function matchesMagicBytes(buf: Buffer, ext: string): boolean {
@@ -81,7 +87,7 @@ function checkUploadRateLimit(ip: string): boolean {
   return true;
 }
 
-export function handleFileUpload(req: Request, res: Response) {
+export async function handleFileUpload(req: Request, res: Response) {
   const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
   if (!checkUploadRateLimit(clientIp)) {
     res.status(429).json({ error: 'Terlalu banyak unggahan dalam waktu singkat. Coba lagi nanti.' });
@@ -137,15 +143,29 @@ export function handleFileUpload(req: Request, res: Response) {
     return;
   }
 
-  ensureUploadsDir();
   const storedFilename = `${crypto.randomUUID()}.${fileSpec.ext}`;
-  const targetPath = path.resolve(UPLOADS_DIR, storedFilename);
-  if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
-    res.status(400).json({ error: 'Path penyimpanan tidak valid.' });
+
+  try {
+    if (isCloudBlobEnabled()) {
+      await blobPut(getUploadBlobKey(storedFilename), body, {
+        access: 'private',
+        addRandomSuffix: false,
+        contentType: fileSpec.canonicalMime,
+      });
+    } else {
+      ensureUploadsDir();
+      const targetPath = path.resolve(UPLOADS_DIR, storedFilename);
+      if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
+        res.status(400).json({ error: 'Path penyimpanan tidak valid.' });
+        return;
+      }
+      fs.writeFileSync(targetPath, body, { mode: 0o600 });
+    }
+  } catch (err) {
+    console.error('Gagal menyimpan lampiran:', err);
+    res.status(500).json({ error: 'Gagal menyimpan berkas lampiran ke penyimpanan server.' });
     return;
   }
-
-  fs.writeFileSync(targetPath, body, { mode: 0o600 });
 
   res.status(201).json({
     url: `/api/uploads/${storedFilename}`,
@@ -155,11 +175,50 @@ export function handleFileUpload(req: Request, res: Response) {
   });
 }
 
-export function handleServeUpload(req: Request, res: Response) {
+export async function handleServeUpload(req: Request, res: Response) {
   const filename = String(req.params.filename || '').trim();
   if (!/^[0-9a-f-]{36}\.(pdf|jpg|png|webp|doc|docx)$/i.test(filename)) {
     res.status(400).json({ error: 'Nama berkas tidak valid.' });
     return;
+  }
+
+  const ext = path.extname(filename).replace('.', '').toLowerCase();
+  const mime = EXT_TO_MIME[ext] || 'application/octet-stream';
+
+  const setCommonHeaders = () => {
+    res.setHeader('Content-Type', mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    if (ext === 'doc' || ext === 'docx') {
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    } else {
+      res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    }
+  };
+
+  if (isCloudBlobEnabled()) {
+    try {
+      const result = await blobGet(getUploadBlobKey(filename), { access: 'private' });
+      if (!result || result.statusCode !== 200 || !result.stream) {
+        res.status(404).json({ error: 'Berkas tidak ditemukan.' });
+        return;
+      }
+      setCommonHeaders();
+      const nodeStream = Readable.fromWeb(
+        result.stream as unknown as import('stream/web').ReadableStream
+      );
+      nodeStream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(500).end();
+        }
+      });
+      nodeStream.pipe(res);
+      return;
+    } catch (err) {
+      console.error('Gagal membaca lampiran dari cloud:', err);
+      res.status(404).json({ error: 'Berkas tidak ditemukan.' });
+      return;
+    }
   }
 
   const resolvedPath = path.resolve(UPLOADS_DIR, filename);
@@ -173,18 +232,6 @@ export function handleServeUpload(req: Request, res: Response) {
     return;
   }
 
-  const ext = path.extname(filename).replace('.', '').toLowerCase();
-  const mime = EXT_TO_MIME[ext] || 'application/octet-stream';
-
-  res.setHeader('Content-Type', mime);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=86400');
-
-  if (ext === 'doc' || ext === 'docx') {
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  } else {
-    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-  }
-
+  setCommonHeaders();
   fs.createReadStream(resolvedPath).pipe(res);
 }

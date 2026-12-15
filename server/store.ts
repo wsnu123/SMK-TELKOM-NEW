@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { Response } from 'express';
+import { get as blobGet, put as blobPut } from '@vercel/blob';
 import {
   DEFAULT_PEGAWAI_DIRECTORY,
   mergeDefaultPegawai,
@@ -49,13 +50,15 @@ export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<Collecti
   'rekap_arsip',
 ]);
 
-const REKAP_SOURCE_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
+export const REKAP_SOURCE_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
   'surat_masuk',
   'surat_keluar',
   'pengantar_lomba',
   'dispen_siswa',
   'permohonan_tamu',
 ]);
+
+const ALL_COLLECTION_LIST: CollectionName[] = Array.from(ALLOWED_COLLECTIONS);
 
 export interface StoredRecord {
   id: string;
@@ -72,6 +75,14 @@ export const DATA_DIR = process.env.VERCEL
   ? path.join('/tmp', 'smk-telkom-data')
   : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
+
+export function isCloudBlobEnabled(): boolean {
+  return Boolean(String(process.env.BLOB_READ_WRITE_TOKEN || '').trim());
+}
+
+function getCollectionBlobKey(name: CollectionName): string {
+  return `smktel-db/${name}.json`;
+}
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -175,8 +186,13 @@ function syncRekapArsipState(state: DatabaseState): boolean {
 
 let dbState: DatabaseState | null = null;
 const sseClients = new Set<Response>();
+const cloudLastSyncAt = new Map<CollectionName, number>();
 
 function persistState(state: DatabaseState) {
+  if (isCloudBlobEnabled() && process.env.VERCEL) {
+    // Di Vercel, penyimpanan permanen dilakukan via Private Vercel Blob (flushCollectionsToCloud)
+    return;
+  }
   try {
     ensureDataDir();
     const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
@@ -191,7 +207,7 @@ export function getDbState(): DatabaseState {
   if (dbState) return dbState;
   ensureDataDir();
 
-  if (fs.existsSync(DB_FILE)) {
+  if (!isCloudBlobEnabled() && fs.existsSync(DB_FILE)) {
     try {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseState>;
@@ -255,6 +271,113 @@ export function getDbState(): DatabaseState {
   persistState(dbState);
   return dbState;
 }
+
+// ==================== VERCEL PRIVATE BLOB CLOUD SYNC ====================
+
+async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecord[] | null> {
+  try {
+    const result = await blobGet(getCollectionBlobKey(name), {
+      access: 'private',
+      useCache: false,
+    });
+    if (!result || result.statusCode !== 200 || !result.stream) {
+      return null;
+    }
+    const text = await new Response(result.stream).text();
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? (parsed as StoredRecord[]) : null;
+  } catch (err) {
+    const msg = String((err as { message?: string })?.message || err || '');
+    if (!/not found|404|BlobNotFoundError/i.test(msg)) {
+      console.warn(`Gagal membaca koleksi cloud ${name}:`, msg);
+    }
+    return null;
+  }
+}
+
+async function writeCollectionToBlob(name: CollectionName, rows: StoredRecord[]): Promise<void> {
+  await blobPut(getCollectionBlobKey(name), JSON.stringify(rows), {
+    access: 'private',
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: 'application/json',
+  });
+  cloudLastSyncAt.set(name, Date.now());
+}
+
+/**
+ * Muat koleksi terbaru langsung dari Private Vercel Blob (tanpa cache)
+ * agar semua instance serverless & seluruh perangkat selalu melihat data yang sama.
+ */
+export async function syncCollectionsFromCloud(
+  collections?: CollectionName[],
+  { maxAgeMs = 0 }: { maxAgeMs?: number } = {}
+): Promise<void> {
+  if (!isCloudBlobEnabled()) return;
+
+  const state = getDbState();
+  const requested =
+    collections && collections.length > 0
+      ? Array.from(new Set(collections))
+      : ALL_COLLECTION_LIST;
+
+  const now = Date.now();
+  const toFetch =
+    maxAgeMs > 0
+      ? requested.filter((col) => now - (cloudLastSyncAt.get(col) || 0) >= maxAgeMs)
+      : requested;
+
+  if (toFetch.length === 0) return;
+
+  const results = await Promise.all(
+    toFetch.map(async (col) => ({
+      col,
+      rows: await readCollectionFromBlob(col),
+    }))
+  );
+
+  let touchedRekapSource = false;
+  for (const { col, rows } of results) {
+    cloudLastSyncAt.set(col, Date.now());
+    if (rows === null) continue;
+
+    if (col === 'pegawai') {
+      const { list: mergedPegawai } = mergeDefaultPegawai(rows);
+      state.collections.pegawai = mergedPegawai as StoredRecord[];
+    } else {
+      state.collections[col] = rows;
+    }
+
+    if (REKAP_SOURCE_COLLECTIONS.has(col) || col === 'rekap_arsip') {
+      touchedRekapSource = true;
+    }
+  }
+
+  if (touchedRekapSource) {
+    syncRekapArsipState(state);
+  }
+}
+
+/**
+ * Simpan perubahan koleksi secara atomik ke Private Vercel Blob sebelum mengirim response HTTP.
+ */
+export async function flushCollectionsToCloud(collections: CollectionName[]): Promise<void> {
+  if (!isCloudBlobEnabled()) return;
+
+  const state = getDbState();
+  const targets = new Set<CollectionName>(collections);
+  for (const col of collections) {
+    if (REKAP_SOURCE_COLLECTIONS.has(col)) {
+      targets.add('rekap_arsip');
+    }
+  }
+
+  await Promise.all(
+    Array.from(targets).map((col) => writeCollectionToBlob(col, state.collections[col] || []))
+  );
+}
+
+// ==================== IN-MEMORY CRUD OPERATIONS ====================
 
 export function stripSecretFields(record: StoredRecord): StoredRecord {
   const { passwordHash: _ph, password: _pw, ...safe } = record;

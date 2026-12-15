@@ -7,7 +7,14 @@ import {
   isKepalaTuAccount,
   isWakaAccount,
 } from '../src/seeds/pegawaiDirectory.js';
-import { DATA_DIR, getCollection, setCollection, stripSecretFields, type StoredRecord } from './store.js';
+import {
+  DATA_DIR,
+  getCollection,
+  setCollection,
+  stripSecretFields,
+  syncCollectionsFromCloud,
+  type StoredRecord,
+} from './store.js';
 
 export interface SessionUser {
   uid: string;
@@ -272,13 +279,17 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
 }
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  const sessionUser = resolveSessionUser(req);
-  if (!sessionUser) {
-    res.status(401).json({ error: 'Sesi login telah berakhir. Silakan masuk kembali.' });
-    return;
-  }
-  req.user = sessionUser;
-  next();
+  syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 5000 })
+    .catch((err) => console.warn('Sync pegawai pada requireAuth gagal:', err))
+    .finally(() => {
+      const sessionUser = resolveSessionUser(req);
+      if (!sessionUser) {
+        res.status(401).json({ error: 'Sesi login telah berakhir. Silakan masuk kembali.' });
+        return;
+      }
+      req.user = sessionUser;
+      next();
+    });
 }
 
 // ==================== SERVER-SIDE RBAC HELPERS ====================
@@ -298,7 +309,9 @@ export function isServerWakaOrKepalaTu(user: SessionUser): boolean {
 export function authenticateNipCredentials(
   nipInput: string,
   passwordInput: string
-): { success: true; user: SessionUser } | { success: false; message: string; status: number } {
+):
+  | { success: true; user: SessionUser; rehashed?: boolean }
+  | { success: false; message: string; status: number } {
   const cleanNip = String(nipInput || '').trim();
   const cleanPassword = String(passwordInput || '').trim();
   if (!cleanNip || !cleanPassword) {
@@ -358,5 +371,5 @@ export function authenticateNipCredentials(
     setCollection('pegawai', upgraded, { broadcast: false });
   }
 
-  return { success: true, user: toSessionUser(stripSecretFields(matched)) };
+  return { success: true, user: toSessionUser(stripSecretFields(matched)), rehashed: needsRehash };
 }
