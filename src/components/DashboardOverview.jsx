@@ -280,29 +280,29 @@ export default function DashboardOverview({
       {/* 1. Radiant Telkom Red Architectural Hero Banner — Senada dengan Beranda */}
       <section
         aria-label="Sambutan Administrasi Persuratan"
-        className="relative rounded-[28px] overflow-hidden bg-[#CD0B20] text-white shadow-[0_24px_54px_-22px_rgba(160,8,24,0.52)]"
+        className="telkom-sheen animate-card-reveal relative rounded-[28px] overflow-hidden bg-[#CD0B20] text-white shadow-[0_24px_54px_-22px_rgba(160,8,24,0.52)]"
       >
         {/* Latar Kaca Merah Telkom Bercahaya (Identik dengan Beranda) */}
         <img
           src={HERO_EXECUTIVE_BG_IMG}
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none scale-[1.02]"
         />
         <div
           className="absolute inset-0 bg-gradient-to-r from-[#B8091C]/90 via-[#CD0B20]/70 to-[#9E0718]/55 pointer-events-none"
           aria-hidden="true"
         />
 
-        {/* Ornamen Geometri Arsitektural Halus */}
+        {/* Ornamen Geometri Arsitektural Berputar Halus */}
         <svg
-          className="pointer-events-none absolute -right-16 -top-24 w-[420px] h-[420px] text-white/15"
+          className="animate-orbit-slow pointer-events-none absolute -right-16 -top-24 w-[420px] h-[420px] text-white/15"
           viewBox="0 0 400 400"
           fill="none"
           aria-hidden="true"
         >
           <circle cx="200" cy="200" r="185" stroke="currentColor" strokeWidth="1.25" />
-          <circle cx="200" cy="200" r="135" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" />
+          <circle cx="200" cy="200" r="135" stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 8" />
           <circle cx="200" cy="200" r="85" stroke="currentColor" strokeWidth="1" />
         </svg>
 
@@ -331,10 +331,10 @@ export default function DashboardOverview({
                 <button
                   type="button"
                   onClick={() => onOpenAdd('keluar')}
-                  className="group inline-flex items-center gap-3 h-11 pl-5 pr-1.5 rounded-full bg-white hover:bg-red-50 text-[#CD0B20] text-sm font-bold shadow-[0_14px_30px_-8px_rgba(85,0,10,0.45)] transition-all cursor-pointer whitespace-nowrap"
+                  className="telkom-sheen group inline-flex items-center gap-3 h-11 pl-5 pr-1.5 rounded-full bg-white hover:bg-red-50 text-[#CD0B20] text-sm font-bold shadow-[0_14px_30px_-8px_rgba(85,0,10,0.45)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <span>Catat Surat Keluar</span>
-                  <span className="w-8 h-8 rounded-full bg-[#CD0B20] group-hover:bg-[#A8091A] text-white flex items-center justify-center transition-colors shrink-0">
+                  <span className="w-8 h-8 rounded-full bg-[#CD0B20] group-hover:bg-[#A8091A] text-white flex items-center justify-center transition-transform duration-200 group-hover:rotate-12 shrink-0">
                     <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                   </span>
                 </button>
@@ -342,7 +342,7 @@ export default function DashboardOverview({
                 <button
                   type="button"
                   onClick={() => onOpenAdd('masuk')}
-                  className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 border border-white/45 backdrop-blur-md text-white text-sm font-semibold transition-all cursor-pointer whitespace-nowrap"
+                  className="telkom-sheen inline-flex items-center gap-2 h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 border border-white/45 backdrop-blur-md text-white text-sm font-semibold hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Surat Masuk</span>
@@ -351,8 +351,8 @@ export default function DashboardOverview({
             )}
           </div>
 
-          {/* Bingkai Foto Asli Gedung Utama SMK Telkom Purwokerto */}
-          <div className="hidden lg:block w-[320px] xl:w-[356px] shrink-0">
+          {/* Bingkai Foto Asli Gedung Utama SMK Telkom Purwokerto dengan Efek Mengambang Halus */}
+          <div className="hidden lg:block w-[320px] xl:w-[356px] shrink-0 animate-gentle-float">
             <div className="rounded-2xl p-2 bg-white/15 border border-white/30 backdrop-blur-md shadow-[0_22px_46px_-14px_rgba(75,0,10,0.5)]">
               <div className="relative rounded-xl overflow-hidden aspect-[16/9]">
                 <img
@@ -380,24 +380,24 @@ export default function DashboardOverview({
         </div>
       </section>
 
-      {/* 2. Empat Kartu Ringkasan Berseni — Proporsi Sama, Elevasi Halus, Tanpa Pastel Acak */}
+      {/* 2. Empat Kartu Ringkasan Berseni — Efek Kaca Translusen + Stagger Reveal + Kilau Hover */}
       <section aria-label="Ringkasan Persuratan" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
-        {metricCards.map((card) => {
+        {metricCards.map((card, index) => {
           const Icon = card.icon;
           return (
             <button
               key={card.id}
               type="button"
               onClick={card.onClick}
-              className="group relative overflow-hidden bg-white rounded-2xl border border-zinc-200/80 p-5 sm:p-6 text-left shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] hover:shadow-[0_20px_40px_-18px_rgba(205,11,32,0.24)] hover:border-red-200/90 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between cursor-pointer"
+              className={`telkom-glass-card telkom-interactive-card telkom-sheen animate-card-reveal animate-stagger-${index + 1} group relative overflow-hidden rounded-2xl border border-zinc-200/80 p-5 sm:p-6 text-left shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] hover:shadow-[0_22px_42px_-16px_rgba(205,11,32,0.26)] hover:border-red-200/90 flex flex-col justify-between cursor-pointer`}
             >
               <CardArcDecoration />
 
               <div className="relative z-10 flex items-center justify-between gap-3">
-                <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-50 to-rose-100/70 border border-red-100 text-[#CD0B20] group-hover:from-[#CD0B20] group-hover:to-[#B5081B] group-hover:text-white group-hover:border-[#CD0B20] flex items-center justify-center transition-all duration-200 shrink-0 shadow-xs">
+                <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-50 to-rose-100/70 border border-red-100 text-[#CD0B20] group-hover:from-[#CD0B20] group-hover:to-[#B5081B] group-hover:text-white group-hover:border-[#CD0B20] group-hover:scale-105 group-hover:-rotate-3 flex items-center justify-center transition-all duration-200 shrink-0 shadow-xs">
                   <Icon className="w-5 h-5" aria-hidden="true" />
                 </span>
-                <span className="w-8 h-8 rounded-full bg-zinc-50 group-hover:bg-red-50 text-zinc-400 group-hover:text-[#CD0B20] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-full bg-zinc-50 group-hover:bg-red-50 text-zinc-400 group-hover:text-[#CD0B20] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 flex items-center justify-center transition-all duration-200">
                   <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 </span>
               </div>
@@ -430,7 +430,7 @@ export default function DashboardOverview({
         {/* Kiri (8 Kolom): Aktivitas Surat Terbaru */}
         <section
           aria-label="Aktivitas Surat Terbaru"
-          className="lg:col-span-8 bg-white rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden"
+          className="lg:col-span-8 telkom-glass-card animate-card-reveal animate-stagger-3 rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden"
         >
           <div className="px-5 sm:px-6 py-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-3.5">
             <div className="flex flex-wrap items-center gap-3.5 sm:gap-4">
@@ -579,7 +579,7 @@ export default function DashboardOverview({
         </section>
 
         {/* Kanan (4 Kolom): Satu Panel Terpadu Antrean & Direktori */}
-        <aside className="lg:col-span-4 bg-white rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
+        <aside className="lg:col-span-4 telkom-glass-card animate-card-reveal animate-stagger-4 rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
           {/* Bagian Atas: Antrean Tindak Lanjut */}
           <div className="p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">

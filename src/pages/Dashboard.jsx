@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Inbox, Loader2, Menu, MessageSquareText, Plus, ShieldCheck, X } from 'lucide-react';
+import { Home, Inbox, Loader2, Menu, MessageSquareText, Play, Plus, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   ensureUniqueSequentialSurat,
@@ -2743,13 +2743,7 @@ export default function Dashboard({
       : 'Kelola Admin';
 
   return (
-    <div
-      className="min-h-screen bg-[#F5F6F9] text-zinc-900 flex relative"
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse 80% 340px at 65% -110px, rgba(205, 11, 32, 0.055), transparent)',
-      }}
-    >
+    <div className="min-h-screen bg-[#F6F7FA] text-zinc-900 flex relative">
       {/* Sidebar Desktop + Drawer Mobile */}
       <DashboardSidebar
         activeView={activeView}
@@ -2776,16 +2770,57 @@ export default function Dashboard({
         onLogout={logout}
       />
 
-      {/* Area Utama Kanan */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-xl border-b border-zinc-200/75 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]">
-          <div className="h-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6">
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+      {/* Area Utama Kanan dengan Latar Sketsa Arsitektur Gedung SMK Telkom + Efek Cahaya Halus */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen relative isolate overflow-x-clip">
+        {/* Lapisan Latar Belakang Artistik: Grid Arsitektur + Pendaran Cahaya + Sketsa Gedung SMK Telkom */}
+        <div
+          className="fixed inset-y-0 right-0 left-0 lg:left-[260px] pointer-events-none select-none z-0 overflow-hidden"
+          aria-hidden="true"
+        >
+          {/* Grid koordinat arsitektur super tipis */}
+          <div className="absolute inset-0 telkom-blueprint-grid opacity-80" />
+
+          {/* Dua pendaran cahaya merah-mawar lembut yang bernapas perlahan */}
+          <div
+            className="animate-orb-slow absolute -top-28 -right-24 w-[460px] h-[460px] rounded-full blur-3xl opacity-[0.14]"
+            style={{
+              background: 'radial-gradient(circle, rgba(205,11,32,0.55) 0%, rgba(251,113,133,0.18) 50%, transparent 72%)',
+            }}
+          />
+          <div
+            className="animate-orb-slow-alt absolute top-1/3 -left-28 w-[380px] h-[380px] rounded-full blur-3xl opacity-[0.09]"
+            style={{
+              background: 'radial-gradient(circle, rgba(205,11,32,0.45) 0%, rgba(253,224,71,0.12) 55%, transparent 72%)',
+            }}
+          />
+
+          {/* Sketsa Arsitektur Gedung & Gerbang SMK Telkom Purwokerto */}
+          <div
+            className="absolute inset-x-0 bottom-0 h-[56vh] min-h-[340px] max-h-[540px] flex items-end justify-center"
+            style={{
+              WebkitMaskImage:
+                'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 58%, rgba(0,0,0,0) 100%)',
+              maskImage:
+                'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 58%, rgba(0,0,0,0) 100%)',
+            }}
+          >
+            <img
+              src="/assets/telkom-building-sketch.jpg"
+              alt=""
+              className="w-full max-w-[1380px] h-full object-cover object-bottom mix-blend-multiply opacity-[0.19]"
+            />
+          </div>
+        </div>
+
+        {/* Topbar Full-Width Rapi & Sejajar Sempurna dengan Sidebar */}
+        <header className="sticky top-0 z-30 h-16 bg-white/82 backdrop-blur-xl border-b border-zinc-200/80 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]">
+          <div className="h-full w-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Buka navigasi persuratan"
-                className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 inline-flex items-center justify-center shrink-0 transition-colors"
+                className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 inline-flex items-center justify-center shrink-0 transition-all cursor-pointer"
               >
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -2798,41 +2833,43 @@ export default function Dashboard({
 
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className="hidden lg:inline-block w-2 h-2 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 ring-4 ring-red-50 shrink-0"
+                  className="hidden sm:inline-block w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 animate-beacon-red shrink-0"
                   aria-hidden="true"
                 />
-                <div className="min-w-0">
-                  <p className="font-display text-[15px] font-bold text-zinc-950 tracking-tight truncate whitespace-nowrap">
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <p className="font-display text-[15px] sm:text-base font-bold text-zinc-950 tracking-tight truncate whitespace-nowrap">
                     {currentBreadcrumbLabel}
                   </p>
-                  <p className="sm:hidden text-[11px] text-zinc-500 truncate leading-tight">
-                    SMK Telkom Purwokerto
-                  </p>
+                  <span className="hidden xl:inline-flex items-center px-2.5 py-0.5 rounded-full bg-red-50/90 border border-red-100 text-[11px] font-semibold text-[#CD0B20] whitespace-nowrap">
+                    Tata Usaha Digital
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-              <nav className="hidden md:flex items-center gap-1 text-[13px] font-semibold text-zinc-600">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <nav className="hidden md:flex items-center gap-1.5 text-[13px] font-semibold text-zinc-600">
                 <button
                   type="button"
                   onClick={() => setTutorialOpen(true)}
-                  className="px-3.5 py-1.5 rounded-full hover:bg-red-50 hover:text-[#CD0B20] transition-colors whitespace-nowrap cursor-pointer"
+                  className="group inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-100/80 hover:bg-red-50 text-zinc-700 hover:text-[#CD0B20] border border-transparent hover:border-red-100 transition-all whitespace-nowrap cursor-pointer"
                 >
-                  Panduan
+                  <Play className="w-3.5 h-3.5 fill-current text-[#CD0B20] transition-transform group-hover:scale-110" aria-hidden="true" />
+                  <span>Panduan</span>
                 </button>
                 <button
                   type="button"
                   onClick={onGoToLobby}
-                  className="px-3.5 py-1.5 rounded-full hover:bg-red-50 hover:text-[#CD0B20] transition-colors whitespace-nowrap cursor-pointer"
+                  className="group inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950 transition-all whitespace-nowrap cursor-pointer"
                 >
-                  Beranda
+                  <Home className="w-3.5 h-3.5 text-zinc-400 group-hover:text-[#CD0B20] transition-colors" aria-hidden="true" />
+                  <span>Beranda</span>
                 </button>
               </nav>
 
-              <div className="hidden md:block h-5 w-px bg-zinc-200/80" aria-hidden="true" />
+              <div className="hidden md:block h-5 w-px bg-zinc-200/90" aria-hidden="true" />
 
-              <div className="flex items-center gap-3 pl-1">
+              <div className="flex items-center gap-2.5 pl-0.5">
                 <div className="text-right leading-tight hidden sm:block">
                   <p className="text-[13px] font-bold text-zinc-950 tracking-tight whitespace-nowrap">
                     {user?.nama}
@@ -2842,7 +2879,7 @@ export default function Dashboard({
                   </p>
                 </div>
                 <div
-                  className="w-9 h-9 rounded-full bg-gradient-to-br from-[#CD0B20] via-[#D81128] to-[#9E0718] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 ring-2 ring-red-100 shadow-[0_6px_16px_-6px_rgba(205,11,32,0.55)]"
+                  className="telkom-sheen w-9 h-9 rounded-full bg-gradient-to-br from-[#CD0B20] via-[#D81128] to-[#9E0718] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 ring-2 ring-red-100 shadow-[0_6px_16px_-6px_rgba(205,11,32,0.55)] transition-transform duration-200 hover:scale-105"
                   aria-hidden="true"
                 >
                   {getUserInitials(user?.nama)}
@@ -2852,8 +2889,9 @@ export default function Dashboard({
           </div>
         </header>
 
-        <div className="flex-1 flex flex-col justify-between">
-          <main className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8">
+        <div className="relative z-10 flex-1 flex flex-col justify-between">
+          <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
+            <div key={activeView} className="animate-view-enter">
             <Suspense fallback={<DashboardViewFallback />}>
             {activeView === 'meja-kepsek' ? (
               <KepalaSekolahDeskView
@@ -3193,10 +3231,11 @@ export default function Dashboard({
               />
             )}
             </Suspense>
+            </div>
           </main>
 
-          <footer className="border-t border-zinc-200/70 px-5 sm:px-8 lg:px-10 py-4">
-            <div className="max-w-[1440px] mx-auto pr-14 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+          <footer className="border-t border-zinc-200/70 bg-white/65 backdrop-blur-md px-5 sm:px-8 lg:px-10 py-4">
+            <div className="max-w-[1440px] mx-auto pr-14 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
               <span>© 2026 SMK Telkom Purwokerto · Tata Usaha Persuratan</span>
               <span>Jl. DI Panjaitan No. 128, Purwokerto</span>
             </div>

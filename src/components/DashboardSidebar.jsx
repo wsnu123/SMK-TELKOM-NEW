@@ -21,14 +21,14 @@ import {
 function navItemClass(isActive) {
   return `group w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-200 whitespace-nowrap cursor-pointer ${
     isActive
-      ? 'bg-gradient-to-r from-[#CD0B20] via-[#D81128] to-[#B5081B] text-white font-semibold shadow-[0_10px_22px_-8px_rgba(205,11,32,0.55)]'
-      : 'text-zinc-600 hover:bg-red-50/75 hover:text-[#CD0B20] font-medium'
+      ? 'telkom-sheen bg-gradient-to-r from-[#CD0B20] via-[#D81128] to-[#B5081B] text-white font-semibold shadow-[0_10px_22px_-8px_rgba(205,11,32,0.55)] translate-x-0.5'
+      : 'text-zinc-600 hover:bg-red-50/80 hover:text-[#CD0B20] hover:translate-x-0.5 font-medium'
   }`;
 }
 
 function navIconClass(isActive) {
-  return `w-[17px] h-[17px] shrink-0 transition-colors ${
-    isActive ? 'text-white' : 'text-zinc-400 group-hover:text-[#CD0B20]'
+  return `w-[17px] h-[17px] shrink-0 transition-transform duration-200 ${
+    isActive ? 'text-white scale-105' : 'text-zinc-400 group-hover:text-[#CD0B20] group-hover:scale-110'
   }`;
 }
 
@@ -52,7 +52,6 @@ function renderPendingBadge(pendingCount, isActive = false) {
 
 const SECTION_LABEL_CLASS =
   'px-3.5 text-[10.5px] font-bold tracking-[0.14em] uppercase text-zinc-400 mb-2';
-const SIDEBAR_GATE_IMG = '/assets/aistudio/image_0f326952.png';
 
 export default function DashboardSidebar({
   activeView,
@@ -500,30 +499,6 @@ export default function DashboardSidebar({
             </section>
           </div>
         )}
-
-        {/* Kartu Mini Identitas Kampus — Menyatukan Visual Dashboard dengan Beranda */}
-        <div className="pt-2">
-          <div className="relative rounded-2xl overflow-hidden border border-red-100/90 shadow-[0_10px_24px_-14px_rgba(205,11,32,0.32)] group">
-            <img
-              src={SIDEBAR_GATE_IMG}
-              alt="Gerbang SMK Telkom Purwokerto"
-              className="w-full h-24 object-cover object-center group-hover:scale-105 transition-transform duration-500"
-              loading="lazy"
-            />
-            <div
-              className="absolute inset-0 bg-gradient-to-t from-[#9E0718]/92 via-[#CD0B20]/45 to-transparent"
-              aria-hidden="true"
-            />
-            <div className="absolute inset-x-0 bottom-0 p-3">
-              <p className="text-[10px] font-bold tracking-[0.12em] uppercase text-[#FFE082] leading-tight">
-                SMK Telkom Purwokerto
-              </p>
-              <p className="text-[11px] font-medium text-white/90 leading-snug mt-0.5">
-                Tata Usaha Digital Terpadu
-              </p>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Footer Sidebar Bersih */}
@@ -584,14 +559,14 @@ export default function DashboardSidebar({
     <>
       <aside
         aria-label="Navigasi Utama Persuratan"
-        className="hidden lg:flex lg:flex-col w-[262px] shrink-0 bg-white text-zinc-800 border-r border-zinc-200/80 shadow-[8px_0_30px_-22px_rgba(15,23,42,0.12)] sticky top-0 h-screen"
+        className="hidden lg:flex lg:flex-col w-[260px] shrink-0 bg-white/95 backdrop-blur-xl text-zinc-800 border-r border-zinc-200/80 shadow-[8px_0_30px_-24px_rgba(15,23,42,0.12)] sticky top-0 h-screen z-20"
       >
-        <div className="relative h-16 px-5 border-b border-zinc-200/75 flex items-center shrink-0">
+        <div className="h-16 px-5 border-b border-zinc-200/80 flex items-center shrink-0">
           <button
             type="button"
             onClick={() => onNavigate(defaultHomeView)}
             aria-label="Dashboard Administrasi Persuratan SMK Telkom Purwokerto"
-            className="flex items-center cursor-pointer"
+            className="flex items-center cursor-pointer transition-transform duration-200 hover:scale-[1.02]"
           >
             <img
               src="/logo-smk-telkom.png"
@@ -599,10 +574,6 @@ export default function DashboardSidebar({
               className="h-9 w-auto object-contain"
             />
           </button>
-          <div
-            className="absolute inset-x-5 bottom-0 h-[2px] bg-gradient-to-r from-[#CD0B20] via-rose-400/50 to-transparent rounded-full"
-            aria-hidden="true"
-          />
         </div>
         <div className="flex-1 min-h-0">{renderContent()}</div>
       </aside>

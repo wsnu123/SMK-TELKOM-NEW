@@ -466,7 +466,7 @@ export default function RekapitulasiView({
             type="button"
             onClick={handlePrintRekapReport}
             disabled={printingId === 'REPORT'}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all disabled:opacity-60 cursor-pointer"
+            className="telkom-sheen inline-flex items-center justify-center gap-1.5 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] hover:-translate-y-0.5 transition-all disabled:opacity-60 cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak PDF</span>
@@ -516,10 +516,10 @@ export default function RekapitulasiView({
               key={tab.id}
               type="button"
               onClick={() => handleSelectTab(tab.id)}
-              className={`group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
+              className={`telkom-interactive-card telkom-sheen group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border cursor-pointer flex flex-col justify-between gap-4 ${
                 active
-                  ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
-                  : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
+                  ? 'bg-gradient-to-br from-white/95 via-white/95 to-rose-50/85 backdrop-blur-md text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
+                  : 'telkom-glass-card text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)]'
               }`}
             >
               <svg
@@ -573,7 +573,7 @@ export default function RekapitulasiView({
       </section>
 
       {/* Daftar Data Rekapitulasi (Kartu Mobile + Tabel Desktop) */}
-      <section className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
+      <section className="telkom-glass-card border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 flex-1 min-w-0">
             <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">

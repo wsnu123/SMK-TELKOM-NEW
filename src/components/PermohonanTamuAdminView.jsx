@@ -646,7 +646,7 @@ export default function PermohonanTamuAdminView({
               <button
                 type="button"
                 onClick={onOpenAddSuratMasuk}
-                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap cursor-pointer"
+                className="telkom-sheen inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isSuratMasukMode ? 'Buat Surat Masuk' : 'Catat Permintaan'}</span>
@@ -659,7 +659,7 @@ export default function PermohonanTamuAdminView({
       {/* Pita Metrik Editorial — Bercahaya + Elevasi Halus */}
       <section
         aria-label={`Ringkasan ${pageTitle}`}
-        className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
+        className="telkom-glass-card rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
       >
         {isSuratMasukMode ? (
           <>
@@ -735,7 +735,7 @@ export default function PermohonanTamuAdminView({
       </section>
 
       {/* Tabel Utama — Bersih, 5 Kolom, Elevasi Halus */}
-      <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
+      <section className="telkom-glass-card rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         {/* Header Tabel */}
         <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>

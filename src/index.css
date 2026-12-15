@@ -104,6 +104,180 @@
   }
 }
 
+/* ==================== EFEK VISUAL & ANIMASI DASHBOARD TELKOM ==================== */
+
+@keyframes dashboardViewEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cardRevealUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ambientOrbFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+@keyframes ambientOrbFloatAlt {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-16px, 12px, 0) scale(1.05);
+  }
+}
+
+@keyframes gentleCardFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes sheenSweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-22deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes pulseBeacon {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(205, 11, 32, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(205, 11, 32, 0);
+  }
+}
+
+@keyframes subtleOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-view-enter {
+  animation: dashboardViewEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-reveal {
+  animation: cardRevealUp 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-stagger-1 { animation-delay: 45ms; }
+.animate-stagger-2 { animation-delay: 95ms; }
+.animate-stagger-3 { animation-delay: 145ms; }
+.animate-stagger-4 { animation-delay: 195ms; }
+
+.animate-orb-slow {
+  animation: ambientOrbFloat 16s ease-in-out infinite;
+}
+
+.animate-orb-slow-alt {
+  animation: ambientOrbFloatAlt 20s ease-in-out infinite;
+}
+
+.animate-gentle-float {
+  animation: gentleCardFloat 6.5s ease-in-out infinite;
+}
+
+.animate-orbit-slow {
+  animation: subtleOrbitSpin 48s linear infinite;
+}
+
+.animate-beacon-red {
+  animation: pulseBeacon 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Efek kilau kaca halus saat hover pada tombol & kartu hero */
+.telkom-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.telkom-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translate3d(-140%, 0, 0) skewX(-22deg);
+  pointer-events: none;
+}
+
+.telkom-sheen:hover::after {
+  animation: sheenSweep 780ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Kartu interaktif kaca-putih dengan efek hover 3D mikro + pendaran merah halus */
+.telkom-glass-card {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.telkom-glass-card:hover {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.telkom-interactive-card {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.telkom-interactive-card:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+.telkom-interactive-card:active {
+  transform: translate3d(0, -1px, 0) scale(0.992);
+}
+
+/* Grid koordinat arsitektur super tipis di atas latar sketsa */
+.telkom-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(205, 11, 32, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(205, 11, 32, 0.032) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -947,7 +947,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={() => handleOpenAddSiswa(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap cursor-pointer"
+              className="telkom-sheen inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer"
             >
               <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Siswa</span>
@@ -958,7 +958,7 @@ export default function DataSiswaView({
             <button
               type="button"
               onClick={() => handleOpenAddRombel(tingkatFilter === 'ALL' ? 'X' : tingkatFilter)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] transition-all whitespace-nowrap cursor-pointer"
+              className="telkom-sheen inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#CD0B20] to-[#B5081B] hover:from-[#B5081B] hover:to-[#980616] rounded-full shadow-[0_10px_22px_-8px_rgba(205,11,32,0.52)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Tambah Rombel</span>
@@ -978,10 +978,10 @@ export default function DataSiswaView({
             setTingkatFilter('ALL');
             setKelasFilter('ALL');
           }}
-          className={`group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
+          className={`telkom-interactive-card telkom-sheen group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border cursor-pointer flex flex-col justify-between gap-4 ${
             tingkatFilter === 'ALL'
-              ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
-              : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
+              ? 'bg-gradient-to-br from-white/95 via-white/95 to-rose-50/85 backdrop-blur-md text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
+              : 'telkom-glass-card text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)]'
           }`}
         >
           <svg
@@ -1043,10 +1043,10 @@ export default function DataSiswaView({
                 setTingkatFilter(isSelected ? 'ALL' : tg.code);
                 setKelasFilter('ALL');
               }}
-              className={`group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
+              className={`telkom-interactive-card telkom-sheen group relative overflow-hidden p-4 sm:p-5 text-left rounded-2xl border cursor-pointer flex flex-col justify-between gap-4 ${
                 isSelected
-                  ? 'bg-gradient-to-br from-white via-white to-rose-50/75 text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
-                  : 'bg-white text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)] hover:-translate-y-0.5'
+                  ? 'bg-gradient-to-br from-white/95 via-white/95 to-rose-50/85 backdrop-blur-md text-zinc-950 border-[#CD0B20] ring-1 ring-[#CD0B20]/15 shadow-[0_14px_30px_-16px_rgba(205,11,32,0.34)]'
+                  : 'telkom-glass-card text-zinc-900 border-zinc-200/80 shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:border-red-200 hover:shadow-[0_16px_32px_-18px_rgba(205,11,32,0.22)]'
               }`}
             >
               <svg
@@ -1101,7 +1101,7 @@ export default function DataSiswaView({
       </section>
 
       {/* Panel Utama Daftar Siswa & Rekap Rombel */}
-      <div className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
+      <div className="telkom-glass-card border border-zinc-200/80 rounded-2xl shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         {/* Header Mode Switcher + Filter Tingkat */}
         <div className="px-5 pt-4 pb-3 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/50">
           <div className="inline-flex items-center p-1 bg-zinc-200/70 rounded-xl">
