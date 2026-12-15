@@ -37,6 +37,7 @@ import {
   formatTitleCase,
   normalizeWhitespaceAndPunctuation,
 } from '../utils/letterAutoFormat';
+import { formatHariTanggalRentang, getHariIndonesia } from '../utils/exportAndPrint';
 
 const getTodayString = () => {
   const now = new Date();
@@ -231,6 +232,7 @@ export default function SuratModal({
     ...createDefaultPenandatangan(),
     judul_surat: 'SURAT TUGAS',
     tgl_kegiatan: getTodayString(),
+    tgl_kegiatan_selesai: '',
     jam_mulai: '08:00',
     jam_selesai: '12:00',
     jam_sampai_selesai: false,
@@ -328,6 +330,7 @@ export default function SuratModal({
             ? String(initialData.kategori_rekap).toUpperCase()
             : 'SURAT TUGAS'),
         tgl_kegiatan: initialData.tgl_kegiatan || initialData.tgl_pelaksanaan || existingDate,
+        tgl_kegiatan_selesai: initialData.tgl_kegiatan_selesai || '',
         jam_mulai: parseWaktuFields(initialData).jamMulai,
         jam_selesai: parseWaktuFields(initialData).jamSelesai,
         jam_sampai_selesai: parseWaktuFields(initialData).sampaiSelesai,
@@ -384,6 +387,7 @@ export default function SuratModal({
         ...createDefaultPenandatangan(),
         judul_surat: 'SURAT TUGAS',
         tgl_kegiatan: today,
+        tgl_kegiatan_selesai: '',
         jam_mulai: '08:00',
         jam_selesai: '12:00',
         jam_sampai_selesai: false,
@@ -691,6 +695,11 @@ export default function SuratModal({
         formData.jam_sampai_selesai
       );
       const resolvedTglKegiatan = formData.tgl_kegiatan || formData.tgl_surat.trim();
+      const resolvedTglSelesai =
+        formData.tgl_kegiatan_selesai &&
+        formData.tgl_kegiatan_selesai >= resolvedTglKegiatan
+          ? formData.tgl_kegiatan_selesai
+          : '';
       const resolvedTglTtd =
         formData.tgl_penandatanganan || formData.tgl_surat.trim() || resolvedTglKegiatan;
       const fallbackDitujukan =
@@ -702,6 +711,7 @@ export default function SuratModal({
         status_surat: isEditMode ? formData.status_surat || 'Disetujui' : 'Disetujui',
         tgl_surat: resolvedTglTtd,
         tgl_kegiatan: resolvedTglKegiatan,
+        tgl_kegiatan_selesai: resolvedTglSelesai,
         tgl_pelaksanaan: resolvedTglKegiatan,
         tgl_penandatanganan: resolvedTglTtd,
         jam_mulai: normMulai,
@@ -919,163 +929,224 @@ export default function SuratModal({
               )}
             </div>
 
-            {/* Baris 2: Tanggal Kegiatan, Jam Mulai & Jam Selesai (Persis Form Karyawan) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-              <div>
-                <div className="h-5 flex items-center mb-1.5">
-                  <label
-                    htmlFor="field-tgl-kegiatan"
-                    className="text-xs font-semibold text-zinc-700"
-                  >
-                    Tanggal Kegiatan <span className="text-[#CD0B20]">*</span>
-                  </label>
-                </div>
-                <input
-                  id="field-tgl-kegiatan"
-                  type="date"
-                  value={formData.tgl_kegiatan}
-                  onChange={(e) => {
-                    const nextDate = e.target.value;
-                    setFormData((prev) => {
-                      const next = {
-                        ...prev,
-                        tgl_kegiatan: nextDate,
-                        tgl_surat: prev.tgl_penandatanganan ? prev.tgl_surat : nextDate,
-                      };
-                      if (!isManualNumber && nextDate) {
-                        next.nomor_surat = buildAutoNomor(
-                          next.no_urut,
-                          next.unit_pengirim,
-                          nextDate
-                        );
-                      }
-                      return next;
-                    });
-                    if (errors.tgl_kegiatan) {
-                      setErrors((prev) => ({ ...prev, tgl_kegiatan: undefined }));
-                    }
-                  }}
-                  className={`w-full h-10 px-3.5 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                    errors.tgl_kegiatan
-                      ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
-                      : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
-                  }`}
-                />
-                {errors.tgl_kegiatan && (
-                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.tgl_kegiatan}</p>
-                )}
-              </div>
-
-              <div>
-                <div className="h-5 flex items-center mb-1.5">
-                  <label
-                    htmlFor="field-jam-mulai"
-                    className="text-xs font-semibold text-zinc-700"
-                  >
-                    Jam Mulai <span className="text-[#CD0B20]">*</span>
-                  </label>
-                </div>
-                <div className="relative">
-                  <Clock
-                    className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
+            {/* Baris 2: Hari & Tanggal Kegiatan (Mulai + Selesai Opsional), Jam Mulai & Jam Selesai */}
+            <div className="space-y-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                <div>
+                  <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="field-tgl-kegiatan"
+                      className="text-xs font-semibold text-zinc-700"
+                    >
+                      Tanggal Mulai <span className="text-[#CD0B20]">*</span>
+                    </label>
+                    {getHariIndonesia(formData.tgl_kegiatan) && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-bold text-[#CD0B20]">
+                        Hari {getHariIndonesia(formData.tgl_kegiatan)}
+                      </span>
+                    )}
+                  </div>
                   <input
-                    id="field-jam-mulai"
-                    type="text"
-                    inputMode="numeric"
-                    list="sm-time-presets"
-                    maxLength={8}
-                    value={formData.jam_mulai}
+                    id="field-tgl-kegiatan"
+                    type="date"
+                    value={formData.tgl_kegiatan}
                     onChange={(e) => {
-                      handleChange('jam_mulai', e.target.value);
-                      if (errors.jam_selesai) {
-                        setErrors((p) => ({ ...p, jam_selesai: undefined }));
+                      const nextDate = e.target.value;
+                      setFormData((prev) => {
+                        const next = {
+                          ...prev,
+                          tgl_kegiatan: nextDate,
+                          tgl_kegiatan_selesai:
+                            prev.tgl_kegiatan_selesai && prev.tgl_kegiatan_selesai < nextDate
+                              ? ''
+                              : prev.tgl_kegiatan_selesai,
+                          tgl_surat: prev.tgl_penandatanganan ? prev.tgl_surat : nextDate,
+                        };
+                        if (!isManualNumber && nextDate) {
+                          next.nomor_surat = buildAutoNomor(
+                            next.no_urut,
+                            next.unit_pengirim,
+                            nextDate
+                          );
+                        }
+                        return next;
+                      });
+                      if (errors.tgl_kegiatan) {
+                        setErrors((prev) => ({ ...prev, tgl_kegiatan: undefined }));
                       }
                     }}
-                    onBlur={() => {
-                      const norm = normalizeTimeInput(formData.jam_mulai);
-                      if (norm) handleChange('jam_mulai', norm);
-                    }}
-                    placeholder="08:00"
-                    className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                      errors.jam_mulai
+                    className={`w-full h-10 px-3.5 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                      errors.tgl_kegiatan
                         ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
                         : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
                     }`}
                   />
+                  {errors.tgl_kegiatan && (
+                    <p className="mt-1 text-xs text-[#CD0B20]">{errors.tgl_kegiatan}</p>
+                  )}
                 </div>
-                {errors.jam_mulai && (
-                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.jam_mulai}</p>
-                )}
+
+                <div>
+                  <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="field-tgl-kegiatan-selesai"
+                      className="text-xs font-semibold text-zinc-700"
+                    >
+                      Sampai Tanggal <span className="font-normal text-zinc-400">(Opsional · &gt;1 hari)</span>
+                    </label>
+                    {formData.tgl_kegiatan_selesai && getHariIndonesia(formData.tgl_kegiatan_selesai) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleChange('tgl_kegiatan_selesai', '')}
+                        title="Kosongkan untuk kegiatan 1 hari"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-bold text-[#CD0B20] hover:bg-red-100 cursor-pointer"
+                      >
+                        <span>Hari {getHariIndonesia(formData.tgl_kegiatan_selesai)}</span>
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-zinc-400">1 hari</span>
+                    )}
+                  </div>
+                  <input
+                    id="field-tgl-kegiatan-selesai"
+                    type="date"
+                    min={formData.tgl_kegiatan || undefined}
+                    value={formData.tgl_kegiatan_selesai}
+                    onChange={(e) => handleChange('tgl_kegiatan_selesai', e.target.value)}
+                    className="w-full h-10 px-3.5 text-sm font-mono tabular-nums rounded-lg border bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900 outline-none transition-all"
+                  />
+                </div>
               </div>
 
-              <div>
-                <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
-                  <label
-                    htmlFor="field-jam-selesai"
-                    className="text-xs font-semibold text-zinc-700"
-                  >
-                    Jam Selesai {!formData.jam_sampai_selesai && <span className="text-[#CD0B20]">*</span>}
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={formData.jam_sampai_selesai}
-                      onChange={(e) => {
-                        handleChange('jam_sampai_selesai', e.target.checked);
-                        if (errors.jam_selesai) {
-                          setErrors((p) => ({ ...p, jam_selesai: undefined }));
-                        }
-                      }}
-                      className="w-3.5 h-3.5 accent-[#CD0B20] rounded cursor-pointer"
-                    />
-                    <span className={formData.jam_sampai_selesai ? 'text-[#CD0B20]' : 'text-zinc-600'}>
-                      s.d. Selesai
-                    </span>
-                  </label>
-                </div>
-                {formData.jam_sampai_selesai ? (
-                  <button
-                    type="button"
-                    onClick={() => handleChange('jam_sampai_selesai', false)}
-                    title="Klik untuk ganti ke jam spesifik"
-                    className="w-full h-10 px-3.5 text-sm font-semibold text-[#CD0B20] bg-red-50/60 border border-red-200 rounded-lg flex items-center justify-between transition-colors hover:bg-red-50"
-                  >
-                    <span>s.d. Selesai</span>
-                    <span className="text-[11px] font-normal text-zinc-500">Ubah jam</span>
-                  </button>
-                ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                <div>
+                  <div className="h-5 flex items-center mb-1.5">
+                    <label
+                      htmlFor="field-jam-mulai"
+                      className="text-xs font-semibold text-zinc-700"
+                    >
+                      Jam Mulai <span className="text-[#CD0B20]">*</span>
+                    </label>
+                  </div>
                   <div className="relative">
                     <Clock
                       className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
                     <input
-                      id="field-jam-selesai"
+                      id="field-jam-mulai"
                       type="text"
                       inputMode="numeric"
                       list="sm-time-presets"
                       maxLength={8}
-                      value={formData.jam_selesai}
-                      onChange={(e) => handleChange('jam_selesai', e.target.value)}
-                      onBlur={() => {
-                        const norm = normalizeTimeInput(formData.jam_selesai);
-                        if (norm) handleChange('jam_selesai', norm);
+                      value={formData.jam_mulai}
+                      onChange={(e) => {
+                        handleChange('jam_mulai', e.target.value);
+                        if (errors.jam_selesai) {
+                          setErrors((p) => ({ ...p, jam_selesai: undefined }));
+                        }
                       }}
-                      placeholder="12:00"
+                      onBlur={() => {
+                        const norm = normalizeTimeInput(formData.jam_mulai);
+                        if (norm) handleChange('jam_mulai', norm);
+                      }}
+                      placeholder="08:00"
                       className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
-                        errors.jam_selesai
+                        errors.jam_mulai
                           ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
                           : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
                       }`}
                     />
                   </div>
-                )}
-                {errors.jam_selesai && (
-                  <p className="mt-1 text-xs text-[#CD0B20]">{errors.jam_selesai}</p>
-                )}
+                  {errors.jam_mulai && (
+                    <p className="mt-1 text-xs text-[#CD0B20]">{errors.jam_mulai}</p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="field-jam-selesai"
+                      className="text-xs font-semibold text-zinc-700"
+                    >
+                      Jam Selesai {!formData.jam_sampai_selesai && <span className="text-[#CD0B20]">*</span>}
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.jam_sampai_selesai}
+                        onChange={(e) => {
+                          handleChange('jam_sampai_selesai', e.target.checked);
+                          if (errors.jam_selesai) {
+                            setErrors((p) => ({ ...p, jam_selesai: undefined }));
+                          }
+                        }}
+                        className="w-3.5 h-3.5 accent-[#CD0B20] rounded cursor-pointer"
+                      />
+                      <span className={formData.jam_sampai_selesai ? 'text-[#CD0B20]' : 'text-zinc-600'}>
+                        s.d. Selesai
+                      </span>
+                    </label>
+                  </div>
+                  {formData.jam_sampai_selesai ? (
+                    <button
+                      type="button"
+                      onClick={() => handleChange('jam_sampai_selesai', false)}
+                      title="Klik untuk ganti ke jam spesifik"
+                      className="w-full h-10 px-3.5 text-sm font-semibold text-[#CD0B20] bg-red-50/60 border border-red-200 rounded-lg flex items-center justify-between transition-colors hover:bg-red-50"
+                    >
+                      <span>s.d. Selesai</span>
+                      <span className="text-[11px] font-normal text-zinc-500">Ubah jam</span>
+                    </button>
+                  ) : (
+                    <div className="relative">
+                      <Clock
+                        className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="field-jam-selesai"
+                        type="text"
+                        inputMode="numeric"
+                        list="sm-time-presets"
+                        maxLength={8}
+                        value={formData.jam_selesai}
+                        onChange={(e) => handleChange('jam_selesai', e.target.value)}
+                        onBlur={() => {
+                          const norm = normalizeTimeInput(formData.jam_selesai);
+                          if (norm) handleChange('jam_selesai', norm);
+                        }}
+                        placeholder="12:00"
+                        className={`w-full h-10 pl-9 pr-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-all ${
+                          errors.jam_selesai
+                            ? 'bg-red-50/40 border-[#CD0B20] text-zinc-900'
+                            : 'bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900'
+                        }`}
+                      />
+                    </div>
+                  )}
+                  {errors.jam_selesai && (
+                    <p className="mt-1 text-xs text-[#CD0B20]">{errors.jam_selesai}</p>
+                  )}
+                </div>
               </div>
+
+              {formData.tgl_kegiatan && (
+                <p className="text-[11px] text-zinc-600 bg-white border border-zinc-200/80 rounded-lg px-3 py-1.5 flex flex-wrap items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#CD0B20] shrink-0" aria-hidden="true" />
+                  <span className="text-zinc-500">Tercetak di surat:</span>
+                  <strong className="font-semibold text-zinc-900">
+                    {formatHariTanggalRentang(formData.tgl_kegiatan, formData.tgl_kegiatan_selesai)}
+                  </strong>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-zinc-700">
+                    {formData.jam_sampai_selesai
+                      ? `${formData.jam_mulai || '08:00'} WIB s.d. Selesai`
+                      : `${formData.jam_mulai || '08:00'} – ${formData.jam_selesai || '12:00'} WIB`}
+                  </span>
+                </p>
+              )}
             </div>
 
             {/* Baris 3: Tempat & Judul Surat (Persis Form Karyawan) */}

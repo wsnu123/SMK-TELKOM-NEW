@@ -96,6 +96,15 @@ export function formatTanggalIndonesia(dateStr) {
   return `${Number(day)} ${BULAN_ID[monthIdx] || month} ${year}`;
 }
 
+export function getHariIndonesia(dateStr) {
+  if (!dateStr) return '';
+  const match = String(dateStr).trim().slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return '';
+  const [, year, month, day] = match;
+  const dt = new Date(Number(year), Number(month) - 1, Number(day));
+  return Number.isNaN(dt.getTime()) ? '' : HARI_ID[dt.getDay()];
+}
+
 export function formatHariTanggalIndonesia(dateStr) {
   if (!dateStr) return '-';
   const raw = String(dateStr).trim();
@@ -106,6 +115,47 @@ export function formatHariTanggalIndonesia(dateStr) {
   const hari = Number.isNaN(dt.getTime()) ? '' : HARI_ID[dt.getDay()];
   const tglText = `${Number(day)} ${BULAN_ID[Number(month) - 1] || month} ${year}`;
   return hari ? `${hari}, ${tglText}` : tglText;
+}
+
+/**
+ * Format 1 hari atau rentang beberapa hari lengkap dengan nama hari bahasa Indonesia:
+ * - 1 hari: "Selasa, 15 Desember 2026"
+ * - Multi-hari (bulan & tahun sama): "Selasa s.d. Kamis, 15 s.d. 17 Desember 2026"
+ * - Multi-hari (bulan beda, tahun sama): "Senin, 30 November s.d. Rabu, 2 Desember 2026"
+ * - Multi-hari (tahun beda): "Rabu, 30 Desember 2026 s.d. Sabtu, 2 Januari 2027"
+ */
+export function formatHariTanggalRentang(startDate, endDate = '') {
+  const startRaw = String(startDate || '').trim();
+  const endRaw = String(endDate || '').trim();
+  const m1 = startRaw.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1) return startRaw || '-';
+
+  const [, y1, mo1, d1] = m1;
+  const dt1 = new Date(Number(y1), Number(mo1) - 1, Number(d1));
+  const hari1 = Number.isNaN(dt1.getTime()) ? '' : HARI_ID[dt1.getDay()];
+  const bln1 = BULAN_ID[Number(mo1) - 1] || mo1;
+
+  const m2 = endRaw.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m2) {
+    return hari1 ? `${hari1}, ${Number(d1)} ${bln1} ${y1}` : `${Number(d1)} ${bln1} ${y1}`;
+  }
+
+  const [, y2, mo2, d2] = m2;
+  const dt2 = new Date(Number(y2), Number(mo2) - 1, Number(d2));
+  if (Number.isNaN(dt2.getTime()) || dt2.getTime() <= dt1.getTime()) {
+    return hari1 ? `${hari1}, ${Number(d1)} ${bln1} ${y1}` : `${Number(d1)} ${bln1} ${y1}`;
+  }
+
+  const hari2 = HARI_ID[dt2.getDay()];
+  const bln2 = BULAN_ID[Number(mo2) - 1] || mo2;
+
+  if (y1 === y2 && mo1 === mo2) {
+    return `${hari1} s.d. ${hari2}, ${Number(d1)} s.d. ${Number(d2)} ${bln1} ${y1}`;
+  }
+  if (y1 === y2) {
+    return `${hari1}, ${Number(d1)} ${bln1} s.d. ${hari2}, ${Number(d2)} ${bln2} ${y2}`;
+  }
+  return `${hari1}, ${Number(d1)} ${bln1} ${y1} s.d. ${hari2}, ${Number(d2)} ${bln2} ${y2}`;
 }
 
 /**
@@ -1054,8 +1104,9 @@ export function parseSuratTugasDetails(surat = {}) {
     surat.tgl_kegiatan ||
     surat.tgl_surat ||
     new Date().toISOString().slice(0, 10);
+  const rawEndDate = String(surat.tgl_kegiatan_selesai || surat.tgl_selesai || '').trim();
   const hariTanggal = /^\d{4}-\d{2}-\d{2}/.test(String(rawDate).trim())
-    ? formatHariTanggalIndonesia(rawDate)
+    ? formatHariTanggalRentang(rawDate, rawEndDate)
     : String(rawDate).trim();
 
   let waktu = '';
@@ -1477,12 +1528,20 @@ export function buildSuratPengantarLombaPrintHtml({
   const namaKegiatan = rawKegiatanLomba
     ? formatTitleCase(rawKegiatanLomba)
     : '[Nama Kegiatan / Kompetisi]';
+  const rawTglMulai = String(surat?.tgl_kegiatan_mulai || '').trim();
+  const rawTglSelesai = String(surat?.tgl_kegiatan_selesai || '').trim();
   const rawTglKegiatan = String(surat?.tanggal_kegiatan || '').trim();
-  const tanggalKegiatan = /^\d{4}-\d{2}-\d{2}$/.test(rawTglKegiatan)
-    ? formatTanggalIndonesia(rawTglKegiatan)
+  const tanggalKegiatan = /^\d{4}-\d{2}-\d{2}$/.test(rawTglMulai)
+    ? formatHariTanggalRentang(rawTglMulai, rawTglSelesai)
+    : /^\d{4}-\d{2}-\d{2}$/.test(rawTglKegiatan)
+    ? formatHariTanggalRentang(rawTglKegiatan, rawTglSelesai)
     : rawTglKegiatan
     ? formatDateText(rawTglKegiatan)
-    : '[Tanggal Kegiatan]';
+    : '[Hari, Tanggal Kegiatan]';
+  const rawWaktuLomba = String(surat?.waktu_kegiatan || '').trim();
+  const waktuLomba = rawWaktuLomba
+    ? formatTimeText(rawWaktuLomba).replace(/^pukul\s+/i, '')
+    : '';
   const rawLokasi1 = String(surat?.lokasi_1 || '').trim();
   const lokasi1 = rawLokasi1 ? formatTitleCase(rawLokasi1) : '[Lokasi Kegiatan 1]';
   const rawLokasi2 = String(surat?.lokasi_2 || '').trim();
@@ -1571,7 +1630,7 @@ export function buildSuratPengantarLombaPrintHtml({
     <p style="margin:0 0 ${isExtraCompact1Page ? '4px' : '6px'};">Dengan hormat,</p>
 
     <ol class="pl-list">
-      <li>Dalam rangka ${escapeHtml(namaKegiatan)} yang akan diselenggarakan pada tanggal ${escapeHtml(tanggalKegiatan)} bertempat di ${escapeHtml(lokasi1)}.</li>
+      <li>Dalam rangka ${escapeHtml(namaKegiatan)} yang akan diselenggarakan pada ${/^(senin|selasa|rabu|kamis|jumat|sabtu|minggu)\b/i.test(tanggalKegiatan) ? 'hari ' : 'tanggal '}${escapeHtml(tanggalKegiatan)}${waktuLomba ? ` pukul ${escapeHtml(waktuLomba)}` : ''} bertempat di ${escapeHtml(lokasi1)}.</li>
       ${point2Lokasi}
       <li>Dengan ini kami menerangkan bahwa peserta berikut merupakan murid ${escapeHtml(namaSekolah)} yang mendapat penugasan dan rekomendasi dari sekolah untuk mengikuti kegiatan tersebut.
         <div class="pl-table-wrap">
@@ -1821,9 +1880,13 @@ export function buildSuratDispenSiswaPrintHtml({
     : '[Nama Kegiatan / Lomba]';
   const rawPenyelenggara = String(surat?.penyelenggara || '').trim();
   const penyelenggara = rawPenyelenggara ? formatTitleCase(rawPenyelenggara) : '[Penyelenggara]';
+  const rawTglMulaiDispen = String(surat?.tgl_kegiatan_mulai || '').trim();
+  const rawTglSelesaiDispen = String(surat?.tgl_kegiatan_selesai || '').trim();
   const rawTglKegiatan = String(surat?.tanggal_kegiatan || '').trim();
-  const tanggalKegiatan = /^\d{4}-\d{2}-\d{2}$/.test(rawTglKegiatan)
-    ? formatHariTanggalIndonesia(rawTglKegiatan)
+  const tanggalKegiatan = /^\d{4}-\d{2}-\d{2}$/.test(rawTglMulaiDispen)
+    ? formatHariTanggalRentang(rawTglMulaiDispen, rawTglSelesaiDispen)
+    : /^\d{4}-\d{2}-\d{2}$/.test(rawTglKegiatan)
+    ? formatHariTanggalRentang(rawTglKegiatan, rawTglSelesaiDispen)
     : rawTglKegiatan
     ? formatDateText(rawTglKegiatan)
     : '[Hari, Tanggal Bulan Tahun]';

@@ -37,7 +37,11 @@ import {
 } from '../firebase';
 import { buildDynamicPohOptions, getDisposisiUnitsForUser } from '../seeds/pegawaiDirectory';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
-import { resolveJudulSurat } from '../utils/exportAndPrint';
+import {
+  formatHariTanggalRentang,
+  getHariIndonesia,
+  resolveJudulSurat,
+} from '../utils/exportAndPrint';
 import {
   formatDateText,
   formatSentenceCase,
@@ -275,6 +279,7 @@ export default function SuratKeluarPengajuanView({
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
   const [perihal, setPerihal] = useState('');
   const [tglKegiatan, setTglKegiatan] = useState(getTodayIso());
+  const [tglKegiatanSelesai, setTglKegiatanSelesai] = useState('');
   const [jamMulai, setJamMulai] = useState('08:00');
   const [jamSelesai, setJamSelesai] = useState('12:00');
   const [jamSampaiSelesai, setJamSampaiSelesai] = useState(false);
@@ -298,6 +303,7 @@ export default function SuratKeluarPengajuanView({
   const [editOwnJudulSurat, setEditOwnJudulSurat] = useState('SURAT TUGAS');
   const [editOwnPerihal, setEditOwnPerihal] = useState('');
   const [editOwnTgl, setEditOwnTgl] = useState(getTodayIso());
+  const [editOwnTglSelesai, setEditOwnTglSelesai] = useState('');
   const [editOwnJamMulai, setEditOwnJamMulai] = useState('08:00');
   const [editOwnJamSelesai, setEditOwnJamSelesai] = useState('12:00');
   const [editOwnSampaiSelesai, setEditOwnSampaiSelesai] = useState(false);
@@ -343,6 +349,7 @@ export default function SuratKeluarPengajuanView({
   const [processPerihal, setProcessPerihal] = useState('');
   const [processNomor, setProcessNomor] = useState('');
   const [processTglKegiatan, setProcessTglKegiatan] = useState(getTodayIso());
+  const [processTglKegiatanSelesai, setProcessTglKegiatanSelesai] = useState('');
   const [processJamMulai, setProcessJamMulai] = useState('08:00');
   const [processJamSelesai, setProcessJamSelesai] = useState('12:00');
   const [processJamSampaiSelesai, setProcessJamSampaiSelesai] = useState(false);
@@ -371,7 +378,13 @@ export default function SuratKeluarPengajuanView({
     penerima_tujuan: '',
     tempat_tujuan: 'di Tempat',
     nama_kegiatan: '',
+    tgl_kegiatan_mulai: getTodayIso(),
+    tgl_kegiatan_selesai: '',
     tanggal_kegiatan: '',
+    jam_mulai: '',
+    jam_selesai: '',
+    jam_sampai_selesai: false,
+    waktu_kegiatan: '',
     lokasi_1: '',
     lokasi_2: '',
     nama_sekolah: 'SMK Telkom Purwokerto',
@@ -403,7 +416,12 @@ export default function SuratKeluarPengajuanView({
     nama_sekolah: 'SMK Telkom Purwokerto',
     nama_kegiatan: '',
     penyelenggara: '',
+    tgl_kegiatan_mulai: getTodayIso(),
+    tgl_kegiatan_selesai: '',
     tanggal_kegiatan: '',
+    jam_mulai: '08:00',
+    jam_selesai: '12:00',
+    jam_sampai_selesai: true,
     waktu_kegiatan: '08.00 WIB s.d. Selesai',
     tempat_kegiatan: '',
     daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
@@ -729,6 +747,8 @@ export default function SuratKeluarPengajuanView({
         judul_surat: cleanJudul,
         perihal: cleanPerihal,
         tgl_kegiatan: tglKegiatan,
+        tgl_kegiatan_selesai:
+          tglKegiatanSelesai && tglKegiatanSelesai >= tglKegiatan ? tglKegiatanSelesai : '',
         tgl_pelaksanaan: tglKegiatan,
         tgl_surat: tglKegiatan,
         tgl_surat_masuk: getTodayIso(),
@@ -768,6 +788,7 @@ export default function SuratKeluarPengajuanView({
           : []
       );
       setTglKegiatan(getTodayIso());
+      setTglKegiatanSelesai('');
       setJamMulai('08:00');
       setJamSelesai('12:00');
       setJamSampaiSelesai(false);
@@ -827,6 +848,7 @@ export default function SuratKeluarPengajuanView({
     setEditOwnJudulSurat(resolveJudulSurat(item));
     setEditOwnPerihal(item.perihal || '');
     setEditOwnTgl(item.tgl_kegiatan || item.tgl_surat || getTodayIso());
+    setEditOwnTglSelesai(item.tgl_kegiatan_selesai || '');
     setEditOwnJamMulai(parsedWaktu.jamMulai);
     setEditOwnJamSelesai(parsedWaktu.jamSelesai);
     setEditOwnSampaiSelesai(parsedWaktu.sampaiSelesai);
@@ -921,6 +943,8 @@ export default function SuratKeluarPengajuanView({
         judul_surat: cleanOwnJudul,
         perihal: cleanOwnPerihal,
         tgl_kegiatan: editOwnTgl,
+        tgl_kegiatan_selesai:
+          editOwnTglSelesai && editOwnTglSelesai >= editOwnTgl ? editOwnTglSelesai : '',
         tgl_pelaksanaan: editOwnTgl,
         tgl_surat: editOwnTarget.tgl_penandatanganan || editOwnTgl,
         jam_mulai: normOwnMulai,
@@ -971,6 +995,7 @@ export default function SuratKeluarPengajuanView({
     setProcessPerihal(item.perihal || '');
     setProcessNomor(item.nomor_surat || (defaultNextStatus === 'Ditolak' ? '' : autoSuggested));
     setProcessTglKegiatan(item.tgl_kegiatan || item.tgl_surat || getTodayIso());
+    setProcessTglKegiatanSelesai(item.tgl_kegiatan_selesai || '');
     setProcessJamMulai(parsedWaktu.jamMulai);
     setProcessJamSelesai(parsedWaktu.jamSelesai);
     setProcessJamSampaiSelesai(parsedWaktu.sampaiSelesai);
@@ -1053,6 +1078,10 @@ export default function SuratKeluarPengajuanView({
         perihal: cleanProcPerihal,
         nomor_surat: processNomor.trim(),
         tgl_kegiatan: resolvedTglKeg,
+        tgl_kegiatan_selesai:
+          processTglKegiatanSelesai && processTglKegiatanSelesai >= resolvedTglKeg
+            ? processTglKegiatanSelesai
+            : '',
         tgl_pelaksanaan: resolvedTglKeg,
         tgl_surat: resolvedTglSurat,
         tgl_penandatanganan: resolvedTglSurat,
@@ -1123,7 +1152,13 @@ export default function SuratKeluarPengajuanView({
       penerima_tujuan: '',
       tempat_tujuan: 'di Tempat',
       nama_kegiatan: '',
-      tanggal_kegiatan: '',
+      tgl_kegiatan_mulai: today,
+      tgl_kegiatan_selesai: '',
+      tanggal_kegiatan: formatHariTanggalRentang(today, ''),
+      jam_mulai: '',
+      jam_selesai: '',
+      jam_sampai_selesai: false,
+      waktu_kegiatan: '',
       lokasi_1: '',
       lokasi_2: '',
       nama_sekolah: 'SMK Telkom Purwokerto',
@@ -1169,7 +1204,17 @@ export default function SuratKeluarPengajuanView({
       penerima_tujuan: item.penerima_tujuan || '',
       tempat_tujuan: 'di Tempat',
       nama_kegiatan: item.nama_kegiatan || '',
+      tgl_kegiatan_mulai:
+        item.tgl_kegiatan_mulai ||
+        (/^\d{4}-\d{2}-\d{2}$/.test(String(item.tanggal_kegiatan || '').trim())
+          ? String(item.tanggal_kegiatan).trim()
+          : ''),
+      tgl_kegiatan_selesai: item.tgl_kegiatan_selesai || '',
       tanggal_kegiatan: item.tanggal_kegiatan || '',
+      jam_mulai: item.jam_mulai || '',
+      jam_selesai: item.jam_selesai === 'selesai' ? '' : item.jam_selesai || '',
+      jam_sampai_selesai: /^selesai$/i.test(String(item.jam_selesai || '').trim()),
+      waktu_kegiatan: item.waktu_kegiatan || '',
       lokasi_1: item.lokasi_1 || '',
       lokasi_2: item.lokasi_2 || '',
       nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
@@ -1193,6 +1238,27 @@ export default function SuratKeluarPengajuanView({
     const resolvedPerihal = PERIHAL_PENGANTAR_OPTIONS.includes(lombaEdit.perihal)
       ? lombaEdit.perihal
       : 'Surat Pengantar Lomba';
+    const cleanLombaMulai = /^\d{4}-\d{2}-\d{2}$/.test(String(lombaEdit.tgl_kegiatan_mulai || ''))
+      ? lombaEdit.tgl_kegiatan_mulai
+      : '';
+    const cleanLombaSelesai =
+      cleanLombaMulai &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(lombaEdit.tgl_kegiatan_selesai || '')) &&
+      lombaEdit.tgl_kegiatan_selesai >= cleanLombaMulai
+        ? lombaEdit.tgl_kegiatan_selesai
+        : '';
+    const resolvedLombaTanggal = cleanLombaMulai
+      ? formatHariTanggalRentang(cleanLombaMulai, cleanLombaSelesai)
+      : formatDateText(lombaEdit.tanggal_kegiatan) || lombaTarget?.tanggal_kegiatan || '';
+    const lJm = String(lombaEdit.jam_mulai || '').trim();
+    const lJs = String(lombaEdit.jam_selesai || '').trim();
+    const resolvedLombaWaktu = lJm
+      ? lombaEdit.jam_sampai_selesai
+        ? `${lJm.replace(':', '.')} WIB s.d. Selesai`
+        : lJs
+        ? `${lJm.replace(':', '.')} - ${lJs.replace(':', '.')} WIB`
+        : `${lJm.replace(':', '.')} WIB s.d. Selesai`
+      : String(lombaEdit.waktu_kegiatan || '').trim();
     return {
       jenis_template: 'pengantar_lomba',
       kota_surat: formatTitleCase(lombaEdit.kota_surat) || 'Purwokerto',
@@ -1203,8 +1269,12 @@ export default function SuratKeluarPengajuanView({
       tempat_tujuan: 'di Tempat',
       nama_kegiatan:
         formatTitleCase(lombaEdit.nama_kegiatan) || lombaTarget?.nama_kegiatan || '',
-      tanggal_kegiatan:
-        formatDateText(lombaEdit.tanggal_kegiatan) || lombaTarget?.tanggal_kegiatan || '',
+      tgl_kegiatan_mulai: cleanLombaMulai,
+      tgl_kegiatan_selesai: cleanLombaSelesai,
+      tanggal_kegiatan: resolvedLombaTanggal,
+      jam_mulai: lJm,
+      jam_selesai: lombaEdit.jam_sampai_selesai ? 'selesai' : lJs,
+      waktu_kegiatan: resolvedLombaWaktu,
       lokasi_1: formatTitleCase(lombaEdit.lokasi_1) || lombaTarget?.lokasi_1 || '',
       lokasi_2: lombaEdit.lokasi_2?.trim() ? formatTitleCase(lombaEdit.lokasi_2) : '',
       nama_sekolah: formatTitleCase(lombaEdit.nama_sekolah) || 'SMK Telkom Purwokerto',
@@ -1330,7 +1400,12 @@ export default function SuratKeluarPengajuanView({
       nama_sekolah: 'SMK Telkom Purwokerto',
       nama_kegiatan: '',
       penyelenggara: '',
-      tanggal_kegiatan: '',
+      tgl_kegiatan_mulai: today,
+      tgl_kegiatan_selesai: '',
+      tanggal_kegiatan: formatHariTanggalRentang(today, ''),
+      jam_mulai: '08:00',
+      jam_selesai: '12:00',
+      jam_sampai_selesai: true,
       waktu_kegiatan: '08.00 WIB s.d. Selesai',
       tempat_kegiatan: '',
       daftar_peserta: [{ nama: '', kelas: '', nis: '' }],
@@ -1370,6 +1445,17 @@ export default function SuratKeluarPengajuanView({
             nis: String(p?.nis || ''),
           }))
         : [{ nama: '', kelas: '', nis: '' }];
+    const dispenMulai =
+      item.tgl_kegiatan_mulai ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(String(item.tanggal_kegiatan || '').trim())
+        ? String(item.tanggal_kegiatan).trim()
+        : '');
+    const dispenSelesai = item.tgl_kegiatan_selesai || '';
+    const rawDWaktu = String(item.waktu_kegiatan || '').trim();
+    const dSdSelesai =
+      /^selesai$/i.test(String(item.jam_selesai || '').trim()) ||
+      /s\.?d\.?\s*selesai/i.test(rawDWaktu);
+    const dTimes = rawDWaktu.match(/\d{1,2}[:.]\d{2}/g) || [];
     setDispenEdit({
       kota_surat: item.kota_surat || 'Purwokerto',
       tgl_surat: item.tgl_surat || getTodayIso(),
@@ -1380,8 +1466,20 @@ export default function SuratKeluarPengajuanView({
       nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
       nama_kegiatan: item.nama_kegiatan || '',
       penyelenggara: item.penyelenggara || '',
-      tanggal_kegiatan: item.tanggal_kegiatan || '',
-      waktu_kegiatan: item.waktu_kegiatan || '',
+      tgl_kegiatan_mulai: dispenMulai,
+      tgl_kegiatan_selesai: dispenSelesai,
+      tanggal_kegiatan: dispenMulai
+        ? formatHariTanggalRentang(dispenMulai, dispenSelesai)
+        : item.tanggal_kegiatan || '',
+      jam_mulai: item.jam_mulai || (dTimes[0] ? dTimes[0].replace('.', ':').padStart(5, '0') : '08:00'),
+      jam_selesai:
+        item.jam_selesai && item.jam_selesai !== 'selesai'
+          ? item.jam_selesai
+          : dTimes[1]
+          ? dTimes[1].replace('.', ':').padStart(5, '0')
+          : '12:00',
+      jam_sampai_selesai: dSdSelesai,
+      waktu_kegiatan: rawDWaktu,
       tempat_kegiatan: item.tempat_kegiatan || '',
       daftar_peserta: pesertaRows,
     });
@@ -1399,6 +1497,29 @@ export default function SuratKeluarPengajuanView({
 
   const buildEditedDispenPayload = () => {
     const cleanPeserta = normalizeDaftarPeserta(dispenEdit.daftar_peserta);
+    const cleanDispenMulai = /^\d{4}-\d{2}-\d{2}$/.test(String(dispenEdit.tgl_kegiatan_mulai || ''))
+      ? dispenEdit.tgl_kegiatan_mulai
+      : '';
+    const cleanDispenSelesai =
+      cleanDispenMulai &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(dispenEdit.tgl_kegiatan_selesai || '')) &&
+      dispenEdit.tgl_kegiatan_selesai >= cleanDispenMulai
+        ? dispenEdit.tgl_kegiatan_selesai
+        : '';
+    const resolvedDispenTanggal = cleanDispenMulai
+      ? formatHariTanggalRentang(cleanDispenMulai, cleanDispenSelesai)
+      : formatDateText(dispenEdit.tanggal_kegiatan) || dispenTarget?.tanggal_kegiatan || '';
+    const dJm = String(dispenEdit.jam_mulai || '').trim();
+    const dJs = String(dispenEdit.jam_selesai || '').trim();
+    const resolvedDispenWaktu = dJm
+      ? dispenEdit.jam_sampai_selesai
+        ? `${dJm.replace(':', '.')} WIB s.d. Selesai`
+        : dJs
+        ? `${dJm.replace(':', '.')} - ${dJs.replace(':', '.')} WIB`
+        : `${dJm.replace(':', '.')} WIB s.d. Selesai`
+      : dispenEdit.waktu_kegiatan?.trim()
+      ? formatTimeText(dispenEdit.waktu_kegiatan)
+      : '';
     return {
       jenis_template: 'dispen_siswa',
       kota_surat: formatTitleCase(dispenEdit.kota_surat) || 'Purwokerto',
@@ -1414,11 +1535,12 @@ export default function SuratKeluarPengajuanView({
       nama_kegiatan:
         formatTitleCase(dispenEdit.nama_kegiatan) || dispenTarget?.nama_kegiatan || '',
       penyelenggara: formatTitleCase(dispenEdit.penyelenggara) || '',
-      tanggal_kegiatan:
-        formatDateText(dispenEdit.tanggal_kegiatan) || dispenTarget?.tanggal_kegiatan || '',
-      waktu_kegiatan: dispenEdit.waktu_kegiatan?.trim()
-        ? formatTimeText(dispenEdit.waktu_kegiatan)
-        : '',
+      tgl_kegiatan_mulai: cleanDispenMulai,
+      tgl_kegiatan_selesai: cleanDispenSelesai,
+      tanggal_kegiatan: resolvedDispenTanggal,
+      jam_mulai: dJm,
+      jam_selesai: dispenEdit.jam_sampai_selesai ? 'selesai' : dJs,
+      waktu_kegiatan: resolvedDispenWaktu,
       tempat_kegiatan: formatTitleCase(dispenEdit.tempat_kegiatan) || '',
       daftar_peserta: cleanPeserta,
       unit_pengirim: dispenTarget?.unit_pengirim || 'Kesiswaan/SIS',
@@ -2497,23 +2619,32 @@ export default function SuratKeluarPengajuanView({
               )}
             </div>
 
-            {/* Baris 3: Tanggal Kegiatan, Jam Mulai & Jam Selesai (Sejajar & Bebas Diedit) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+            {/* Baris 3: Hari & Tanggal Mulai (+ Selesai Opsional), Jam Mulai & Jam Selesai */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
               <div>
-                <div className="h-5 flex items-center mb-1.5">
+                <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
                   <label
                     htmlFor="sk-tgl-kegiatan"
                     className="text-xs font-semibold text-zinc-700"
                   >
-                    Tanggal Kegiatan <span className="text-[#CD0B20]">*</span>
+                    Tanggal Mulai <span className="text-[#CD0B20]">*</span>
                   </label>
+                  {getHariIndonesia(tglKegiatan) && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-bold text-[#CD0B20]">
+                      {getHariIndonesia(tglKegiatan)}
+                    </span>
+                  )}
                 </div>
                 <input
                   id="sk-tgl-kegiatan"
                   type="date"
                   value={tglKegiatan}
                   onChange={(e) => {
-                    setTglKegiatan(e.target.value);
+                    const val = e.target.value;
+                    setTglKegiatan(val);
+                    if (tglKegiatanSelesai && tglKegiatanSelesai < val) {
+                      setTglKegiatanSelesai('');
+                    }
                     if (formErrors.tglKegiatan) {
                       setFormErrors((p) => ({ ...p, tglKegiatan: undefined }));
                     }
@@ -2527,6 +2658,38 @@ export default function SuratKeluarPengajuanView({
                 {formErrors.tglKegiatan && (
                   <p className="mt-1 text-xs text-[#CD0B20]">{formErrors.tglKegiatan}</p>
                 )}
+              </div>
+
+              <div>
+                <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="sk-tgl-selesai"
+                    className="text-xs font-semibold text-zinc-700"
+                  >
+                    Sampai Tanggal <span className="font-normal text-zinc-400">(Opsional)</span>
+                  </label>
+                  {tglKegiatanSelesai && getHariIndonesia(tglKegiatanSelesai) ? (
+                    <button
+                      type="button"
+                      onClick={() => setTglKegiatanSelesai('')}
+                      title="Kosongkan jika 1 hari"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-bold text-[#CD0B20] hover:bg-red-100 cursor-pointer"
+                    >
+                      <span>{getHariIndonesia(tglKegiatanSelesai)}</span>
+                      <X className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-zinc-400">1 hari</span>
+                  )}
+                </div>
+                <input
+                  id="sk-tgl-selesai"
+                  type="date"
+                  min={tglKegiatan || undefined}
+                  value={tglKegiatanSelesai}
+                  onChange={(e) => setTglKegiatanSelesai(e.target.value)}
+                  className="w-full h-10 px-3.5 text-sm font-mono tabular-nums rounded-lg border bg-white border-zinc-200 focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 text-zinc-900 outline-none transition-all"
+                />
               </div>
 
               <div>
@@ -3723,20 +3886,63 @@ export default function SuratKeluarPengajuanView({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   <div>
-                    <label
-                      htmlFor="proses-tgl-kegiatan"
-                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
-                    >
-                      Tanggal Kegiatan
-                    </label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label
+                        htmlFor="proses-tgl-kegiatan"
+                        className="text-[11px] font-semibold text-zinc-600"
+                      >
+                        Tanggal Mulai
+                      </label>
+                      {getHariIndonesia(processTglKegiatan) && (
+                        <span className="text-[10px] font-bold text-[#CD0B20]">
+                          {getHariIndonesia(processTglKegiatan)}
+                        </span>
+                      )}
+                    </div>
                     <input
                       id="proses-tgl-kegiatan"
                       type="date"
                       value={processTglKegiatan}
-                      onChange={(e) => setProcessTglKegiatan(e.target.value)}
-                      className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setProcessTglKegiatan(val);
+                        if (processTglKegiatanSelesai && processTglKegiatanSelesai < val) {
+                          setProcessTglKegiatanSelesai('');
+                        }
+                      }}
+                      className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label
+                        htmlFor="proses-tgl-selesai"
+                        className="text-[11px] font-semibold text-zinc-600"
+                      >
+                        Sampai <span className="font-normal text-zinc-400">(Ops)</span>
+                      </label>
+                      {processTglKegiatanSelesai && getHariIndonesia(processTglKegiatanSelesai) ? (
+                        <button
+                          type="button"
+                          onClick={() => setProcessTglKegiatanSelesai('')}
+                          className="text-[10px] font-bold text-[#CD0B20] hover:underline cursor-pointer"
+                        >
+                          {getHariIndonesia(processTglKegiatanSelesai)} ×
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-zinc-400">1 hari</span>
+                      )}
+                    </div>
+                    <input
+                      id="proses-tgl-selesai"
+                      type="date"
+                      min={processTglKegiatan || undefined}
+                      value={processTglKegiatanSelesai}
+                      onChange={(e) => setProcessTglKegiatanSelesai(e.target.value)}
+                      className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
 
@@ -4009,20 +4215,62 @@ export default function SuratKeluarPengajuanView({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   <div>
-                    <label
-                      htmlFor="edit-own-tgl"
-                      className="block text-[11px] font-semibold text-zinc-600 mb-1"
-                    >
-                      Tanggal Kegiatan
-                    </label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label
+                        htmlFor="edit-own-tgl"
+                        className="text-[11px] font-semibold text-zinc-600"
+                      >
+                        Tanggal Mulai
+                      </label>
+                      {getHariIndonesia(editOwnTgl) && (
+                        <span className="text-[10px] font-bold text-[#CD0B20]">
+                          {getHariIndonesia(editOwnTgl)}
+                        </span>
+                      )}
+                    </div>
                     <input
                       id="edit-own-tgl"
                       type="date"
                       value={editOwnTgl}
-                      onChange={(e) => setEditOwnTgl(e.target.value)}
-                      className="w-full h-9 px-3 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditOwnTgl(val);
+                        if (editOwnTglSelesai && editOwnTglSelesai < val) {
+                          setEditOwnTglSelesai('');
+                        }
+                      }}
+                      className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label
+                        htmlFor="edit-own-tgl-selesai"
+                        className="text-[11px] font-semibold text-zinc-600"
+                      >
+                        Sampai <span className="font-normal text-zinc-400">(Ops)</span>
+                      </label>
+                      {editOwnTglSelesai && getHariIndonesia(editOwnTglSelesai) ? (
+                        <button
+                          type="button"
+                          onClick={() => setEditOwnTglSelesai('')}
+                          className="text-[10px] font-bold text-[#CD0B20] hover:underline cursor-pointer"
+                        >
+                          {getHariIndonesia(editOwnTglSelesai)} ×
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-zinc-400">1 hari</span>
+                      )}
+                    </div>
+                    <input
+                      id="edit-own-tgl-selesai"
+                      type="date"
+                      min={editOwnTgl || undefined}
+                      value={editOwnTglSelesai}
+                      onChange={(e) => setEditOwnTglSelesai(e.target.value)}
+                      className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
                   <div>
@@ -4561,19 +4809,155 @@ export default function SuratKeluarPengajuanView({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                        Tanggal Kegiatan
-                      </label>
-                      <input
-                        type="text"
-                        value={lombaEdit.tanggal_kegiatan}
-                        onChange={(e) =>
-                          setLombaEdit((prev) => ({ ...prev, tanggal_kegiatan: e.target.value }))
-                        }
-                        placeholder="Contoh: 15 Desember 2026"
-                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
-                      />
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 rounded-lg border border-zinc-200/80 bg-zinc-50/60 p-2.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-semibold text-zinc-600">
+                            Tanggal Mulai
+                          </label>
+                          {getHariIndonesia(lombaEdit.tgl_kegiatan_mulai) && (
+                            <span className="text-[10px] font-bold text-[#CD0B20]">
+                              {getHariIndonesia(lombaEdit.tgl_kegiatan_mulai)}
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="date"
+                          value={lombaEdit.tgl_kegiatan_mulai || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setLombaEdit((prev) => {
+                              const nextEnd =
+                                prev.tgl_kegiatan_selesai && prev.tgl_kegiatan_selesai < val
+                                  ? ''
+                                  : prev.tgl_kegiatan_selesai;
+                              return {
+                                ...prev,
+                                tgl_kegiatan_mulai: val,
+                                tgl_kegiatan_selesai: nextEnd,
+                                tanggal_kegiatan: val
+                                  ? formatHariTanggalRentang(val, nextEnd)
+                                  : prev.tanggal_kegiatan,
+                              };
+                            });
+                          }}
+                          className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-semibold text-zinc-600">
+                            Sampai <span className="font-normal text-zinc-400">(Ops)</span>
+                          </label>
+                          {lombaEdit.tgl_kegiatan_selesai &&
+                          getHariIndonesia(lombaEdit.tgl_kegiatan_selesai) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLombaEdit((prev) => ({
+                                  ...prev,
+                                  tgl_kegiatan_selesai: '',
+                                  tanggal_kegiatan: prev.tgl_kegiatan_mulai
+                                    ? formatHariTanggalRentang(prev.tgl_kegiatan_mulai, '')
+                                    : prev.tanggal_kegiatan,
+                                }))
+                              }
+                              className="text-[10px] font-bold text-[#CD0B20] hover:underline cursor-pointer"
+                            >
+                              {getHariIndonesia(lombaEdit.tgl_kegiatan_selesai)} ×
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-zinc-400">1 hari</span>
+                          )}
+                        </div>
+                        <input
+                          type="date"
+                          min={lombaEdit.tgl_kegiatan_mulai || undefined}
+                          value={lombaEdit.tgl_kegiatan_selesai || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setLombaEdit((prev) => ({
+                              ...prev,
+                              tgl_kegiatan_selesai: val,
+                              tanggal_kegiatan: prev.tgl_kegiatan_mulai
+                                ? formatHariTanggalRentang(prev.tgl_kegiatan_mulai, val)
+                                : prev.tanggal_kegiatan,
+                            }));
+                          }}
+                          className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          Jam Mulai <span className="font-normal text-zinc-400">(Ops)</span>
+                        </label>
+                        <input
+                          type="time"
+                          value={lombaEdit.jam_mulai || ''}
+                          onChange={(e) =>
+                            setLombaEdit((prev) => ({ ...prev, jam_mulai: e.target.value }))
+                          }
+                          className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-semibold text-zinc-600">
+                            Jam Selesai
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-600 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(lombaEdit.jam_sampai_selesai)}
+                              onChange={(e) =>
+                                setLombaEdit((prev) => ({
+                                  ...prev,
+                                  jam_sampai_selesai: e.target.checked,
+                                }))
+                              }
+                              className="w-3 h-3 accent-[#CD0B20]"
+                            />
+                            <span>s.d. Selesai</span>
+                          </label>
+                        </div>
+                        {lombaEdit.jam_sampai_selesai ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLombaEdit((prev) => ({ ...prev, jam_sampai_selesai: false }))
+                            }
+                            className="w-full h-9 px-2.5 text-xs font-semibold text-[#CD0B20] bg-red-50 border border-red-200 rounded-lg text-left"
+                          >
+                            s.d. Selesai
+                          </button>
+                        ) : (
+                          <input
+                            type="time"
+                            value={lombaEdit.jam_selesai || ''}
+                            onChange={(e) =>
+                              setLombaEdit((prev) => ({ ...prev, jam_selesai: e.target.value }))
+                            }
+                            className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                          />
+                        )}
+                      </div>
+
+                      {(lombaEdit.tgl_kegiatan_mulai || lombaEdit.tanggal_kegiatan) && (
+                        <p className="sm:col-span-2 lg:col-span-4 text-[11px] text-zinc-600 bg-white border border-zinc-200/80 rounded-md px-2.5 py-1">
+                          Tercetak:{' '}
+                          <strong className="text-zinc-900">
+                            {lombaEdit.tgl_kegiatan_mulai
+                              ? formatHariTanggalRentang(
+                                  lombaEdit.tgl_kegiatan_mulai,
+                                  lombaEdit.tgl_kegiatan_selesai
+                                )
+                              : lombaEdit.tanggal_kegiatan}
+                          </strong>
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -4992,34 +5376,155 @@ export default function SuratKeluarPengajuanView({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                        Hari / Tanggal Kegiatan
-                      </label>
-                      <input
-                        type="text"
-                        value={dispenEdit.tanggal_kegiatan}
-                        onChange={(e) =>
-                          setDispenEdit((prev) => ({ ...prev, tanggal_kegiatan: e.target.value }))
-                        }
-                        placeholder="Contoh: Senin, 15 Desember 2026"
-                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
-                      />
-                    </div>
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 rounded-lg border border-zinc-200/80 bg-zinc-50/60 p-2.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-semibold text-zinc-600">
+                            Tanggal Mulai
+                          </label>
+                          {getHariIndonesia(dispenEdit.tgl_kegiatan_mulai) && (
+                            <span className="text-[10px] font-bold text-[#CD0B20]">
+                              {getHariIndonesia(dispenEdit.tgl_kegiatan_mulai)}
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="date"
+                          value={dispenEdit.tgl_kegiatan_mulai || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDispenEdit((prev) => {
+                              const nextEnd =
+                                prev.tgl_kegiatan_selesai && prev.tgl_kegiatan_selesai < val
+                                  ? ''
+                                  : prev.tgl_kegiatan_selesai;
+                              return {
+                                ...prev,
+                                tgl_kegiatan_mulai: val,
+                                tgl_kegiatan_selesai: nextEnd,
+                                tanggal_kegiatan: val
+                                  ? formatHariTanggalRentang(val, nextEnd)
+                                  : prev.tanggal_kegiatan,
+                              };
+                            });
+                          }}
+                          className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                        Waktu Kegiatan
-                      </label>
-                      <input
-                        type="text"
-                        value={dispenEdit.waktu_kegiatan}
-                        onChange={(e) =>
-                          setDispenEdit((prev) => ({ ...prev, waktu_kegiatan: e.target.value }))
-                        }
-                        placeholder="Contoh: 08.00 WIB s.d. Selesai"
-                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
-                      />
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-semibold text-zinc-600">
+                            Sampai <span className="font-normal text-zinc-400">(Ops)</span>
+                          </label>
+                          {dispenEdit.tgl_kegiatan_selesai &&
+                          getHariIndonesia(dispenEdit.tgl_kegiatan_selesai) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDispenEdit((prev) => ({
+                                  ...prev,
+                                  tgl_kegiatan_selesai: '',
+                                  tanggal_kegiatan: prev.tgl_kegiatan_mulai
+                                    ? formatHariTanggalRentang(prev.tgl_kegiatan_mulai, '')
+                                    : prev.tanggal_kegiatan,
+                                }))
+                              }
+                              className="text-[10px] font-bold text-[#CD0B20] hover:underline cursor-pointer"
+                            >
+                              {getHariIndonesia(dispenEdit.tgl_kegiatan_selesai)} ×
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-zinc-400">1 hari</span>
+                          )}
+                        </div>
+                        <input
+                          type="date"
+                          min={dispenEdit.tgl_kegiatan_mulai || undefined}
+                          value={dispenEdit.tgl_kegiatan_selesai || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDispenEdit((prev) => ({
+                              ...prev,
+                              tgl_kegiatan_selesai: val,
+                              tanggal_kegiatan: prev.tgl_kegiatan_mulai
+                                ? formatHariTanggalRentang(prev.tgl_kegiatan_mulai, val)
+                                : prev.tanggal_kegiatan,
+                            }));
+                          }}
+                          className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          Jam Mulai
+                        </label>
+                        <input
+                          type="time"
+                          value={dispenEdit.jam_mulai || '08:00'}
+                          onChange={(e) =>
+                            setDispenEdit((prev) => ({ ...prev, jam_mulai: e.target.value }))
+                          }
+                          className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-semibold text-zinc-600">
+                            Jam Selesai
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-600 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(dispenEdit.jam_sampai_selesai)}
+                              onChange={(e) =>
+                                setDispenEdit((prev) => ({
+                                  ...prev,
+                                  jam_sampai_selesai: e.target.checked,
+                                }))
+                              }
+                              className="w-3 h-3 accent-[#CD0B20]"
+                            />
+                            <span>s.d. Selesai</span>
+                          </label>
+                        </div>
+                        {dispenEdit.jam_sampai_selesai ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDispenEdit((prev) => ({ ...prev, jam_sampai_selesai: false }))
+                            }
+                            className="w-full h-9 px-2.5 text-xs font-semibold text-[#CD0B20] bg-red-50 border border-red-200 rounded-lg text-left"
+                          >
+                            s.d. Selesai
+                          </button>
+                        ) : (
+                          <input
+                            type="time"
+                            value={dispenEdit.jam_selesai || '12:00'}
+                            onChange={(e) =>
+                              setDispenEdit((prev) => ({ ...prev, jam_selesai: e.target.value }))
+                            }
+                            className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-zinc-200 rounded-lg focus:border-[#CD0B20] outline-none"
+                          />
+                        )}
+                      </div>
+
+                      {(dispenEdit.tgl_kegiatan_mulai || dispenEdit.tanggal_kegiatan) && (
+                        <p className="sm:col-span-2 lg:col-span-4 text-[11px] text-zinc-600 bg-white border border-zinc-200/80 rounded-md px-2.5 py-1">
+                          Tercetak:{' '}
+                          <strong className="text-zinc-900">
+                            {dispenEdit.tgl_kegiatan_mulai
+                              ? formatHariTanggalRentang(
+                                  dispenEdit.tgl_kegiatan_mulai,
+                                  dispenEdit.tgl_kegiatan_selesai
+                                )
+                              : dispenEdit.tanggal_kegiatan}
+                          </strong>
+                        </p>
+                      )}
                     </div>
 
                     <div>

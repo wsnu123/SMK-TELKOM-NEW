@@ -22,6 +22,7 @@ import {
   formatPersonName,
   formatSuratRecord,
 } from '../utils/letterAutoFormat';
+import { formatHariTanggalRentang, getHariIndonesia } from '../utils/exportAndPrint';
 
 const GRADE_SORT_ORDER = { X: 1, XI: 2, XII: 3 };
 
@@ -92,14 +93,21 @@ const PERIHAL_PENGANTAR_OPTIONS = [
 ];
 
 function createEmptyForm() {
+  const today = getTodayIso();
   return {
     kota_surat: 'Purwokerto',
-    tgl_surat: getTodayIso(),
+    tgl_surat: today,
     perihal: 'Surat Pengantar Lomba',
     penerima_tujuan: '',
     tempat_tujuan: 'di Tempat',
     nama_kegiatan: '',
-    tanggal_kegiatan: '',
+    tgl_kegiatan_mulai: today,
+    tgl_kegiatan_selesai: '',
+    tanggal_kegiatan: formatHariTanggalRentang(today, ''),
+    jam_mulai: '',
+    jam_selesai: '',
+    jam_sampai_selesai: false,
+    waktu_kegiatan: '',
     lokasi_1: '',
     lokasi_2: '',
     nama_sekolah: 'SMK Telkom Purwokerto',
@@ -354,6 +362,13 @@ export default function PengantarLombaView({
           }))
         : [{ nama: '', kelas: '', nis: '' }];
 
+    const itemMulai =
+      item.tgl_kegiatan_mulai ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(String(item.tanggal_kegiatan || '').trim())
+        ? String(item.tanggal_kegiatan).trim()
+        : '');
+    const itemSelesai = item.tgl_kegiatan_selesai || '';
+
     setEditingItem(item);
     setForm({
       kota_surat: item.kota_surat || 'Purwokerto',
@@ -364,7 +379,15 @@ export default function PengantarLombaView({
       penerima_tujuan: item.penerima_tujuan || '',
       tempat_tujuan: 'di Tempat',
       nama_kegiatan: item.nama_kegiatan || '',
-      tanggal_kegiatan: item.tanggal_kegiatan || '',
+      tgl_kegiatan_mulai: itemMulai,
+      tgl_kegiatan_selesai: itemSelesai,
+      tanggal_kegiatan: itemMulai
+        ? formatHariTanggalRentang(itemMulai, itemSelesai)
+        : item.tanggal_kegiatan || '',
+      jam_mulai: item.jam_mulai || '',
+      jam_selesai: item.jam_selesai === 'selesai' ? '' : item.jam_selesai || '',
+      jam_sampai_selesai: /^selesai$/i.test(String(item.jam_selesai || '').trim()),
+      waktu_kegiatan: item.waktu_kegiatan || '',
       lokasi_1: item.lokasi_1 || '',
       lokasi_2: item.lokasi_2 || '',
       nama_sekolah: item.nama_sekolah || 'SMK Telkom Purwokerto',
@@ -392,8 +415,11 @@ export default function PengantarLombaView({
     if (form.nama_kegiatan.trim().length < 3) {
       next.nama_kegiatan = 'Nama kegiatan / kompetisi wajib diisi.';
     }
-    if (form.tanggal_kegiatan.trim().length < 2) {
-      next.tanggal_kegiatan = 'Tanggal kegiatan wajib diisi.';
+    const hasDate =
+      Boolean(form.tgl_kegiatan_mulai && /^\d{4}-\d{2}-\d{2}$/.test(form.tgl_kegiatan_mulai)) ||
+      form.tanggal_kegiatan.trim().length >= 2;
+    if (!hasDate) {
+      next.tanggal_kegiatan = 'Tanggal mulai kegiatan wajib dipilih.';
     }
     if (form.lokasi_1.trim().length < 2) {
       next.lokasi_1 = 'Lokasi kegiatan 1 wajib diisi.';
@@ -429,6 +455,28 @@ export default function PengantarLombaView({
 
     setSubmitting(true);
     try {
+      const cleanMulai = /^\d{4}-\d{2}-\d{2}$/.test(String(form.tgl_kegiatan_mulai || ''))
+        ? form.tgl_kegiatan_mulai
+        : '';
+      const cleanSelesai =
+        cleanMulai &&
+        /^\d{4}-\d{2}-\d{2}$/.test(String(form.tgl_kegiatan_selesai || '')) &&
+        form.tgl_kegiatan_selesai >= cleanMulai
+          ? form.tgl_kegiatan_selesai
+          : '';
+      const resolvedTanggalText = cleanMulai
+        ? formatHariTanggalRentang(cleanMulai, cleanSelesai)
+        : form.tanggal_kegiatan.trim();
+      const jm = String(form.jam_mulai || '').trim();
+      const js = String(form.jam_selesai || '').trim();
+      const resolvedWaktu = jm
+        ? form.jam_sampai_selesai
+          ? `${jm.replace(':', '.')} WIB s.d. Selesai`
+          : js
+          ? `${jm.replace(':', '.')} - ${js.replace(':', '.')} WIB`
+          : `${jm.replace(':', '.')} WIB s.d. Selesai`
+        : String(form.waktu_kegiatan || '').trim();
+
       const payload = formatSuratRecord({
         jenis_template: 'pengantar_lomba',
         kota_surat: form.kota_surat.trim(),
@@ -439,7 +487,12 @@ export default function PengantarLombaView({
         penerima_tujuan: form.penerima_tujuan.trim(),
         tempat_tujuan: 'di Tempat',
         nama_kegiatan: form.nama_kegiatan.trim(),
-        tanggal_kegiatan: form.tanggal_kegiatan.trim(),
+        tgl_kegiatan_mulai: cleanMulai,
+        tgl_kegiatan_selesai: cleanSelesai,
+        tanggal_kegiatan: resolvedTanggalText,
+        jam_mulai: jm,
+        jam_selesai: form.jam_sampai_selesai ? 'selesai' : js,
+        waktu_kegiatan: resolvedWaktu,
         lokasi_1: form.lokasi_1.trim(),
         lokasi_2: form.lokasi_2.trim(),
         nama_sekolah: form.nama_sekolah.trim(),
@@ -735,26 +788,172 @@ export default function PengantarLombaView({
               )}
             </div>
 
-            <div>
-              <label htmlFor="pl-tgl-kegiatan" className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                Tanggal Kegiatan <span className="text-[#CD0B20]">*</span>
-              </label>
-              <input
-                id="pl-tgl-kegiatan"
-                type="text"
-                value={form.tanggal_kegiatan}
-                onChange={(e) => handleFieldChange('tanggal_kegiatan', e.target.value)}
-                onBlur={() => handleFieldBlur('tanggal_kegiatan')}
-                placeholder="Contoh: 15 Desember 2026 atau 15 s.d. 17 Desember 2026"
-                className={`w-full h-10 px-3 text-sm rounded-lg border outline-none transition-colors ${
-                  errors.tanggal_kegiatan
-                    ? 'border-[#CD0B20] bg-red-50/40'
-                    : 'border-zinc-200 focus:border-[#CD0B20] bg-white'
-                }`}
-              />
-              {errors.tanggal_kegiatan && (
-                <p className="mt-1 text-xs text-[#CD0B20]">{errors.tanggal_kegiatan}</p>
-              )}
+            <div className="lg:col-span-2">
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-3.5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
+                  <div>
+                    <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                      <label htmlFor="pl-tgl-mulai" className="text-xs font-semibold text-zinc-700">
+                        Tanggal Mulai <span className="text-[#CD0B20]">*</span>
+                      </label>
+                      {getHariIndonesia(form.tgl_kegiatan_mulai) && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-bold text-[#CD0B20]">
+                          {getHariIndonesia(form.tgl_kegiatan_mulai)}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="pl-tgl-mulai"
+                      type="date"
+                      value={form.tgl_kegiatan_mulai}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setForm((prev) => {
+                          const nextEnd =
+                            prev.tgl_kegiatan_selesai && prev.tgl_kegiatan_selesai < val
+                              ? ''
+                              : prev.tgl_kegiatan_selesai;
+                          return {
+                            ...prev,
+                            tgl_kegiatan_mulai: val,
+                            tgl_kegiatan_selesai: nextEnd,
+                            tanggal_kegiatan: val ? formatHariTanggalRentang(val, nextEnd) : prev.tanggal_kegiatan,
+                          };
+                        });
+                        if (errors.tanggal_kegiatan) {
+                          setErrors((prev) => ({ ...prev, tanggal_kegiatan: undefined }));
+                        }
+                      }}
+                      className={`w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border outline-none transition-colors ${
+                        errors.tanggal_kegiatan
+                          ? 'border-[#CD0B20] bg-red-50/40'
+                          : 'border-zinc-200 focus:border-[#CD0B20] bg-white'
+                      }`}
+                    />
+                    {errors.tanggal_kegiatan && (
+                      <p className="mt-1 text-xs text-[#CD0B20]">{errors.tanggal_kegiatan}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                      <label htmlFor="pl-tgl-selesai" className="text-xs font-semibold text-zinc-700">
+                        Sampai Tanggal <span className="font-normal text-zinc-400">(Opsional)</span>
+                      </label>
+                      {form.tgl_kegiatan_selesai && getHariIndonesia(form.tgl_kegiatan_selesai) ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              tgl_kegiatan_selesai: '',
+                              tanggal_kegiatan: prev.tgl_kegiatan_mulai
+                                ? formatHariTanggalRentang(prev.tgl_kegiatan_mulai, '')
+                                : prev.tanggal_kegiatan,
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-bold text-[#CD0B20] hover:bg-red-100 cursor-pointer"
+                        >
+                          <span>{getHariIndonesia(form.tgl_kegiatan_selesai)}</span>
+                          <X className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-zinc-400">1 hari</span>
+                      )}
+                    </div>
+                    <input
+                      id="pl-tgl-selesai"
+                      type="date"
+                      min={form.tgl_kegiatan_mulai || undefined}
+                      value={form.tgl_kegiatan_selesai}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          tgl_kegiatan_selesai: val,
+                          tanggal_kegiatan: prev.tgl_kegiatan_mulai
+                            ? formatHariTanggalRentang(prev.tgl_kegiatan_mulai, val)
+                            : prev.tanggal_kegiatan,
+                        }));
+                      }}
+                      className="w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="h-5 flex items-center mb-1.5">
+                      <label htmlFor="pl-jam-mulai" className="text-xs font-semibold text-zinc-700">
+                        Jam Mulai <span className="font-normal text-zinc-400">(Opsional)</span>
+                      </label>
+                    </div>
+                    <input
+                      id="pl-jam-mulai"
+                      type="time"
+                      value={form.jam_mulai}
+                      onChange={(e) => handleFieldChange('jam_mulai', e.target.value)}
+                      className="w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="h-5 flex items-center justify-between gap-2 mb-1.5">
+                      <label htmlFor="pl-jam-selesai" className="text-xs font-semibold text-zinc-700">
+                        Jam Selesai
+                      </label>
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-600 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={form.jam_sampai_selesai}
+                          onChange={(e) => handleFieldChange('jam_sampai_selesai', e.target.checked)}
+                          className="w-3.5 h-3.5 accent-[#CD0B20] rounded cursor-pointer"
+                        />
+                        <span className={form.jam_sampai_selesai ? 'text-[#CD0B20]' : ''}>s.d. Selesai</span>
+                      </label>
+                    </div>
+                    {form.jam_sampai_selesai ? (
+                      <button
+                        type="button"
+                        onClick={() => handleFieldChange('jam_sampai_selesai', false)}
+                        className="w-full h-10 px-3 text-xs font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200 rounded-lg text-left"
+                      >
+                        s.d. Selesai
+                      </button>
+                    ) : (
+                      <input
+                        id="pl-jam-selesai"
+                        type="time"
+                        value={form.jam_selesai}
+                        onChange={(e) => handleFieldChange('jam_selesai', e.target.value)}
+                        className="w-full h-10 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white outline-none transition-colors"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {(form.tgl_kegiatan_mulai || form.tanggal_kegiatan) && (
+                  <p className="text-[11px] text-zinc-600 bg-white border border-zinc-200/80 rounded-lg px-3 py-1.5 flex flex-wrap items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#CD0B20] shrink-0" aria-hidden="true" />
+                    <span className="text-zinc-500">Tercetak di surat:</span>
+                    <strong className="font-semibold text-zinc-900">
+                      {form.tgl_kegiatan_mulai
+                        ? formatHariTanggalRentang(form.tgl_kegiatan_mulai, form.tgl_kegiatan_selesai)
+                        : form.tanggal_kegiatan}
+                    </strong>
+                    {form.jam_mulai && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono text-zinc-700">
+                          {form.jam_sampai_selesai
+                            ? `${form.jam_mulai.replace(':', '.')} WIB s.d. Selesai`
+                            : form.jam_selesai
+                            ? `${form.jam_mulai.replace(':', '.')} – ${form.jam_selesai.replace(':', '.')} WIB`
+                            : `${form.jam_mulai.replace(':', '.')} WIB s.d. Selesai`}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div>
