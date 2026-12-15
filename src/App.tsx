@@ -12,7 +12,6 @@ const Lobby = lazy(() => import('./pages/Lobby'));
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const PublicPortal = lazy(() => import('./pages/PublicPortal'));
-const AiAssistant = lazy(() => import('./components/AiAssistant'));
 
 function PageFallback() {
   return (
@@ -117,14 +116,7 @@ function AppShell() {
     );
   }
 
-  return (
-    <>
-      <Suspense fallback={<PageFallback />}>{content}</Suspense>
-      <Suspense fallback={null}>
-        <AiAssistant />
-      </Suspense>
-    </>
-  );
+  return <Suspense fallback={<PageFallback />}>{content}</Suspense>;
 }
 
 export default function App() {

@@ -1,7 +1,3 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import provisionedConfig from '../firebase-applet-config.json';
 import {
   AUTHORIZED_ADMIN_NIPS,
   DEFAULT_PEGAWAI_DIRECTORY,
@@ -25,46 +21,10 @@ import {
 } from './seeds/pegawaiDirectory';
 
 /**
- * ============================================================================
- * KONFIGURASI FIREBASE FIRESTORE (MODULAR SDK v10+)
- * ============================================================================
- * Aplikasi secara otomatis membaca konfigurasi dari `firebase-applet-config.json`.
- * Jika Anda ingin memakai project Firebase lain secara manual, ganti nilai pada
- * objek `manualFirebaseConfig` di bawah ini (atau kosongkan untuk Mode Demo).
+ * Konfigurasi penyimpanan utama sekarang menggunakan Server API + Private Vercel Blob.
+ * Stub ekspor Firebase di bawah ini dipertahankan agar seluruh modul tetap ringan (0 KB Firebase SDK).
  */
-const manualFirebaseConfig = {
-  // apiKey: "MASUKKAN_API_KEY_ANDA",
-  // authDomain: "project-anda.firebaseapp.com",
-  // projectId: "project-anda",
-  // storageBucket: "project-anda.firebasestorage.app",
-  // messagingSenderId: "000000000000",
-  // appId: "1:000000000000:web:xxxxxxxxxxxx",
-  // firestoreDatabaseId: "(default)",
-};
-
-const activeConfig =
-  manualFirebaseConfig && manualFirebaseConfig.apiKey
-    ? manualFirebaseConfig
-    : provisionedConfig;
-
-const isPlaceholderValue = (value) => {
-  if (!value || typeof value !== 'string') return true;
-  const normalized = value.trim().toLowerCase();
-  return (
-    normalized === '' ||
-    normalized.includes('masukkan_') ||
-    normalized.includes('your_') ||
-    normalized.includes('placeholder') ||
-    normalized === 'remixed-project-id'
-  );
-};
-
-export const isFirebaseConfigured = Boolean(
-  activeConfig &&
-    !isPlaceholderValue(activeConfig.apiKey) &&
-    !isPlaceholderValue(activeConfig.projectId) &&
-    !isPlaceholderValue(activeConfig.appId)
-);
+export const isFirebaseConfigured = false;
 
 export const ADMIN_EMAIL = 'wsnu568@gmail.com';
 export const SUPER_ADMIN_EMAILS = ['wsnu568@gmail.com', 'velzmahbeb@gmail.com'];
@@ -508,49 +468,15 @@ export const OperationType = Object.freeze({
   WRITE: 'write',
 });
 
-let app = null;
-let db = null;
-let auth = null;
-let googleProvider = null;
-
-if (isFirebaseConfigured) {
-  try {
-    app = initializeApp(activeConfig);
-    db = activeConfig.firestoreDatabaseId
-      ? getFirestore(app, activeConfig.firestoreDatabaseId)
-      : getFirestore(app);
-    auth = getAuth(app);
-    googleProvider = new GoogleAuthProvider();
-    googleProvider.setCustomParameters({ prompt: 'select_account' });
-  } catch (error) {
-    console.error('Gagal menginisialisasi Firebase SDK, beralih ke Mode Demo:', error);
-    app = null;
-    db = null;
-    auth = null;
-    googleProvider = null;
-  }
-}
+const app = null;
+const db = null;
+const auth = null;
+const googleProvider = null;
 
 export { app, db, auth, googleProvider };
 
-/**
- * Validasi konektivitas awal ke Firestore saat aplikasi dimuat.
- */
 export async function testConnection() {
-  if (!db) return false;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Koneksi Firestore offline. Periksa konfigurasi Firebase Anda.');
-    }
-    return false;
-  }
-}
-
-if (typeof window !== 'undefined' && isFirebaseConfigured && db) {
-  testConnection();
+  return false;
 }
 
 /**

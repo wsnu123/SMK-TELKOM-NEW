@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Trash2, UserPlus, Users } from 'lucide-react';
 import { INITIAL_DATA_SISWA } from '../seeds/dataSiswaSeed';
-import { INITIAL_SISWA_INDIVIDU } from '../seeds/siswaIndividuSeed';
 import { formatIdNumber, formatKelas, formatPersonName } from '../utils/letterAutoFormat';
 
 const GRADE_SORT_ORDER = { X: 1, XI: 2, XII: 3 };
@@ -41,10 +40,7 @@ export default function DaftarPesertaEditor({
     Array.isArray(value) && value.length > 0 ? value : [{ nama: '', kelas: '', nis: '' }];
 
   const allStudents = useMemo(() => {
-    const raw =
-      Array.isArray(siswaIndividuList) && siswaIndividuList.length > 0
-        ? siswaIndividuList
-        : INITIAL_SISWA_INDIVIDU;
+    const raw = Array.isArray(siswaIndividuList) ? siswaIndividuList : [];
     return raw
       .filter((s) => s && String(s.nama || '').trim())
       .map((s, idx) => ({

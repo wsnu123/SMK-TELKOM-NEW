@@ -29,9 +29,6 @@ import {
 } from '../services/apiClient';
 import DashboardSidebar from '../components/DashboardSidebar';
 import DashboardOverview from '../components/DashboardOverview';
-import SuratKeluarPengajuanView from '../components/SuratKeluarPengajuanView';
-import PermohonanTamuAdminView from '../components/PermohonanTamuAdminView';
-import SuratModal from '../components/SuratModal';
 import { timesOverlap } from '../components/BookingFasilitasView';
 import { computeRoleNotificationBadges } from '../utils/notificationBadges';
 import {
@@ -41,6 +38,9 @@ import {
   generateQrSvg,
 } from '../utils/exportAndPrint';
 
+const SuratKeluarPengajuanView = lazy(() => import('../components/SuratKeluarPengajuanView'));
+const PermohonanTamuAdminView = lazy(() => import('../components/PermohonanTamuAdminView'));
+const SuratModal = lazy(() => import('../components/SuratModal'));
 const AgendaSuratView = lazy(() => import('../components/AgendaSuratView'));
 const AttachmentPreviewModal = lazy(() => import('../components/AttachmentPreviewModal'));
 const ChangePasswordModal = lazy(() => import('../components/ChangePasswordModal'));
@@ -634,12 +634,16 @@ export default function Dashboard({
       'Desember',
     ];
 
-    const keluarBulanIni = suratKeluarList.filter((item) =>
+    const allKeluarCombined = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
+    const keluarBulanIni = allKeluarCombined.filter((item) =>
       String(item.tgl_surat || '').startsWith(yearMonth)
     ).length;
-    const masukBulanIni =
-      suratMasukList.filter((item) => String(item.tgl_surat || '').startsWith(yearMonth)).length +
-      guestTickets.filter((item) => String(item.created_at || '').startsWith(yearMonth)).length;
+    const pureSuratMasukList = suratMasukList.filter(
+      (s) => s.kategori_surat_masuk !== 'siswa-alumni' && s.kategori_surat_masuk !== 'mahasiswa'
+    );
+    const masukBulanIni = pureSuratMasukList.filter((item) =>
+      String(item.tgl_surat_masuk || item.tgl_surat || '').startsWith(yearMonth)
+    ).length;
 
     const keluarUnitCounts = {};
     const masukUnitCounts = {};
@@ -647,31 +651,24 @@ export default function Dashboard({
       keluarUnitCounts[u] = 0;
       masukUnitCounts[u] = 0;
     });
-    suratKeluarList.forEach((item) => {
-      if (item.unit_pengirim && keluarUnitCounts[item.unit_pengirim] !== undefined) {
-        keluarUnitCounts[item.unit_pengirim] += 1;
+    allKeluarCombined.forEach((item) => {
+      const unit = item.unit_pengirim || 'Kesiswaan/SIS';
+      if (keluarUnitCounts[unit] !== undefined) {
+        keluarUnitCounts[unit] += 1;
       }
     });
-    suratMasukList.forEach((item) => {
+    pureSuratMasukList.forEach((item) => {
       if (item.unit_pengirim && masukUnitCounts[item.unit_pengirim] !== undefined) {
         masukUnitCounts[item.unit_pengirim] += 1;
       }
     });
-    guestTickets.forEach((item) => {
-      if (item.unit_tujuan && masukUnitCounts[item.unit_tujuan] !== undefined) {
-        masukUnitCounts[item.unit_tujuan] += 1;
-      }
-    });
 
-    const pureSuratMasukList = suratMasukList.filter(
-      (s) => s.kategori_surat_masuk !== 'siswa-alumni' && s.kategori_surat_masuk !== 'mahasiswa'
-    );
     const totalMasuk = pureSuratMasukList.length;
 
     return {
-      totalKeluar: suratKeluarList.length,
+      totalKeluar: allKeluarCombined.length,
       totalMasuk,
-      totalSemua: suratKeluarList.length + totalMasuk,
+      totalSemua: allKeluarCombined.length + totalMasuk,
       keluarBulanIni,
       masukBulanIni,
       totalBulanIni: keluarBulanIni + masukBulanIni,
@@ -679,7 +676,7 @@ export default function Dashboard({
       keluarUnitCounts,
       masukUnitCounts,
     };
-  }, [suratKeluarList, suratMasukList, guestTickets]);
+  }, [suratKeluarList, pengantarLombaList, dispenSiswaList, suratMasukList]);
 
   const dashboardUnitFolders = useMemo(() => {
     const isTabMasuk = dashboardBookTab === 'masuk';
@@ -2928,11 +2925,18 @@ export default function Dashboard({
                 stats={stats}
                 canManageCrud={canManageCrud}
                 notifBadges={notifBadges}
-                pendingGuestCount={pendingGuestCount}
                 dashboardBookTab={dashboardBookTab}
                 setDashboardBookTab={setDashboardBookTab}
                 suratMasukList={suratMasukList}
                 suratKeluarList={suratKeluarList}
+                pengantarLombaList={pengantarLombaList}
+                dispenSiswaList={dispenSiswaList}
+                guestTickets={guestTickets}
+                sertifikatList={sertifikatList}
+                rekapArsipList={rekapArsipList}
+                dataSiswaList={dataSiswaList}
+                dataSiswaIndividuList={dataSiswaIndividuList}
+                dataGuruList={dataGuruList}
                 dashboardUnitFolders={dashboardUnitFolders}
                 dashboardCategorySearch={dashboardCategorySearch}
                 setDashboardCategorySearch={setDashboardCategorySearch}
@@ -3189,24 +3193,28 @@ export default function Dashboard({
       </div>
 
       {/* Modal Tambah / Edit Agenda */}
-      <SuratModal
-        isOpen={modalOpen}
-        onClose={() => {
-          if (!isSubmitting) {
-            setModalOpen(false);
-            setEditingSurat(null);
-          }
-        }}
-        onSubmit={handleSaveSurat}
-        initialData={editingSurat}
-        suggestedNoUrut={modalMode === 'masuk' ? suggestedNoUrutMasuk : suggestedNoUrutKeluar}
-        existingList={modalMode === 'masuk' ? suratMasukList : suratKeluarList}
-        pegawaiList={adminList}
-        isSubmitting={isSubmitting}
-        mode={modalMode}
-        defaultMasukCategory={modalMasukCategory}
-        defaultUnit={unitFilter !== 'ALL' ? unitFilter : UNIT_OPTIONS[0]}
-      />
+      {modalOpen && (
+        <Suspense fallback={null}>
+          <SuratModal
+            isOpen={modalOpen}
+            onClose={() => {
+              if (!isSubmitting) {
+                setModalOpen(false);
+                setEditingSurat(null);
+              }
+            }}
+            onSubmit={handleSaveSurat}
+            initialData={editingSurat}
+            suggestedNoUrut={modalMode === 'masuk' ? suggestedNoUrutMasuk : suggestedNoUrutKeluar}
+            existingList={modalMode === 'masuk' ? suratMasukList : suratKeluarList}
+            pegawaiList={adminList}
+            isSubmitting={isSubmitting}
+            mode={modalMode}
+            defaultMasukCategory={modalMasukCategory}
+            defaultUnit={unitFilter !== 'ALL' ? unitFilter : UNIT_OPTIONS[0]}
+          />
+        </Suspense>
+      )}
 
       {/* Modal Pratinjau Scan / Lampiran */}
       {previewAttachment && (
