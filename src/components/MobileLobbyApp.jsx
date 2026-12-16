@@ -660,7 +660,7 @@ export default function MobileLobbyApp({
 
         {/* C. SIGNATURE ANIMASI #2: 5-CARD FANNED 3D POSTER DECK (TUNED UNTUK LAYAR HP + SWIPE!) */}
         {posters.length > 0 && (
-          <section aria-label="Galeri Poster Sekolah" className="space-y-4">
+          <section id="mobile-poster" aria-label="Galeri Poster Sekolah" className="space-y-4 scroll-mt-18">
             <div className="flex items-end justify-between gap-3">
               <div>
                 <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#CD0B20]">
@@ -1102,32 +1102,30 @@ export default function MobileLobbyApp({
         </footer>
       </main>
 
-      {/* 4. NATIVE iOS-STYLE FROSTED-WHITE BOTTOM TAB BAR */}
+      {/* 4. NATIVE BOTTOM TAB BAR DENGAN TOMBOL TENGAH BERANDA MENONJOL (KONSISTEN DENGAN DASHBOARD) */}
       <nav
         aria-label="Navigasi Utama Aplikasi Mobile"
-        className="fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-xl border-t border-zinc-200/85 shadow-[0_-8px_24px_-14px_rgba(15,23,42,0.14)] pb-safe"
+        className="fixed inset-x-0 bottom-0 z-40 bg-white/96 backdrop-blur-xl border-t border-zinc-200/90 shadow-[0_-10px_28px_-14px_rgba(15,23,42,0.16)] pb-safe overflow-visible"
       >
-        <div className="grid grid-cols-4 h-[60px] max-w-md mx-auto px-2">
+        <div className="grid grid-cols-5 h-[64px] max-w-md mx-auto px-1.5 items-end overflow-visible">
           <button
             type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            aria-current="page"
-            className="relative flex flex-col items-center justify-center gap-0.5 text-[#CD0B20] active:scale-95 transition-transform cursor-pointer"
+            onClick={() => {
+              const el = document.getElementById('mobile-poster');
+              if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="h-full flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-zinc-900 active:scale-95 transition-transform cursor-pointer"
           >
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 w-6 h-[3px] rounded-full bg-[#CD0B20]"
-            />
-            <span className="w-10 h-7 rounded-full bg-red-50 flex items-center justify-center">
-              <Home className="w-[18px] h-[18px] stroke-[2.3]" aria-hidden="true" />
+            <span className="w-10 h-7 rounded-full flex items-center justify-center">
+              <Globe className="w-[18px] h-[18px] stroke-[1.9]" aria-hidden="true" />
             </span>
-            <span className="text-[10.5px] font-bold leading-none">Beranda</span>
+            <span className="text-[10.5px] font-medium leading-none">Galeri</span>
           </button>
 
           <button
             type="button"
             onClick={onGoToPublic || onPrimaryAccess}
-            className="flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-zinc-900 active:scale-95 transition-transform cursor-pointer"
+            className="h-full flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-zinc-900 active:scale-95 transition-transform cursor-pointer"
           >
             <span className="w-10 h-7 rounded-full flex items-center justify-center">
               <FileCheck2 className="w-[18px] h-[18px] stroke-[1.9]" aria-hidden="true" />
@@ -1135,10 +1133,26 @@ export default function MobileLobbyApp({
             <span className="text-[10.5px] font-medium leading-none">Layanan</span>
           </button>
 
+          {/* Tombol Tengah Menonjol — Beranda Aktif */}
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-current="page"
+            aria-label="Beranda"
+            className="relative flex flex-col items-center justify-end pb-1.5 -mt-6 active:scale-95 transition-transform cursor-pointer select-none"
+          >
+            <span className="w-[54px] h-[54px] rounded-[20px] bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8F0515] border-[4px] border-white shadow-[0_12px_26px_-6px_rgba(205,11,32,0.52)] flex items-center justify-center">
+              <Home className="w-[22px] h-[22px] text-[#FFE082] stroke-[2.3]" aria-hidden="true" />
+            </span>
+            <span className="mt-0.5 text-[10.5px] font-extrabold text-[#CD0B20] leading-none">
+              Beranda
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenVideo}
-            className="flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-zinc-900 active:scale-95 transition-transform cursor-pointer"
+            className="h-full flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-zinc-900 active:scale-95 transition-transform cursor-pointer"
           >
             <span className="w-10 h-7 rounded-full flex items-center justify-center">
               <Play className="w-[18px] h-[18px] stroke-[1.9]" aria-hidden="true" />
@@ -1149,13 +1163,13 @@ export default function MobileLobbyApp({
           <button
             type="button"
             onClick={onPrimaryAccess}
-            className="flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-[#CD0B20] active:scale-95 transition-transform cursor-pointer"
+            className="h-full flex flex-col items-center justify-center gap-0.5 text-zinc-500 hover:text-[#CD0B20] active:scale-95 transition-transform cursor-pointer"
           >
             <span className="w-10 h-7 rounded-full flex items-center justify-center">
               <LogIn className="w-[18px] h-[18px] stroke-[1.9]" aria-hidden="true" />
             </span>
             <span className="text-[10.5px] font-medium leading-none">
-              {user ? 'Dashboard' : 'Masuk'}
+              {user ? 'Panel' : 'Masuk'}
             </span>
           </button>
         </div>

@@ -5,11 +5,10 @@ import {
   FilePlus2,
   FileText,
   GraduationCap,
-  Inbox,
+  Home,
   LayoutGrid,
   Menu,
   Send,
-  UserCheck,
 } from 'lucide-react';
 
 export default function MobileBottomNav({
@@ -21,9 +20,11 @@ export default function MobileBottomNav({
   myPendingSuratCount = 0,
   mobileNavOpen,
   onNavigate,
+  onGoToLobby,
   onOpenMoreMenu,
 }) {
   const otherAdminBadge =
+    Number(notifBadges.suratMasuk || 0) +
     Number(notifBadges.disposisi || 0) +
     Number(notifBadges.booking || 0) +
     Number(notifBadges.sertifikat || 0) +
@@ -35,8 +36,8 @@ export default function MobileBottomNav({
     tabs = [
       { id: 'meja-kepsek', label: 'Meja KS', Icon: Award, badge: notifBadges.mejaKepsek || 0 },
       { id: 'disposisi', label: 'Disposisi', Icon: FileCheck2, badge: notifBadges.disposisi || 0 },
+      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
       { id: 'data-siswa', label: 'Siswa', Icon: GraduationCap, badge: 0 },
-      { id: 'data-guru', label: 'Guru', Icon: UserCheck, badge: 0 },
       { id: '__menu__', label: 'Menu', Icon: Menu, badge: 0 },
     ];
   } else if (isWaka) {
@@ -48,40 +49,35 @@ export default function MobileBottomNav({
         badge: notifBadges.disposisiUnit || 0,
       },
       { id: 'agenda-keluar', label: 'Keluar', Icon: Send, badge: notifBadges.suratKeluar || 0 },
-      { id: 'agenda-masuk', label: 'Masuk', Icon: Inbox, badge: notifBadges.suratMasuk || 0 },
+      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
       { id: 'pengajuan-surat', label: 'Ajukan', Icon: FilePlus2, badge: myPendingSuratCount || 0 },
-      { id: '__menu__', label: 'Menu', Icon: Menu, badge: 0 },
+      { id: '__menu__', label: 'Menu', Icon: Menu, badge: notifBadges.suratMasuk || 0 },
     ];
   } else if (isStafUnit) {
     tabs = [
       { id: 'agenda-keluar', label: 'Surat', Icon: Send, badge: 0 },
       { id: 'pengajuan-surat', label: 'Ajukan', Icon: FilePlus2, badge: myPendingSuratCount || 0 },
+      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
       {
         id: 'disposisi-unit',
         label: 'Disposisi',
         Icon: ClipboardCheck,
         badge: notifBadges.disposisiUnit || 0,
       },
-      {
-        id: 'sertifikat-guru-tpa',
-        label: 'Sertifikat',
-        Icon: Award,
-        badge: notifBadges.sertifikat || 0,
-      },
-      { id: '__menu__', label: 'Menu', Icon: Menu, badge: 0 },
+      { id: '__menu__', label: 'Menu', Icon: Menu, badge: notifBadges.sertifikat || 0 },
     ];
   } else {
     // Admin / Petugas Administrasi / Kepala TU
     tabs = [
-      { id: 'dashboard', label: 'Beranda', Icon: LayoutGrid, badge: 0 },
+      { id: 'dashboard', label: 'Ringkasan', Icon: LayoutGrid, badge: 0 },
       { id: 'agenda-keluar', label: 'Keluar', Icon: Send, badge: notifBadges.suratKeluar || 0 },
+      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
       {
         id: 'permintaan-surat',
         label: 'Permintaan',
         Icon: FileText,
         badge: notifBadges.permintaanSurat || 0,
       },
-      { id: 'agenda-masuk', label: 'Masuk', Icon: Inbox, badge: notifBadges.suratMasuk || 0 },
       { id: '__menu__', label: 'Menu', Icon: Menu, badge: otherAdminBadge },
     ];
   }
@@ -91,15 +87,40 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="Navigasi Cepat Aplikasi Mobile"
-      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-xl border-t border-zinc-200/90 shadow-[0_-10px_28px_-14px_rgba(15,23,42,0.18)] pb-safe"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/96 backdrop-blur-xl border-t border-zinc-200/90 shadow-[0_-10px_28px_-14px_rgba(15,23,42,0.18)] pb-safe overflow-visible"
     >
-      <div className="grid grid-cols-5 h-[62px] max-w-lg mx-auto px-1.5">
+      <div className="grid grid-cols-5 h-[64px] max-w-lg mx-auto px-1.5 items-end overflow-visible">
         {tabs.map((tab) => {
           const isMenuTab = tab.id === '__menu__';
+          const isBerandaTab = tab.id === '__beranda__';
           const isActive = isMenuTab
             ? mobileNavOpen || !visibleTabIds.has(activeView)
-            : activeView === tab.id;
+            : !isBerandaTab && activeView === tab.id;
           const Icon = tab.Icon;
+
+          if (tab.isCenterHero) {
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  if (onGoToLobby) onGoToLobby();
+                }}
+                aria-label="Kembali ke Halaman Beranda"
+                className="relative flex flex-col items-center justify-end pb-1.5 -mt-6 group active:scale-95 transition-transform cursor-pointer select-none"
+              >
+                <span className="w-[54px] h-[54px] rounded-[20px] bg-gradient-to-br from-[#171920] via-[#111217] to-[#090A0D] group-hover:from-[#CD0B20] group-hover:to-[#9E0718] border-[4px] border-white shadow-[0_12px_26px_-8px_rgba(15,23,42,0.45)] flex items-center justify-center transition-all duration-200">
+                  <Icon
+                    className="w-[22px] h-[22px] text-[#FFE082] group-hover:text-white stroke-[2.2] transition-colors"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="mt-0.5 text-[10.5px] font-extrabold text-zinc-900 leading-none">
+                  {tab.label}
+                </span>
+              </button>
+            );
+          }
 
           return (
             <button
@@ -113,11 +134,10 @@ export default function MobileBottomNav({
                 }
               }}
               aria-current={isActive && !isMenuTab ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-all duration-150 active:scale-95 cursor-pointer select-none ${
+              className={`relative h-full flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-all duration-150 active:scale-95 cursor-pointer select-none ${
                 isActive ? 'text-[#CD0B20]' : 'text-zinc-500 hover:text-zinc-900'
               }`}
             >
-              {/* Indikator garis merah halus di atas tab aktif */}
               <span
                 aria-hidden="true"
                 className={`absolute top-0.5 h-[3px] rounded-full bg-[#CD0B20] transition-all duration-200 ${

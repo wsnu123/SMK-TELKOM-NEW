@@ -3616,7 +3616,7 @@ export default function Dashboard({
         </Suspense>
       )}
 
-      {/* Navigasi Bawah Khusus Aplikasi Mobile (iOS/Android Style) */}
+      {/* Navigasi Bawah Khusus Aplikasi Mobile (iOS/Android Style + Tombol Tengah Beranda Menonjol) */}
       <MobileBottomNav
         activeView={activeView}
         isKepsek={isKepsek}
@@ -3626,6 +3626,7 @@ export default function Dashboard({
         myPendingSuratCount={myPendingSuratCount}
         mobileNavOpen={mobileNavOpen}
         onNavigate={handleNavigate}
+        onGoToLobby={onGoToLobby}
         onOpenMoreMenu={() => setMobileNavOpen(true)}
       />
 
