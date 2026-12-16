@@ -31,8 +31,6 @@ import {
   FASILITAS_OPTIONS,
   generateAutoNomorSuratTamu,
   generateGuestTicketCode,
-  INITIAL_DEMO_BOOKING,
-  INITIAL_DEMO_PERMOHONAN_TAMU,
   JENIS_LAYANAN_TAMU_OPTIONS,
   UNIT_OPTIONS,
 } from '../firebase';
@@ -75,17 +73,11 @@ function formatTanggalIndo(isoDate) {
 function readLocalTickets() {
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEYS.PERMOHONAN_TAMU);
-    if (!raw) {
-      localStorage.setItem(
-        DEMO_STORAGE_KEYS.PERMOHONAN_TAMU,
-        JSON.stringify(INITIAL_DEMO_PERMOHONAN_TAMU)
-      );
-      return INITIAL_DEMO_PERMOHONAN_TAMU;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : INITIAL_DEMO_PERMOHONAN_TAMU;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return INITIAL_DEMO_PERMOHONAN_TAMU;
+    return [];
   }
 }
 
@@ -105,7 +97,7 @@ function saveLocalTicket(entry) {
 function readLocalPublicSchedule() {
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEYS.BOOKING_FASILITAS);
-    const list = raw ? JSON.parse(raw) : INITIAL_DEMO_BOOKING;
+    const list = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return [];
     return list
       .filter((b) => b.status_booking === 'Disetujui' || b.status_booking === 'Daftar Tunggu')

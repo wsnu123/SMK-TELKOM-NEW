@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home, Inbox, Loader2, Menu, MessageSquareText, Play, Plus, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, Home, Inbox, Loader2, Menu, MessageSquareText, Play, Plus, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   ensureUniqueSequentialSurat,
@@ -366,72 +366,114 @@ export default function Dashboard({
   const lastDynamicSyncRef = useRef(0);
   const lastDirectorySyncRef = useRef(0);
   const syncInFlightRef = useRef(false);
+  const mutationEpochRef = useRef(0);
+  const pendingDeletesRef = useRef(new Map());
+  const [storageWarning, setStorageWarning] = useState(null);
 
-  const applyCollectionRows = useCallback((colName, rows) => {
-    const safeRows = Array.isArray(rows) ? rows : [];
-    switch (colName) {
-      case 'surat_keluar':
-        updateListIfChanged(setSuratKeluarList, sortSuratList(safeRows));
-        break;
-      case 'surat_masuk':
-        updateListIfChanged(setSuratMasukList, sortSuratList(safeRows));
-        break;
-      case 'disposisi':
-        updateListIfChanged(setDisposisiList, sortDisposisiList(safeRows));
-        break;
-      case 'booking_fasilitas':
-        updateListIfChanged(setBookingList, sortBookingList(safeRows));
-        break;
-      case 'permohonan_tamu':
-        updateListIfChanged(
-          setGuestTickets,
-          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
-        );
-        break;
-      case 'sertifikat_guru':
-        updateListIfChanged(
-          setSertifikatList,
-          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
-        );
-        break;
-      case 'pengantar_lomba':
-        updateListIfChanged(
-          setPengantarLombaList,
-          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
-        );
-        break;
-      case 'dispen_siswa':
-        updateListIfChanged(
-          setDispenSiswaList,
-          [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
-        );
-        break;
-      case 'data_siswa':
-        updateListIfChanged(setDataSiswaList, safeRows);
-        break;
-      case 'data_siswa_individu':
-        updateListIfChanged(setDataSiswaIndividuList, safeRows);
-        break;
-      case 'data_guru':
-        updateListIfChanged(setDataGuruList, safeRows);
-        break;
-      case 'pegawai':
-        updateListIfChanged(setAdminList, safeRows);
-        break;
-      case 'rekap_arsip':
-        updateListIfChanged(setRekapArsipList, safeRows);
-        setRekapLoaded(true);
-        break;
-      default:
-        break;
+  const markPendingDelete = useCallback((colName, targetId) => {
+    mutationEpochRef.current += 1;
+    lastDynamicSyncRef.current = Date.now();
+    const idStr = String(targetId || '').trim();
+    if (!colName || !idStr) return;
+    let colMap = pendingDeletesRef.current.get(colName);
+    if (!colMap) {
+      colMap = new Map();
+      pendingDeletesRef.current.set(colName, colMap);
     }
+    colMap.set(idStr, Date.now() + 20000);
   }, []);
+
+  const clearPendingDelete = useCallback((colName, targetId) => {
+    const colMap = pendingDeletesRef.current.get(colName);
+    if (!colMap) return;
+    colMap.delete(String(targetId || '').trim());
+  }, []);
+
+  const filterOutPendingDeletes = useCallback((colName, rows) => {
+    const colMap = pendingDeletesRef.current.get(colName);
+    if (!colMap || colMap.size === 0) return rows;
+    const now = Date.now();
+    for (const [key, expiresAt] of colMap.entries()) {
+      if (expiresAt <= now) colMap.delete(key);
+    }
+    if (colMap.size === 0) return rows;
+    return rows.filter((item) => {
+      const id = String(item?.id || '').trim();
+      const rekapId = String(item?.rekap_id || '').trim();
+      const kodeTiket = String(item?.kode_tiket || '').trim();
+      return !colMap.has(id) && (!rekapId || !colMap.has(rekapId)) && (!kodeTiket || !colMap.has(kodeTiket));
+    });
+  }, []);
+
+  const applyCollectionRows = useCallback(
+    (colName, rows) => {
+      const rawRows = Array.isArray(rows) ? rows : [];
+      const safeRows = filterOutPendingDeletes(colName, rawRows);
+      switch (colName) {
+        case 'surat_keluar':
+          updateListIfChanged(setSuratKeluarList, sortSuratList(safeRows));
+          break;
+        case 'surat_masuk':
+          updateListIfChanged(setSuratMasukList, sortSuratList(safeRows));
+          break;
+        case 'disposisi':
+          updateListIfChanged(setDisposisiList, sortDisposisiList(safeRows));
+          break;
+        case 'booking_fasilitas':
+          updateListIfChanged(setBookingList, sortBookingList(safeRows));
+          break;
+        case 'permohonan_tamu':
+          updateListIfChanged(
+            setGuestTickets,
+            [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+          );
+          break;
+        case 'sertifikat_guru':
+          updateListIfChanged(
+            setSertifikatList,
+            [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+          );
+          break;
+        case 'pengantar_lomba':
+          updateListIfChanged(
+            setPengantarLombaList,
+            [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+          );
+          break;
+        case 'dispen_siswa':
+          updateListIfChanged(
+            setDispenSiswaList,
+            [...safeRows].sort((a, b) => getCreatedMillis(b) - getCreatedMillis(a))
+          );
+          break;
+        case 'data_siswa':
+          updateListIfChanged(setDataSiswaList, safeRows);
+          break;
+        case 'data_siswa_individu':
+          updateListIfChanged(setDataSiswaIndividuList, safeRows);
+          break;
+        case 'data_guru':
+          updateListIfChanged(setDataGuruList, safeRows);
+          break;
+        case 'pegawai':
+          updateListIfChanged(setAdminList, safeRows);
+          break;
+        case 'rekap_arsip':
+          updateListIfChanged(setRekapArsipList, safeRows);
+          setRekapLoaded(true);
+          break;
+        default:
+          break;
+      }
+    },
+    [filterOutPendingDeletes]
+  );
 
   const persistSwrCache = useCallback(
     (collectionsObj) => {
       if (!user?.nip || typeof window === 'undefined' || !collectionsObj) return;
       try {
-        const key = `smktel_dash_swr_v1_${String(user.nip).toLowerCase()}`;
+        const key = `smktel_dash_swr_v2_${String(user.nip).toLowerCase()}`;
         let prev = {};
         try {
           const raw = window.sessionStorage.getItem(key);
@@ -442,7 +484,7 @@ export default function Dashboard({
         const next = { ...prev };
         for (const col of SWR_DYNAMIC_KEYS) {
           if (Array.isArray(collectionsObj[col])) {
-            next[col] = collectionsObj[col];
+            next[col] = filterOutPendingDeletes(col, collectionsObj[col]);
           }
         }
         window.sessionStorage.setItem(key, JSON.stringify(next));
@@ -450,7 +492,7 @@ export default function Dashboard({
         // Abaikan jika sessionStorage penuh / diblokir browser
       }
     },
-    [user?.nip]
+    [user?.nip, filterOutPendingDeletes]
   );
 
   // Sinkronisasi data live dari server (ringan & terpilah agar navigasi selalu instan tanpa jeda)
@@ -458,9 +500,20 @@ export default function Dashboard({
     async ({ silent = true, scope = 'dynamic', fresh = false } = {}) => {
       if (syncInFlightRef.current && silent) return;
       syncInFlightRef.current = true;
+      const startEpoch = mutationEpochRef.current;
       try {
         const data = await bootstrapServerData({ scope, fresh });
+        if (data?.storageStatus) {
+          setStorageWarning(
+            data.storageStatus.persistent === false
+              ? data.storageStatus.degradedReason ||
+                  'Penyimpanan cloud sedang bermasalah. Perubahan data belum bisa disimpan permanen.'
+              : null
+          );
+        }
         if (!data?.collections) return;
+        // Jika ada mutasi (hapus/tambah/edit) saat request bootstrap masih berjalan, abaikan snapshot lama agar item yang baru dihapus tidak muncul lagi
+        if (mutationEpochRef.current !== startEpoch) return;
         Object.entries(data.collections).forEach(([col, rows]) => {
           applyCollectionRows(col, rows);
         });
@@ -484,12 +537,34 @@ export default function Dashboard({
   useEffect(() => {
     let active = true;
 
-    // Hidrasi instan 0ms dari sessionStorage agar perpindahan / refresh terasa tanpa jeda
+    // Bersihkan cache SWR versi lama & sisa localStorage demo agar data dummy lama tidak pernah muncul kembali
+    if (typeof window !== 'undefined') {
+      try {
+        for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+          const k = window.sessionStorage.key(i);
+          if (k && k.startsWith('smktel_dash_swr_v1_')) {
+            window.sessionStorage.removeItem(k);
+          }
+        }
+        [
+          'smktelkom_surat_keluar_v1',
+          'smktelkom_surat_masuk_v1',
+          'smktelkom_disposisi_v1',
+          'smktelkom_booking_fasilitas_v1',
+          'smktelkom_permohonan_tamu_v1',
+          'smktelkom_sertifikat_guru_v1',
+        ].forEach((legacyKey) => window.localStorage.removeItem(legacyKey));
+      } catch {
+        // Abaikan jika akses storage dibatasi browser
+      }
+    }
+
+    // Hidrasi instan 0ms dari sessionStorage v2 agar perpindahan / refresh terasa tanpa jeda
     let hydratedFromCache = false;
     if (user?.nip && typeof window !== 'undefined') {
       try {
         const raw = window.sessionStorage.getItem(
-          `smktel_dash_swr_v1_${String(user.nip).toLowerCase()}`
+          `smktel_dash_swr_v2_${String(user.nip).toLowerCase()}`
         );
         if (raw) {
           const cached = JSON.parse(raw);
@@ -611,24 +686,26 @@ export default function Dashboard({
       const targetId = String(item?.id || item?.rekap_id || '');
       if (!targetId) return;
       const snapshot = rekapArsipList;
-      // Optimistic 0ms UI update
+      // Optimistic 0ms UI update + tombstone guard
+      markPendingDelete('rekap_arsip', targetId);
       setRekapArsipList((prev) =>
         prev.filter((r) => String(r.id || r.rekap_id || '') !== targetId)
       );
-      showToast(
-        'success',
-        `Arsip "${item.perihal_rekap || item.nomor_resmi || 'dokumen'}" berhasil dihapus dari Rekapitulasi.`
-      );
       try {
         await deleteCollectionItem('rekap_arsip', targetId);
+        showToast(
+          'success',
+          `Arsip "${item.perihal_rekap || item.nomor_resmi || 'dokumen'}" berhasil dihapus dari Rekapitulasi.`
+        );
       } catch (error) {
         console.error('Gagal menghapus data rekapitulasi:', error);
+        clearPendingDelete('rekap_arsip', targetId);
         setRekapArsipList(snapshot);
         showToast('error', error?.message || 'Gagal menghapus data dari Rekapitulasi.');
         throw error;
       }
     },
-    [canManageCrud, rekapArsipList, showToast]
+    [canManageCrud, rekapArsipList, showToast, markPendingDelete, clearPendingDelete]
   );
 
   // Nomor urut & pratinjau otomatis
@@ -1033,18 +1110,20 @@ export default function Dashboard({
     const snapshot = isMasuk ? suratMasukList : suratKeluarList;
     const targetId = String(target.item.id);
 
-    // Optimistic 0ms: tutup modal & hapus dari layar seketika (satset tanpa jeda)
+    // Optimistic 0ms: tutup modal & hapus dari layar seketika + kunci tombstone agar sync tidak memunculkan lagi
     setDeleteTarget(null);
+    markPendingDelete(colName, targetId);
     setList((prev) => prev.filter((item) => String(item.id) !== targetId));
-    showToast(
-      'success',
-      `Agenda ${target.item.nomor_surat || target.item.perihal || ''} berhasil dihapus.`
-    );
 
     try {
       await deleteCollectionItem(colName, targetId);
+      showToast(
+        'success',
+        `Agenda ${target.item.nomor_surat || target.item.perihal || ''} berhasil dihapus permanen.`
+      );
     } catch (error) {
       console.error('Gagal menghapus agenda:', error);
+      clearPendingDelete(colName, targetId);
       setList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus data agenda.');
     }
@@ -1341,12 +1420,14 @@ export default function Dashboard({
   const handleDeleteDisposisi = async (item) => {
     const snapshot = disposisiList;
     const targetId = String(item.id);
+    markPendingDelete('disposisi', targetId);
     setDisposisiList((prev) => prev.filter((d) => String(d.id) !== targetId));
-    showToast('success', `Disposisi ${item.nomor_surat} berhasil dihapus.`);
     try {
       await deleteCollectionItem('disposisi', targetId);
+      showToast('success', `Disposisi ${item.nomor_surat} berhasil dihapus permanen.`);
     } catch (error) {
       console.error('Gagal menghapus disposisi:', error);
+      clearPendingDelete('disposisi', targetId);
       setDisposisiList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus data disposisi.');
     }
@@ -1506,8 +1587,11 @@ export default function Dashboard({
 
   const handleDeleteBooking = async (item) => {
     if (!canManageCrud) return;
+    const snapshot = bookingList;
+    const targetId = String(item.id);
+    markPendingDelete('booking_fasilitas', targetId);
     try {
-      const remaining = bookingList.filter((b) => b.id !== item.id);
+      const remaining = bookingList.filter((b) => String(b.id) !== targetId);
       const promoted = findWaitingListPromotionCandidate(remaining, item);
       const finalList = sortBookingList(
         remaining.map((b) =>
@@ -1517,8 +1601,8 @@ export default function Dashboard({
         )
       );
 
-      await replaceCollectionItems('booking_fasilitas', finalList);
       setBookingList(finalList);
+      await replaceCollectionItems('booking_fasilitas', finalList);
 
       if (promoted) {
         await syncBookingDecisionToGuestTicket(promoted, 'Disetujui', undefined, promoted.nomor_surat);
@@ -1527,10 +1611,12 @@ export default function Dashboard({
           `Booking dihapus. Antrian #1 (${promoted.pemohon || promoted.peminjam}) otomatis naik menjadi Disetujui!`
         );
       } else {
-        showToast('success', `Booking ${item.nomor_surat || item.fasilitas} berhasil dihapus.`);
+        showToast('success', `Booking ${item.nomor_surat || item.fasilitas} berhasil dihapus permanen.`);
       }
     } catch (error) {
       console.error('Gagal menghapus booking:', error);
+      clearPendingDelete('booking_fasilitas', targetId);
+      setBookingList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus booking fasilitas.');
     }
   };
@@ -1876,16 +1962,20 @@ export default function Dashboard({
   const handleDeleteGuestTicket = async (ticket) => {
     const snapshot = guestTickets;
     const targetId = String(ticket.id || ticket.kode_tiket);
+    markPendingDelete('permohonan_tamu', targetId);
+    if (ticket.kode_tiket) markPendingDelete('permohonan_tamu', String(ticket.kode_tiket));
     setGuestTickets((prev) =>
       prev.filter(
         (t) => String(t.id || '') !== targetId && String(t.kode_tiket || '') !== String(ticket.kode_tiket || '')
       )
     );
-    showToast('success', `Tiket ${ticket.kode_tiket} berhasil dihapus.`);
     try {
       await deleteCollectionItem('permohonan_tamu', targetId);
+      showToast('success', `Tiket ${ticket.kode_tiket} berhasil dihapus permanen.`);
     } catch (error) {
       console.error('Gagal menghapus tiket tamu:', error);
+      clearPendingDelete('permohonan_tamu', targetId);
+      if (ticket.kode_tiket) clearPendingDelete('permohonan_tamu', String(ticket.kode_tiket));
       setGuestTickets(snapshot);
       showToast('error', error?.message || 'Gagal menghapus tiket tamu.');
     }
@@ -2256,11 +2346,13 @@ export default function Dashboard({
   const handleDeleteSertifikat = async (target) => {
     const snapshot = sertifikatList;
     const targetId = String(target.id);
+    markPendingDelete('sertifikat_guru', targetId);
     setSertifikatList((prev) => prev.filter((s) => String(s.id) !== targetId));
-    showToast('success', `Sertifikat "${target.nama_pelatihan}" telah dihapus.`);
     try {
       await deleteCollectionItem('sertifikat_guru', targetId);
+      showToast('success', `Sertifikat "${target.nama_pelatihan}" telah dihapus permanen.`);
     } catch (error) {
+      clearPendingDelete('sertifikat_guru', targetId);
       setSertifikatList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus sertifikat.');
     }
@@ -2340,11 +2432,13 @@ export default function Dashboard({
   const handleDeletePengantarLomba = async (target) => {
     const snapshot = pengantarLombaList;
     const targetId = String(target.id);
+    markPendingDelete('pengantar_lomba', targetId);
     setPengantarLombaList((prev) => prev.filter((item) => String(item.id) !== targetId));
-    showToast('success', `Pengajuan Pengantar Lomba/Kegiatan Siswa "${target.perihal}" telah dihapus.`);
     try {
       await deleteCollectionItem('pengantar_lomba', targetId);
+      showToast('success', `Pengajuan Pengantar Lomba/Kegiatan Siswa "${target.perihal}" telah dihapus permanen.`);
     } catch (error) {
+      clearPendingDelete('pengantar_lomba', targetId);
       setPengantarLombaList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus pengantar lomba/kegiatan siswa.');
     }
@@ -2442,11 +2536,13 @@ export default function Dashboard({
   const handleDeleteDispenSiswa = async (target) => {
     const snapshot = dispenSiswaList;
     const targetId = String(target.id);
+    markPendingDelete('dispen_siswa', targetId);
     setDispenSiswaList((prev) => prev.filter((item) => String(item.id) !== targetId));
-    showToast('success', `Pengajuan Surat Dispen Siswa "${target.perihal}" telah dihapus.`);
     try {
       await deleteCollectionItem('dispen_siswa', targetId);
+      showToast('success', `Pengajuan Surat Dispen Siswa "${target.perihal}" telah dihapus permanen.`);
     } catch (error) {
+      clearPendingDelete('dispen_siswa', targetId);
       setDispenSiswaList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus surat dispen siswa.');
     }
@@ -2945,6 +3041,20 @@ export default function Dashboard({
 
         <div className="relative flex-1 flex flex-col justify-between">
           <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
+            {storageWarning && (
+              <div
+                role="alert"
+                className="mb-5 rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-3.5 text-amber-950 shadow-sm flex items-start gap-3"
+              >
+                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="text-xs sm:text-sm leading-relaxed">
+                  <p className="font-bold text-amber-950">
+                    Peringatan Penyimpanan Cloud (Database Belum Aktif / Limit Habis)
+                  </p>
+                  <p className="text-amber-900/90 mt-0.5">{storageWarning}</p>
+                </div>
+              </div>
+            )}
             <div key={activeView} className="animate-view-enter">
             <Suspense fallback={<DashboardViewFallback />}>
             {activeView === 'meja-kepsek' ? (
@@ -3198,11 +3308,13 @@ export default function Dashboard({
                 onDeleteSuratMasuk={async (surat) => {
                   const snapshot = suratMasukList;
                   const targetId = String(surat.id);
+                  markPendingDelete('surat_masuk', targetId);
                   setSuratMasukList((prev) => prev.filter((item) => String(item.id) !== targetId));
-                  showToast('success', `Permintaan surat ${surat.nomor_surat || ''} berhasil dihapus.`);
                   try {
                     await deleteCollectionItem('surat_masuk', targetId);
+                    showToast('success', `Permintaan surat ${surat.nomor_surat || ''} berhasil dihapus permanen.`);
                   } catch (error) {
+                    clearPendingDelete('surat_masuk', targetId);
                     setSuratMasukList(snapshot);
                     showToast('error', error?.message || 'Gagal menghapus permintaan surat.');
                   }
@@ -3229,11 +3341,13 @@ export default function Dashboard({
                 onDeleteSuratMasuk={async (surat) => {
                   const snapshot = suratMasukList;
                   const targetId = String(surat.id);
+                  markPendingDelete('surat_masuk', targetId);
                   setSuratMasukList((prev) => prev.filter((item) => String(item.id) !== targetId));
-                  showToast('success', `Surat masuk ${surat.nomor_surat || ''} berhasil dihapus.`);
                   try {
                     await deleteCollectionItem('surat_masuk', targetId);
+                    showToast('success', `Surat masuk ${surat.nomor_surat || ''} berhasil dihapus permanen.`);
                   } catch (error) {
+                    clearPendingDelete('surat_masuk', targetId);
                     setSuratMasukList(snapshot);
                     showToast('error', error?.message || 'Gagal menghapus surat masuk.');
                   }

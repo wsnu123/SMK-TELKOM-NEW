@@ -25,8 +25,10 @@ import {
   DIRECTORY_COLLECTIONS,
   DYNAMIC_COLLECTIONS,
   flushCollectionsToCloud,
+  getActiveCloudStorageKind,
   getCollection,
   getDbState,
+  getStorageStatus,
   REKAP_SOURCE_COLLECTIONS,
   registerSseClient,
   setCollection,
@@ -45,7 +47,15 @@ function asyncRoute(
     Promise.resolve(fn(req as AuthedRequest, res, next)).catch((err) => {
       console.error('API route error:', err);
       if (!res.headersSent) {
-        res.status(500).json({ error: 'Terjadi gangguan sinkronisasi server. Silakan coba lagi.' });
+        const statusCode =
+          typeof (err as { statusCode?: number })?.statusCode === 'number'
+            ? (err as { statusCode: number }).statusCode
+            : 500;
+        const message =
+          statusCode >= 400 && statusCode < 600 && (err as { message?: string })?.message
+            ? String((err as { message: string }).message)
+            : 'Terjadi gangguan sinkronisasi server. Silakan coba lagi.';
+        res.status(statusCode).json({ error: message });
       }
     });
   };
@@ -402,7 +412,11 @@ export function createApiRouter() {
       }
 
       if (result.rehashed) {
-        await flushCollectionsToCloud(['pegawai']);
+        try {
+          await flushCollectionsToCloud(['pegawai']);
+        } catch (err) {
+          console.warn('Gagal menyimpan rehash sandi ke cloud (login tetap dilanjutkan):', err);
+        }
       }
 
       resetLoginRateLimit(clientKey);
@@ -541,10 +555,14 @@ export function createApiRouter() {
       const scope = String(req.query.scope || 'all').toLowerCase();
       const forceFresh = req.query.fresh === '1' || req.query.fresh === 'true';
       const user = req.user!;
+      const activeBackend = getActiveCloudStorageKind();
+      // Pada Postgres/Redis (1 query batch cepat), selalu baca data terbaru (TTL 0) agar lintas-instance serverless tidak pernah menampilkan data yang baru dihapus.
+      const dynamicMaxAgeMs =
+        forceFresh || activeBackend === 'postgres' || activeBackend === 'redis' ? 0 : 1500;
 
       if (scope === 'dynamic') {
         await syncCollectionsFromCloud([...DYNAMIC_COLLECTIONS], {
-          maxAgeMs: forceFresh ? 0 : 1500,
+          maxAgeMs: dynamicMaxAgeMs,
         });
         const state = getDbState();
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -552,6 +570,7 @@ export function createApiRouter() {
           version: state.version,
           updatedAt: state.updatedAt,
           scope: 'dynamic',
+          storageStatus: getStorageStatus(),
           collections: {
             surat_keluar: filterCollectionForUser(user, 'surat_keluar', getCollection('surat_keluar')),
             surat_masuk: filterCollectionForUser(user, 'surat_masuk', getCollection('surat_masuk')),
@@ -604,7 +623,7 @@ export function createApiRouter() {
       }
 
       await syncCollectionsFromCloud(undefined, {
-        maxAgeMs: forceFresh ? 0 : 1500,
+        maxAgeMs: dynamicMaxAgeMs,
         directoryMaxAgeMs: forceFresh ? 0 : 20000,
       });
       const state = getDbState();
@@ -613,6 +632,7 @@ export function createApiRouter() {
         version: state.version,
         updatedAt: state.updatedAt,
         scope: 'all',
+        storageStatus: getStorageStatus(),
         collections: {
           surat_keluar: filterCollectionForUser(user, 'surat_keluar', getCollection('surat_keluar')),
           surat_masuk: filterCollectionForUser(user, 'surat_masuk', getCollection('surat_masuk')),

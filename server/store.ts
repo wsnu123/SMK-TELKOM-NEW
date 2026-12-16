@@ -138,11 +138,52 @@ export function isAnyCloudStorageEnabled(): boolean {
   return isPostgresEnabled() || isUpstashRedisEnabled() || isCloudBlobEnabled();
 }
 
+export interface StorageStatus {
+  backend: 'postgres' | 'redis' | 'blob' | 'local';
+  persistent: boolean;
+  degradedReason: string | null;
+}
+
+export class StorageUnavailableError extends Error {
+  statusCode = 503;
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageUnavailableError';
+  }
+}
+
 export function getActiveCloudStorageKind(): 'postgres' | 'redis' | 'blob' | 'local' {
   if (isPostgresEnabled()) return 'postgres';
   if (isUpstashRedisEnabled()) return 'redis';
   if (isCloudBlobEnabled()) return 'blob';
   return 'local';
+}
+
+export function getStorageStatus(): StorageStatus {
+  const backend = getActiveCloudStorageKind();
+  if (backend === 'postgres' || backend === 'redis') {
+    return { backend, persistent: true, degradedReason: null };
+  }
+  if (backend === 'blob') {
+    if (Date.now() < blobSuspendedUntil) {
+      return {
+        backend: 'blob',
+        persistent: false,
+        degradedReason:
+          'Penyimpanan Vercel Blob terkena limit kuota gratis (suspended / 403). Hubungkan Neon Postgres gratis di Vercel Storage agar perubahan data tersimpan permanen.',
+      };
+    }
+    return { backend: 'blob', persistent: true, degradedReason: null };
+  }
+  if (process.env.VERCEL) {
+    return {
+      backend: 'local',
+      persistent: false,
+      degradedReason:
+        'Belum ada database cloud (Neon Postgres / Upstash Redis) yang terhubung ke proyek Vercel ini.',
+    };
+  }
+  return { backend: 'local', persistent: true, degradedReason: null };
 }
 
 function getCollectionBlobKey(name: CollectionName): string {
@@ -264,7 +305,9 @@ let blobSuspendedUntil = 0;
 function isBlobSuspendedError(err: unknown): boolean {
   const name = String((err as { name?: string })?.name || '');
   const msg = String((err as { message?: string })?.message || err || '');
-  return /BlobStoreSuspendedError|store has been suspended|limits-exceeded/i.test(`${name} ${msg}`);
+  return /BlobStoreSuspendedError|store has been suspended|limits-exceeded|403\s*Forbidden|Failed to fetch blob:\s*403/i.test(
+    `${name} ${msg}`
+  );
 }
 
 function getNeonSql() {
@@ -478,8 +521,18 @@ export function getDbState(): DatabaseState {
       };
       let needsPersist = false;
       for (const col of ALLOWED_COLLECTIONS) {
-        if (parsed.collections && Array.isArray(parsed.collections[col]) && parsed.collections[col].length > 0) {
-          mergedCollections[col] = parsed.collections[col] as StoredRecord[];
+        if (parsed.collections && Array.isArray(parsed.collections[col])) {
+          const parsedRows = parsed.collections[col] as StoredRecord[];
+          if (DIRECTORY_COLLECTION_SET.has(col)) {
+            if (parsedRows.length > 0) {
+              mergedCollections[col] = parsedRows;
+            } else if (col === 'data_siswa_individu') {
+              needsPersist = true;
+            }
+          } else {
+            // Koleksi transaksional BOLEH kosong ([]): jangan pernah isi ulang data dummy saat semua item sudah dihapus!
+            mergedCollections[col] = parsedRows;
+          }
         } else if (col === 'data_siswa_individu') {
           needsPersist = true;
         }
@@ -550,6 +603,13 @@ async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecor
         access: 'private',
         useCache: false,
       });
+      if (result && (result.statusCode as number) === 403) {
+        blobSuspendedUntil = Date.now() + 5 * 60_000;
+        console.warn(
+          'Vercel Blob store mengembalikan 403 Forbidden (suspended / limit kuota); menunggu koneksi Neon Postgres / Upstash Redis.'
+        );
+        return null;
+      }
       if (!result || result.statusCode !== 200 || !result.stream) {
         return null;
       }
@@ -578,6 +638,11 @@ async function readCollectionFromBlob(name: CollectionName): Promise<StoredRecor
 
 async function writeCollectionToBlob(name: CollectionName, rows: StoredRecord[]): Promise<void> {
   if (Date.now() < blobSuspendedUntil) {
+    if (process.env.VERCEL) {
+      throw new StorageUnavailableError(
+        'Penyimpanan cloud Vercel Blob terkena limit kuota gratis (suspended). Hubungkan database Neon Postgres gratis di Vercel Storage agar perubahan & penghapusan tersimpan permanen.'
+      );
+    }
     return;
   }
   try {
@@ -592,8 +657,13 @@ async function writeCollectionToBlob(name: CollectionName, rows: StoredRecord[])
     if (isBlobSuspendedError(err)) {
       blobSuspendedUntil = Date.now() + 5 * 60_000;
       console.warn(
-        `Vercel Blob store suspended saat menyimpan ${name}; beralih ke penyimpanan lokal sementara agar aplikasi tetap berjalan tanpa error.`
+        `Vercel Blob store suspended saat menyimpan ${name}.`
       );
+      if (process.env.VERCEL) {
+        throw new StorageUnavailableError(
+          'Penyimpanan cloud Vercel Blob terkena limit kuota gratis (suspended). Hubungkan database Neon Postgres gratis di Vercel Storage agar perubahan & penghapusan tersimpan permanen.'
+        );
+      }
       if (dbState) persistState(dbState);
       return;
     }
@@ -684,6 +754,11 @@ export async function flushCollectionsToCloud(collections: CollectionName[]): Pr
   const state = getDbState();
 
   if (backend === 'local') {
+    if (process.env.VERCEL) {
+      throw new StorageUnavailableError(
+        'Belum ada database cloud (Neon Postgres / Upstash Redis) yang terhubung di Vercel. Perubahan tidak dapat disimpan permanen.'
+      );
+    }
     persistState(state);
     return;
   }
@@ -710,6 +785,11 @@ export async function flushCollectionsToCloud(collections: CollectionName[]): Pr
   }
 
   if (Date.now() < blobSuspendedUntil) {
+    if (process.env.VERCEL) {
+      throw new StorageUnavailableError(
+        'Penyimpanan cloud Vercel Blob terkena limit kuota gratis (suspended). Hubungkan database Neon Postgres gratis di Vercel Storage agar perubahan & penghapusan tersimpan permanen.'
+      );
+    }
     persistState(state);
     return;
   }

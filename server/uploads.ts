@@ -163,8 +163,15 @@ export async function handleFileUpload(req: Request, res: Response) {
         });
       } catch (blobErr) {
         const msg = String((blobErr as { message?: string })?.message || blobErr || '');
-        if (!/BlobStoreSuspendedError|suspended|limits-exceeded/i.test(msg)) {
+        if (!/BlobStoreSuspendedError|suspended|limits-exceeded|403\s*Forbidden/i.test(msg)) {
           throw blobErr;
+        }
+        if (process.env.VERCEL) {
+          res.status(503).json({
+            error:
+              'Penyimpanan lampiran Vercel Blob terkena limit kuota gratis (suspended). Hubungkan database Neon Postgres di Vercel Storage.',
+          });
+          return;
         }
         ensureUploadsDir();
         const targetPath = path.resolve(UPLOADS_DIR, storedFilename);
