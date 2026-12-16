@@ -497,11 +497,14 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
         isScrolled={isScrolled}
         heroBgImg={HERO_EXECUTIVE_BG_IMG}
         heroGateImg={HERO_GATE_IMG}
+        modelStematelImg={MODEL_STEMATEL_IMG}
+        heroBarData={HERO_BAR_DATA}
         aboutHighlights={ABOUT_HIGHLIGHTS}
         posters={STEMATEL_POSTERS}
         facilities={SCHOOL_FACILITIES}
         unitOptions={UNIT_OPTIONS}
         workflowSteps={WORKFLOW_STEPS}
+        channels={[...LEFT_CHANNELS, ...RIGHT_CHANNELS]}
         footerSocials={FOOTER_SOCIALS}
         onPrimaryAccess={handlePrimaryAccess}
         onGoToPublic={onGoToPublic}

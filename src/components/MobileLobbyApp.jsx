@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
@@ -11,6 +12,7 @@ import {
   Mail,
   MapPin,
   Monitor,
+  Paperclip,
   Play,
   ShieldCheck,
 } from 'lucide-react';
@@ -58,57 +60,114 @@ export default function MobileLobbyApp({
   isScrolled,
   heroBgImg,
   heroGateImg,
+  modelStematelImg,
+  heroBarData = [],
   aboutHighlights = [],
   posters = [],
   facilities = [],
   unitOptions = [],
   workflowSteps = [],
+  channels = [],
   footerSocials = [],
   onPrimaryAccess,
   onGoToPublic,
   onOpenVideo,
   onPreviewPoster,
 }) {
-  const [posterIndex, setPosterIndex] = useState(0);
+  const [posterIndex, setPosterIndex] = useState(Math.min(2, Math.max(0, posters.length - 1)));
   const [openStepId, setOpenStepId] = useState(workflowSteps[0]?.id || 'step-1');
-  const posterRailRef = useRef(null);
+
+  // Refs untuk animasi 7-Card 3D Curved Orbital Carousel khusus Mobile (60fps, smooth edge fade)
+  const orbitStageRef = useRef(null);
+  const orbitCardRefs = useRef([]);
+  const orbitPausedRef = useRef(false);
+  const posterTouchStartXRef = useRef(null);
 
   useEffect(() => {
-    const rail = posterRailRef.current;
-    if (!rail) return undefined;
-    const handleScroll = () => {
-      const children = rail.children;
-      if (!children || children.length === 0) return;
-      const railCenter = rail.scrollLeft + rail.clientWidth / 2;
-      let closestIdx = 0;
-      let minDist = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < children.length; i += 1) {
-        const child = children[i];
-        const center = child.offsetLeft + child.offsetWidth / 2;
-        const dist = Math.abs(center - railCenter);
-        if (dist < minDist) {
-          minDist = dist;
-          closestIdx = i;
-        }
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const total = 7;
+    let phase = 0;
+    let lastTime = performance.now();
+    let rafId = 0;
+
+    const layoutCards = () => {
+      const stageWidth = orbitStageRef.current?.clientWidth || 360;
+      const spacing = Math.min(162, Math.max(138, stageWidth * 0.42));
+
+      for (let i = 0; i < total; i += 1) {
+        const el = orbitCardRefs.current[i];
+        if (!el) continue;
+
+        let d = (i - 3 - phase) % total;
+        if (d > total / 2) d -= total;
+        if (d < -total / 2) d += total;
+
+        const absD = Math.abs(d);
+        const tx = d * spacing;
+        const rotY = -d * 14;
+        const tz = -absD * absD * 22;
+        const ty = absD * absD * 3.5;
+        const scale = Math.max(0.76, 1.0 - absD * 0.095);
+        const opacity = absD > 2.2 ? Math.max(0, 1 - (absD - 2.2) / 0.65) : 1;
+        const zIndex = Math.round(40 - absD * 10);
+
+        el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(
+          1
+        )}px) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+        el.style.opacity = opacity.toFixed(3);
+        el.style.zIndex = String(zIndex);
+        el.style.pointerEvents = opacity < 0.3 ? 'none' : 'auto';
       }
-      setPosterIndex(closestIdx);
     };
-    rail.addEventListener('scroll', handleScroll, { passive: true });
-    return () => rail.removeEventListener('scroll', handleScroll);
+
+    layoutCards();
+    if (prefersReduced) {
+      window.addEventListener('resize', layoutCards, { passive: true });
+      return () => window.removeEventListener('resize', layoutCards);
+    }
+
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      if (!orbitPausedRef.current) {
+        phase = (phase + dt * 0.22) % total;
+      }
+      layoutCards();
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    window.addEventListener('resize', layoutCards, { passive: true });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', layoutCards);
+    };
   }, []);
 
-  const scrollToPoster = (idx) => {
-    const rail = posterRailRef.current;
-    const target = rail?.children?.[idx];
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-    setPosterIndex(idx);
+  const handlePrevPoster = () => {
+    setPosterIndex((prev) => (prev - 1 + posters.length) % posters.length);
+  };
+
+  const handleNextPoster = () => {
+    setPosterIndex((prev) => (prev + 1) % posters.length);
+  };
+
+  const getPosterRelativeOffset = (idx) => {
+    let diff = idx - posterIndex;
+    const half = Math.floor(posters.length / 2);
+    if (diff > half) diff -= posters.length;
+    if (diff < -half) diff += posters.length;
+    return diff;
   };
 
   return (
     <div className="md:hidden min-h-screen bg-[#F5F6F8] text-[#111217] flex flex-col">
-      {/* 1. MINIMAL NATIVE APP HEADER — 1 LOGO KIRI + 1 AKSI KANAN (ZERO DUPLIKAT) */}
+      {/* 1. MINIMAL NATIVE APP HEADER — 1 LOGO KIRI + 1 AKSI KANAN */}
       <header
         className={`fixed top-0 inset-x-0 z-50 h-14 px-5 flex items-center justify-between transition-all duration-300 ${
           isScrolled
@@ -145,10 +204,10 @@ export default function MobileLobbyApp({
         </button>
       </header>
 
-      {/* 2. SCULPTURAL TELKOM CRIMSON HERO STAGE — BERSIH, LEGA, TANPA KOTAK NUMPUK */}
+      {/* 2. SCULPTURAL TELKOM CRIMSON HERO + 7-CARD 3D ORBITAL CAROUSEL (PRO MAX TUNED) */}
       <section
         aria-label="Beranda Utama Mobile"
-        className="relative overflow-hidden bg-[#CD0B20] pt-20 pb-16 px-5"
+        className="relative overflow-hidden bg-[#CD0B20] pt-18 pb-12"
       >
         <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
         <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
@@ -157,8 +216,7 @@ export default function MobileLobbyApp({
             alt=""
             className="w-full h-full object-cover object-center opacity-80"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#8A0514]/82 via-[#CD0B20]/68 to-[#990617]/95" />
-          {/* Ornamen garis arsitektur super halus */}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#8A0514]/82 via-[#CD0B20]/66 to-[#990617]/96" />
           <svg
             className="absolute -right-24 -top-20 w-[300px] h-[300px] text-white/12"
             viewBox="0 0 320 320"
@@ -167,39 +225,37 @@ export default function MobileLobbyApp({
             <circle cx="160" cy="160" r="145" stroke="currentColor" strokeWidth="1" />
             <circle cx="160" cy="160" r="102" stroke="currentColor" strokeWidth="1" strokeDasharray="4 6" />
           </svg>
-          <div className="absolute -right-12 bottom-4 w-48 h-48 rounded-full bg-[#FFD25A]/15 blur-3xl" />
+          <div className="absolute -right-12 top-40 w-48 h-48 rounded-full bg-[#FFD25A]/15 blur-3xl" />
         </div>
 
-        <div className="relative z-10 max-w-md mx-auto">
-          {/* Eyebrow editorial super bersih */}
-          <div className="flex items-center gap-2.5 mb-3.5">
+        <div className="relative z-10 max-w-md mx-auto px-5">
+          <div className="flex items-center gap-2.5 mb-3">
             <span className="w-6 h-[2px] rounded-full bg-[#FFE082]" aria-hidden="true" />
             <span className="text-[10.5px] font-bold tracking-[0.16em] uppercase text-[#FFE082]">
               Tata Usaha Digital
             </span>
           </div>
 
-          <h1 className="font-display text-[32px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_24px_rgba(70,0,8,0.28)]">
+          <h1 className="font-display text-[31px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_24px_rgba(70,0,8,0.28)]">
             Kelola Persuratan
             <span className="block mt-1 bg-gradient-to-r from-[#FFF5CC] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
               Tertib &amp; Terintegrasi<span className="text-white">.</span>
             </span>
           </h1>
 
-          <p className="mt-3 text-[13.5px] leading-[1.6] text-white/86 max-w-[320px]">
+          <p className="mt-2.5 text-[13px] leading-[1.58] text-white/86 max-w-[320px]">
             Satu portal resmi SMK Telkom Purwokerto untuk agenda surat, disposisi pimpinan, dan
             layanan publik secara real-time.
           </p>
 
-          {/* 1 CTA Utama + 1 Aksi Sekunder Panduan (Proporsional & Bersih) */}
-          <div className="mt-6 flex items-center gap-2.5">
+          <div className="mt-5 flex items-center gap-2.5">
             <button
               type="button"
               onClick={onGoToPublic || onPrimaryAccess}
-              className="flex-1 inline-flex items-center justify-between h-12 pl-5 pr-1.5 rounded-full bg-white text-[#CD0B20] text-[13px] font-extrabold tracking-tight shadow-[0_14px_32px_-10px_rgba(50,0,8,0.5)] active:scale-[0.98] transition-all cursor-pointer"
+              className="flex-1 inline-flex items-center justify-between h-11.5 pl-5 pr-1.5 rounded-full bg-white text-[#CD0B20] text-[13px] font-extrabold tracking-tight shadow-[0_14px_32px_-10px_rgba(50,0,8,0.5)] active:scale-[0.98] transition-all cursor-pointer"
             >
               <span>Ajukan Layanan</span>
-              <span className="w-9 h-9 rounded-full bg-[#101115] text-white flex items-center justify-center shrink-0">
+              <span className="w-8.5 h-8.5 rounded-full bg-[#101115] text-white flex items-center justify-center shrink-0">
                 <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
               </span>
             </button>
@@ -207,19 +263,260 @@ export default function MobileLobbyApp({
             <button
               type="button"
               onClick={onOpenVideo}
-              className="inline-flex items-center justify-center gap-1.5 h-12 px-4 rounded-full bg-white/14 backdrop-blur-md border border-white/28 text-white text-xs font-bold active:scale-[0.97] transition-all shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-11.5 px-4 rounded-full bg-white/14 backdrop-blur-md border border-white/28 text-white text-xs font-bold active:scale-[0.97] transition-all shrink-0 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
               <span>Panduan</span>
             </button>
           </div>
         </div>
+
+        {/* SIGNATURE ANIMASI #1: 7-CARD 3D CURVED ORBITAL CAROUSEL KHUSUS MOBILE (SOFT EDGE FADE) */}
+        <div className="relative z-10 w-full mt-6">
+          {/* Mask gradasi lembut kiri & kanan agar kartu meluncur halus tanpa terpotong tajam */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-10 z-50 bg-gradient-to-r from-[#9E0617]/90 via-[#9E0617]/35 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 z-50 bg-gradient-to-l from-[#9E0617]/90 via-[#9E0617]/35 to-transparent"
+          />
+
+          <div
+            ref={orbitStageRef}
+            onTouchStart={() => {
+              orbitPausedRef.current = true;
+            }}
+            onTouchEnd={() => {
+              orbitPausedRef.current = false;
+            }}
+            className="relative h-[206px] w-full flex items-center justify-center overflow-hidden"
+            style={{ perspective: '920px', transformStyle: 'preserve-3d' }}
+          >
+            {/* Kartu 1: Grafik Batang Agenda Keluar */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[0] = el;
+              }}
+              type="button"
+              onClick={onPrimaryAccess}
+              aria-label="Statistik 7 Unit Sekolah"
+              className="absolute w-[150px] h-[178px] rounded-2xl bg-white/95 border border-white shadow-[0_18px_38px_-14px_rgba(45,0,6,0.45)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+            >
+              <div>
+                <p className="text-[9.5px] font-semibold text-[#CD0B20]">Agenda Keluar</p>
+                <p className="font-display text-[11.5px] font-bold text-zinc-900 leading-snug mt-0.5">
+                  Statistik 7 Unit
+                </p>
+              </div>
+              <div className="flex items-end justify-between gap-1 h-20 pt-2">
+                {heroBarData.map((bar) => (
+                  <div key={bar.code} className="flex-1 flex flex-col items-center gap-0.5 h-full justify-end">
+                    <div
+                      className="w-full rounded-t-sm bg-gradient-to-t from-[#CD0B20] to-red-400/85"
+                      style={{ height: `${bar.height}%` }}
+                    />
+                    <span className="font-mono text-[6.5px] text-zinc-400">{bar.code}</span>
+                  </div>
+                ))}
+              </div>
+            </button>
+
+            {/* Kartu 2: Standar Penomoran 7 Unit */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[1] = el;
+              }}
+              type="button"
+              onClick={onPrimaryAccess}
+              aria-label="Standar Penomoran 7 Unit Resmi"
+              className="absolute w-[150px] h-[178px] rounded-2xl bg-white border border-white shadow-[0_18px_38px_-14px_rgba(45,0,6,0.45)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+            >
+              <div>
+                <p className="text-[9.5px] font-medium text-zinc-400">Standar Baku</p>
+                <p className="font-display text-base font-extrabold text-zinc-950 tabular-nums mt-0.5">
+                  7 Unit <span className="text-[11px] font-semibold text-[#CD0B20]">Resmi</span>
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                {[
+                  { name: 'Kesiswaan', code: 'SIS', pct: '82%' },
+                  { name: 'Kurikulum', code: 'KUR', pct: '68%' },
+                  { name: 'Sarpras', code: 'SAR', pct: '56%' },
+                ].map((u) => (
+                  <div key={u.code} className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[9px]">
+                      <span className="font-semibold text-zinc-700">{u.name}</span>
+                      <span className="font-mono text-zinc-400">{u.code}</span>
+                    </div>
+                    <div className="h-1 w-full rounded-full bg-zinc-100 overflow-hidden">
+                      <div className="h-full rounded-full bg-[#CD0B20]" style={{ width: u.pct }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </button>
+
+            {/* Kartu 3: Foto Gerbang SMK Telkom */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[2] = el;
+              }}
+              type="button"
+              onClick={onPrimaryAccess}
+              aria-label="Gerbang SMK Telkom Purwokerto"
+              className="absolute w-[150px] h-[178px] rounded-2xl overflow-hidden bg-zinc-900 border-2 border-white/85 shadow-[0_20px_42px_-14px_rgba(45,0,6,0.5)] text-left will-change-transform cursor-pointer"
+            >
+              <ResilientImage
+                src={heroGateImg}
+                alt="Gerbang SMK Telkom Purwokerto"
+                className="w-full h-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+              <div className="absolute inset-x-2 bottom-2 bg-white/95 rounded-xl p-2 grid grid-cols-2 divide-x divide-zinc-200">
+                <div className="pr-1.5">
+                  <p className="text-[8px] text-zinc-500">Agenda</p>
+                  <p className="font-mono text-[10px] font-bold text-zinc-950">Terarsip</p>
+                </div>
+                <div className="pl-1.5">
+                  <p className="text-[8px] text-zinc-500">Format</p>
+                  <p className="font-mono text-[10px] font-bold text-[#CD0B20]">SMKTEL</p>
+                </div>
+              </div>
+            </button>
+
+            {/* Kartu 4: Kurva Tren Penomoran Otomatis */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[3] = el;
+              }}
+              type="button"
+              onClick={onPrimaryAccess}
+              aria-label="Ketertiban Nomor Surat Otomatis"
+              className="absolute w-[150px] h-[178px] rounded-2xl bg-white border border-white shadow-[0_20px_44px_-12px_rgba(45,0,6,0.48)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+            >
+              <div>
+                <p className="font-display text-[11.5px] font-bold text-zinc-900 leading-snug">
+                  Ketertiban Nomor Surat
+                </p>
+                <p className="font-mono text-[9px] text-[#CD0B20] font-semibold mt-0.5 truncate">
+                  SMKTEL.001/SIS/DOY
+                </p>
+              </div>
+              <div className="relative h-18 w-full">
+                <svg viewBox="0 0 180 80" className="w-full h-full overflow-visible" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="mobileTelkomAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#CD0B20" stopOpacity="0.34" />
+                      <stop offset="100%" stopColor="#CD0B20" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M 0 68 C 28 62, 46 44, 72 48 C 98 52, 118 22, 146 26 C 160 28, 170 14, 180 8 L 180 80 L 0 80 Z"
+                    fill="url(#mobileTelkomAreaGrad)"
+                  />
+                  <path
+                    d="M 0 68 C 28 62, 46 44, 72 48 C 98 52, 118 22, 146 26 C 160 28, 170 14, 180 8"
+                    fill="none"
+                    stroke="#CD0B20"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="180" cy="8" r="3.5" fill="#CD0B20" />
+                </svg>
+              </div>
+              <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+                <span>Anti Ganda</span>
+                <span className="text-zinc-700 font-semibold">Otomatis</span>
+              </div>
+            </button>
+
+            {/* Kartu 5: Kartu Obsidian Hitam Elegan */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[4] = el;
+              }}
+              type="button"
+              onClick={onPrimaryAccess}
+              aria-label="Sistem Persuratan Terpadu"
+              className="absolute w-[150px] h-[178px] rounded-2xl bg-[#111113] border border-white/15 shadow-[0_20px_42px_-14px_rgba(0,0,0,0.6)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+            >
+              <div className="w-6 h-6 rounded-md bg-[#CD0B20] text-white flex items-center justify-center font-display text-[10px] font-extrabold">
+                TS
+              </div>
+              <p className="font-display text-[11.5px] leading-[1.35] font-medium text-zinc-400">
+                <span className="text-white font-bold">Sistem</span> memadukan{' '}
+                <span className="text-white font-semibold">Agenda</span>,{' '}
+                <span className="text-white font-semibold">Disposisi</span> &amp;{' '}
+                <span className="text-red-400 font-semibold">Arsip Cloud</span>.
+              </p>
+              <span className="font-mono text-[9px] text-zinc-500">Tata Usaha · PWT</span>
+            </button>
+
+            {/* Kartu 6: Kaca Merah Disposisi & Scan */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[5] = el;
+              }}
+              type="button"
+              onClick={onPrimaryAccess}
+              aria-label="Disposisi dan Scan PDF"
+              className="absolute w-[150px] h-[178px] rounded-2xl bg-[#CD0B20]/82 backdrop-blur-md border border-white/40 shadow-[0_18px_38px_-14px_rgba(45,0,6,0.45)] p-3.5 flex flex-col items-center justify-center text-center gap-2.5 will-change-transform cursor-pointer"
+            >
+              <div className="w-9 h-9 rounded-full bg-white text-[#CD0B20] shadow-md flex items-center justify-center">
+                <FileCheck2 className="w-4.5 h-4.5" aria-hidden="true" />
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-display text-xs font-bold text-white leading-tight">
+                  Disposisi &amp; Scan
+                </p>
+                <p className="text-[10px] text-white/90 leading-snug">
+                  Instruksi pimpinan &amp; PDF
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[9px] font-mono text-white/95">
+                <Paperclip className="w-2.5 h-2.5" aria-hidden="true" />
+                <span>PDF / Foto</span>
+              </span>
+            </button>
+
+            {/* Kartu 7: Booking Jadwal Anti Bentrok */}
+            <button
+              ref={(el) => {
+                orbitCardRefs.current[6] = el;
+              }}
+              type="button"
+              onClick={onGoToPublic || onPrimaryAccess}
+              aria-label="Booking Jadwal Anti Bentrok"
+              className="absolute w-[150px] h-[178px] rounded-2xl bg-white/95 border border-white shadow-[0_18px_38px_-14px_rgba(45,0,6,0.45)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[9.5px] font-semibold text-[#CD0B20]">Booking Jadwal</span>
+                <CalendarDays className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <div className="p-1.5 rounded-lg bg-zinc-50 border border-zinc-200/80">
+                  <p className="text-[9.5px] font-bold text-zinc-900 truncate">Lapangan Utama</p>
+                  <p className="font-mono text-[8px] text-zinc-500">08 Jan · Disetujui</p>
+                </div>
+                <div className="p-1.5 rounded-lg bg-amber-50/70 border border-amber-200/70">
+                  <p className="text-[9.5px] font-semibold text-amber-900 truncate">Antrian #1</p>
+                  <p className="font-mono text-[8px] text-amber-700">Naik Otomatis</p>
+                </div>
+              </div>
+              <p className="font-display text-sm font-extrabold text-zinc-950 leading-none">
+                Anti Bentrok
+              </p>
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* 3. ELEVATED PEARL-WHITE APP SHEET — ARSITEKTUR SUPER-APP FLAGSHIP */}
-      <main className="relative z-20 -mt-7 rounded-t-[30px] bg-[#F5F6F8] flex-1 px-5 pt-5 pb-12 space-y-8 shadow-[0_-12px_36px_-18px_rgba(15,23,42,0.22)]">
-        {/* A. FLOATING WHITE QUICK-ACTION LAUNCHER (4 SQUIRCLE ICONS — ALA LIVIN' / MYTELKOMSEL) */}
-        <section aria-label="Menu Cepat Layanan" className="-mt-1">
+      <main className="relative z-20 -mt-5 rounded-t-[30px] bg-[#F5F6F8] flex-1 px-5 pt-5 pb-12 space-y-8 shadow-[0_-12px_36px_-18px_rgba(15,23,42,0.22)]">
+        {/* A. FLOATING WHITE QUICK-ACTION LAUNCHER (4 SQUIRCLE ICONS) */}
+        <section aria-label="Menu Cepat Layanan">
           <div className="bg-white rounded-[24px] p-4 border border-zinc-200/75 shadow-[0_14px_36px_-18px_rgba(15,23,42,0.14)]">
             <div className="grid grid-cols-4 gap-2">
               {[
@@ -276,7 +573,7 @@ export default function MobileLobbyApp({
           </div>
         </section>
 
-        {/* B. OBSIDIAN EDITORIAL SHOWCASE CARD — KONTRAST MEWAH + ZERO STICKER OVERLOAD */}
+        {/* B. OBSIDIAN EDITORIAL SHOWCASE CARD */}
         <section aria-label="Ringkasan Sistem Persuratan" className="space-y-4">
           <div className="flex items-end justify-between gap-3">
             <div>
@@ -338,7 +635,6 @@ export default function MobileLobbyApp({
             </div>
           </div>
 
-          {/* 4 Kartu Fitur Geser Halus */}
           <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-5 px-5 pb-1">
             {aboutHighlights.map((item) => {
               const Icon = item.icon;
@@ -362,7 +658,7 @@ export default function MobileLobbyApp({
           </div>
         </section>
 
-        {/* C. GALERI POSTER — APP STORE "TODAY" NATIVE SNAP CAROUSEL */}
+        {/* C. SIGNATURE ANIMASI #2: 5-CARD FANNED 3D POSTER DECK (TUNED UNTUK LAYAR HP + SWIPE!) */}
         {posters.length > 0 && (
           <section aria-label="Galeri Poster Sekolah" className="space-y-4">
             <div className="flex items-end justify-between gap-3">
@@ -379,54 +675,128 @@ export default function MobileLobbyApp({
               </span>
             </div>
 
-            <div
-              ref={posterRailRef}
-              className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-5 px-5 pb-2"
-            >
-              {posters.map((poster) => (
-                <button
-                  key={poster.id}
-                  type="button"
-                  onClick={() => onPreviewPoster(poster)}
-                  aria-label={`Lihat poster ${poster.title}`}
-                  className="snap-center shrink-0 w-[76vw] max-w-[288px] relative rounded-[24px] overflow-hidden bg-zinc-900 aspect-[3/4] shadow-[0_18px_38px_-14px_rgba(15,23,42,0.28)] active:scale-[0.985] transition-transform text-left cursor-pointer"
-                >
-                  <ResilientImage
-                    src={poster.image}
-                    alt={`Poster ${poster.title}`}
-                    className="w-full h-full object-cover object-center"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-                  <div className="absolute inset-x-4 bottom-4 text-white">
-                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#CD0B20] text-[10px] font-bold tracking-wide">
-                      {poster.label}
-                    </span>
-                    <p className="font-display text-sm font-bold leading-snug mt-1.5 line-clamp-2">
-                      {poster.title}
+            <div className="bg-white rounded-[26px] border border-zinc-200/80 shadow-[0_14px_34px_-18px_rgba(15,23,42,0.14)] pt-6 pb-5 px-3 overflow-hidden">
+              <div
+                onTouchStart={(e) => {
+                  posterTouchStartXRef.current = e.touches[0]?.clientX ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  const startX = posterTouchStartXRef.current;
+                  const endX = e.changedTouches[0]?.clientX ?? null;
+                  posterTouchStartXRef.current = null;
+                  if (startX !== null && endX !== null) {
+                    const delta = endX - startX;
+                    if (delta > 36) handlePrevPoster();
+                    else if (delta < -36) handleNextPoster();
+                  }
+                }}
+                className="relative h-[278px] flex items-center justify-center overflow-hidden"
+              >
+                {posters.map((poster, idx) => {
+                  const offset = getPosterRelativeOffset(idx);
+                  const absOffset = Math.abs(offset);
+                  const isCenter = offset === 0;
+
+                  const translateX =
+                    offset === 0
+                      ? '0%'
+                      : offset === -1
+                      ? '-48%'
+                      : offset === 1
+                      ? '48%'
+                      : offset === -2
+                      ? '-84%'
+                      : '84%';
+
+                  const scale = isCenter ? 1 : absOffset === 1 ? 0.84 : 0.7;
+                  const zIndex = 30 - absOffset * 10;
+                  const opacity = isCenter ? 1 : absOffset === 1 ? 0.92 : 0.55;
+
+                  return (
+                    <button
+                      key={poster.id}
+                      type="button"
+                      onClick={() => {
+                        if (isCenter) {
+                          onPreviewPoster(poster);
+                        } else {
+                          setPosterIndex(idx);
+                        }
+                      }}
+                      aria-label={
+                        isCenter ? `Perbesar poster ${poster.title}` : `Pilih poster ${poster.title}`
+                      }
+                      style={{
+                        transform: `translate3d(${translateX}, 0, 0) scale(${scale})`,
+                        zIndex,
+                        opacity,
+                      }}
+                      className={`absolute w-[198px] h-[258px] rounded-2xl overflow-hidden bg-zinc-900 border-2 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none ${
+                        isCenter
+                          ? 'border-[#CD0B20] shadow-[0_20px_40px_-14px_rgba(15,23,42,0.45)]'
+                          : 'border-white/80 shadow-md'
+                      }`}
+                    >
+                      <ResilientImage
+                        src={poster.image}
+                        alt={`Poster ${poster.title}`}
+                        className="w-full h-full object-cover object-center"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Kontrol ← 03 / 05 → + Dots Minimalis */}
+              <div className="mt-4 flex flex-col items-center gap-3">
+                <div className="flex items-center justify-center gap-5">
+                  <button
+                    type="button"
+                    onClick={handlePrevPoster}
+                    aria-label="Poster sebelumnya"
+                    className="w-9 h-9 rounded-full border border-zinc-200 bg-zinc-50 hover:border-[#CD0B20] hover:text-[#CD0B20] active:scale-95 flex items-center justify-center text-zinc-700 transition-all cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+
+                  <div className="text-center min-w-[110px]">
+                    <p className="text-xs font-bold text-zinc-900 truncate max-w-[140px]">
+                      {posters[posterIndex]?.label}
+                    </p>
+                    <p className="font-mono text-[10.5px] text-zinc-400 tabular-nums">
+                      {posters[posterIndex]?.index} / 0{posters.length}
                     </p>
                   </div>
-                </button>
-              ))}
-            </div>
 
-            {/* Indikator Titik Minimalis */}
-            <div className="flex items-center justify-center gap-1.5">
-              {posters.map((poster, idx) => (
-                <button
-                  key={poster.id}
-                  type="button"
-                  onClick={() => scrollToPoster(idx)}
-                  aria-label={`Poster ${idx + 1}: ${poster.label}`}
-                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                    idx === posterIndex ? 'w-6 bg-[#CD0B20]' : 'w-1.5 bg-zinc-300'
-                  }`}
-                />
-              ))}
+                  <button
+                    type="button"
+                    onClick={handleNextPoster}
+                    aria-label="Poster berikutnya"
+                    className="w-9 h-9 rounded-full border border-zinc-200 bg-zinc-50 hover:border-[#CD0B20] hover:text-[#CD0B20] active:scale-95 flex items-center justify-center text-zinc-700 transition-all cursor-pointer"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-center gap-1.5">
+                  {posters.map((poster, idx) => (
+                    <button
+                      key={poster.id}
+                      type="button"
+                      onClick={() => setPosterIndex(idx)}
+                      aria-label={`Poster ${idx + 1}: ${poster.label}`}
+                      className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                        idx === posterIndex ? 'w-6 bg-[#CD0B20]' : 'w-1.5 bg-zinc-300'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </section>
         )}
 
-        {/* D. FASILITAS SEKOLAH — EDITORIAL SNAP CARDS (TANPA PANAH NABRAK FOTO) */}
+        {/* D. FASILITAS SEKOLAH — EDITORIAL SNAP CARDS */}
         {facilities.length > 0 && (
           <section aria-label="Fasilitas Sekolah" className="space-y-4">
             <div className="flex items-end justify-between gap-3">
@@ -474,7 +844,7 @@ export default function MobileLobbyApp({
           </section>
         )}
 
-        {/* E. STANDAR PENOMORAN & 7 UNIT KERJA — OBSIDIAN CODE CARD + COMPACT DIRECTORY */}
+        {/* E. STANDAR PENOMORAN & 7 UNIT KERJA */}
         <section aria-label="Standar Penomoran dan Unit Kerja" className="space-y-4">
           <div>
             <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#CD0B20]">
@@ -517,7 +887,6 @@ export default function MobileLobbyApp({
             </div>
           </div>
 
-          {/* 7 Unit Kerja — Grid Ringkas Bersih */}
           <div className="bg-white rounded-[24px] p-4 border border-zinc-200/80 shadow-[0_10px_28px_-18px_rgba(15,23,42,0.12)] space-y-3">
             <p className="text-xs font-bold text-zinc-900">7 Unit Pengirim &amp; Penerima Resmi</p>
             <div className="grid grid-cols-2 gap-2">
@@ -592,8 +961,108 @@ export default function MobileLobbyApp({
           </section>
         )}
 
-        {/* G. COMPACT EXECUTIVE FOOTER */}
-        <footer className="pt-4 pb-16 space-y-5 border-t border-zinc-200/80">
+        {/* G. SIGNATURE SECTION #3: PORTAL TATA USAHA + SISWI STEMATEL + 6 KANAL RESMI */}
+        <section
+          aria-label="Portal Tata Usaha dan Kanal Resmi Sekolah"
+          className="relative rounded-[28px] bg-white border border-zinc-200/80 shadow-[0_18px_42px_-20px_rgba(15,23,42,0.16)] overflow-hidden pt-7 pb-5 px-4 text-center"
+        >
+          {/* Lingkaran Radar Konsentris Halus */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-10 flex justify-center"
+          >
+            <div className="w-[310px] h-[310px] rounded-full border border-dashed border-red-200/70 flex items-center justify-center">
+              <div className="w-[215px] h-[215px] rounded-full border border-red-100/90" />
+            </div>
+          </div>
+
+          <div className="relative z-10 space-y-2.5 max-w-xs mx-auto">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#CD0B20]">
+              Portal Tata Usaha
+            </p>
+            <h2 className="font-display text-[22px] font-extrabold tracking-tight leading-[1.15] text-zinc-950">
+              Siap Kelola Persuratan{' '}
+              <span className="text-[#CD0B20]">Lebih Tertib</span> di SMK Telkom Purwokerto?
+            </h2>
+            <p className="text-xs leading-relaxed text-zinc-500">
+              Akses portal administrasi resmi untuk agenda keluar, penomoran otomatis, serta kanal
+              informasi sekolah.
+            </p>
+
+            <div className="pt-2 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onPrimaryAccess}
+                className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 rounded-full bg-[#CD0B20] hover:bg-[#A8091A] text-white text-xs font-bold shadow-[0_10px_22px_-8px_rgba(205,11,32,0.55)] active:scale-95 transition-all cursor-pointer"
+              >
+                <span>{user ? 'Buka Dashboard' : 'Masuk Portal'}</span>
+                <span className="w-7 h-7 rounded-full bg-white text-[#CD0B20] flex items-center justify-center">
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </button>
+
+              <a
+                href="mailto:info@smktelkom-pwt.sch.id"
+                className="inline-flex items-center justify-center h-10 px-4 rounded-full bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] active:scale-95 transition-all"
+              >
+                Hubungi TU
+              </a>
+            </div>
+          </div>
+
+          {/* Stage Siswi Stematel Cutout + Watermark SMK TELKOM PURWOKERTO */}
+          {modelStematelImg && (
+            <div className="relative mt-5 flex flex-col items-center justify-end overflow-hidden pt-2">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute inset-x-0 top-6 text-center font-display text-[36px] font-black tracking-tight leading-[0.95] text-zinc-100 uppercase"
+              >
+                SMK TELKOM
+                <br />
+                PURWOKERTO
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 w-44 h-24 rounded-full bg-[#CD0B20]/14 blur-2xl"
+              />
+              <ResilientImage
+                src={modelStematelImg}
+                alt="Siswi SMK Telkom Purwokerto"
+                className="relative z-10 w-[215px] h-auto object-contain drop-shadow-[0_16px_26px_rgba(15,23,42,0.16)]"
+              />
+            </div>
+          )}
+
+          {/* 6 Kartu Kanal Resmi Sekolah (Grid 2 Kolom Rapi) */}
+          {channels.length > 0 && (
+            <div className="relative z-10 -mt-1 pt-4 border-t border-zinc-100 grid grid-cols-2 gap-2 text-left">
+              {channels.map((ch) => (
+                <a
+                  key={ch.id}
+                  href={ch.href}
+                  target={ch.href.startsWith('http') ? '_blank' : undefined}
+                  rel={ch.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  className="group flex items-center gap-2.5 p-2.5 rounded-2xl bg-zinc-50/90 hover:bg-white border border-zinc-200/80 hover:border-red-200 active:scale-[0.98] transition-all"
+                >
+                  <span
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${ch.iconBg}`}
+                  >
+                    <MobileSocialGlyph type={ch.glyph} className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11.5px] font-bold text-zinc-900 truncate leading-tight">
+                      {ch.name}
+                    </p>
+                    <p className="text-[10px] text-zinc-500 truncate mt-0.5">{ch.handle}</p>
+                  </div>
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* H. COMPACT EXECUTIVE FOOTER */}
+        <footer className="pt-2 pb-16 space-y-5 border-t border-zinc-200/80">
           <div className="flex items-center justify-between gap-3">
             <img
               src="/logo-smk-telkom.png"
@@ -633,7 +1102,7 @@ export default function MobileLobbyApp({
         </footer>
       </main>
 
-      {/* 4. NATIVE iOS-STYLE FROSTED-WHITE BOTTOM TAB BAR (SENADA DENGAN DASHBOARD) */}
+      {/* 4. NATIVE iOS-STYLE FROSTED-WHITE BOTTOM TAB BAR */}
       <nav
         aria-label="Navigasi Utama Aplikasi Mobile"
         className="fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-xl border-t border-zinc-200/85 shadow-[0_-8px_24px_-14px_rgba(15,23,42,0.14)] pb-safe"
