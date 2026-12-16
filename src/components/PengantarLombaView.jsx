@@ -13,8 +13,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { INITIAL_DATA_SISWA } from '../seeds/dataSiswaSeed';
-import { INITIAL_SISWA_INDIVIDU } from '../seeds/siswaIndividuSeed';
+import { buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import {
   autoFormatFieldByName,
   formatIdNumber,
@@ -139,44 +138,10 @@ export default function PengantarLombaView({
   const [quickSelectedStudentId, setQuickSelectedStudentId] = useState('');
   const [mobileTab, setMobileTab] = useState('buat'); // 'buat' | 'riwayat'
 
-  const allStudents = useMemo(() => {
-    const raw =
-      Array.isArray(siswaIndividuList) && siswaIndividuList.length > 0
-        ? siswaIndividuList
-        : INITIAL_SISWA_INDIVIDU;
-    return raw
-      .filter((s) => s && String(s.nama || '').trim())
-      .map((s, idx) => ({
-        id: String(s.id || `${s.nis || idx}-${s.nama}`),
-        nama: String(s.nama || '').trim(),
-        kelas: String(s.kelas || '').trim(),
-        nis: String(s.nis || '').trim(),
-      }));
-  }, [siswaIndividuList]);
-
-  const kelasOptions = useMemo(() => {
-    const set = new Set();
-    const rombelSource =
-      Array.isArray(siswaList) && siswaList.length > 0 ? siswaList : INITIAL_DATA_SISWA;
-    rombelSource.forEach((r) => {
-      const k = String(r?.kelas || r?.nama_rombel || '').trim();
-      if (k) set.add(k);
-    });
-    allStudents.forEach((s) => {
-      if (s.kelas) set.add(s.kelas);
-    });
-    return Array.from(set).sort(compareKelasNames);
-  }, [siswaList, allStudents]);
-
-  const studentsByLowerName = useMemo(() => {
-    const map = new Map();
-    for (const s of allStudents) {
-      const key = s.nama.toLowerCase();
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(s);
-    }
-    return map;
-  }, [allStudents]);
+  const { allStudents, kelasOptions, findStudentByName, findStudentByNisOrNisn } = useMemo(
+    () => buildStudentDirectory(siswaIndividuList, siswaList),
+    [siswaIndividuList, siswaList]
+  );
 
   const quickFilteredStudents = useMemo(() => {
     const base = quickKelasFilter
@@ -184,20 +149,6 @@ export default function PengantarLombaView({
       : allStudents;
     return [...base].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
   }, [allStudents, quickKelasFilter]);
-
-  const findStudentByName = (rawName, preferredKelas = '') => {
-    const key = String(rawName || '').trim().toLowerCase();
-    if (!key) return null;
-    const matches = studentsByLowerName.get(key);
-    if (!matches || matches.length === 0) return null;
-    if (preferredKelas) {
-      const exactKelas = matches.find(
-        (m) => m.kelas.toLowerCase() === String(preferredKelas).trim().toLowerCase()
-      );
-      if (exactKelas) return exactKelas;
-    }
-    return matches[0];
-  };
 
   const mySubmissions = useMemo(() => {
     const myNip = String(user?.nip || '').trim().toLowerCase();
@@ -254,7 +205,17 @@ export default function PengantarLombaView({
             return {
               ...row,
               nama: matched.nama,
-              nis: matched.nis || row.nis,
+              nis: formatStudentNisNisn(matched) || row.nis,
+              kelas: matched.kelas || row.kelas,
+            };
+          }
+        } else if (field === 'nis') {
+          const matched = findStudentByNisOrNisn(value);
+          if (matched) {
+            return {
+              ...row,
+              nis: formatStudentNisNisn(matched) || value,
+              nama: matched.nama || row.nama,
               kelas: matched.kelas || row.kelas,
             };
           }
@@ -280,12 +241,23 @@ export default function PengantarLombaView({
             return {
               ...row,
               nama: matched.nama,
-              nis: row.nis && row.nis.trim() ? formatIdNumber(row.nis) : matched.nis,
+              nis: row.nis && row.nis.trim() ? formatIdNumber(row.nis) : formatStudentNisNisn(matched),
               kelas: row.kelas && row.kelas.trim() ? row.kelas : matched.kelas,
             };
           }
           const formattedName = formatPersonName(val);
           return formattedName === val ? row : { ...row, nama: formattedName };
+        }
+        if (field === 'nis') {
+          const matched = findStudentByNisOrNisn(val);
+          if (matched) {
+            return {
+              ...row,
+              nis: formatStudentNisNisn(matched) || formatIdNumber(val),
+              nama: row.nama && row.nama.trim() ? row.nama : matched.nama,
+              kelas: row.kelas && row.kelas.trim() ? row.kelas : matched.kelas,
+            };
+          }
         }
         const formatted = field === 'kelas' ? formatKelas(val) : formatIdNumber(val);
         return formatted === val ? row : { ...row, [field]: formatted };
@@ -316,7 +288,7 @@ export default function PengantarLombaView({
           !String(r.kelas || '').trim() &&
           !String(r.nis || '').trim()
       );
-      const nextEntry = { nama: picked.nama, kelas: picked.kelas, nis: picked.nis };
+      const nextEntry = { nama: picked.nama, kelas: picked.kelas, nis: formatStudentNisNisn(picked) };
       if (emptyIdx >= 0) {
         return {
           ...prev,
@@ -1125,13 +1097,22 @@ export default function PengantarLombaView({
               </div>
             </div>
 
-            {/* Datalist global nama siswa untuk auto-complete + auto-NIS */}
+            {/* Datalist global nama & NIS/NISN siswa untuk auto-isi dua arah */}
             <datalist id="pl-all-students-datalist">
               {allStudents.map((s) => (
                 <option key={`dl-${s.id}`} value={s.nama}>
-                  {s.kelas} · NIS {s.nis}
+                  {s.kelas} · NIS {formatStudentNisNisn(s)}
                 </option>
               ))}
+            </datalist>
+            <datalist id="pl-all-students-nis-datalist">
+              {allStudents
+                .filter((s) => s.nis || s.nisn)
+                .map((s) => (
+                  <option key={`dlnis-${s.id}`} value={s.nis || s.nisn}>
+                    {s.nama} · {s.kelas}
+                  </option>
+                ))}
             </datalist>
 
             <div className="space-y-2">
@@ -1172,10 +1153,13 @@ export default function PengantarLombaView({
                       <input
                         type="text"
                         list={rowDatalistId}
+                        autoCapitalize="words"
+                        autoCorrect="on"
+                        spellCheck={true}
                         value={row.nama}
                         onChange={(e) => handlePesertaChange(idx, 'nama', e.target.value)}
                         onBlur={() => handlePesertaBlur(idx, 'nama')}
-                        placeholder={`Ketik / pilih nama siswa ${idx + 1} (NIS otomatis)`}
+                        placeholder={`Ketik / pilih nama siswa ${idx + 1} (auto-NIS/NISN)`}
                         aria-label={`Nama peserta ${idx + 1}`}
                         className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
                       />
@@ -1183,7 +1167,7 @@ export default function PengantarLombaView({
                         <datalist id={rowDatalistId}>
                           {rowClassStudents.map((s) => (
                             <option key={`dlr-${idx}-${s.id}`} value={s.nama}>
-                              NIS {s.nis}
+                              NIS {formatStudentNisNisn(s)}
                             </option>
                           ))}
                         </datalist>
@@ -1212,10 +1196,12 @@ export default function PengantarLombaView({
                     <div className="sm:col-span-2">
                       <input
                         type="text"
+                        list="pl-all-students-nis-datalist"
+                        inputMode="numeric"
                         value={row.nis}
                         onChange={(e) => handlePesertaChange(idx, 'nis', e.target.value)}
                         onBlur={() => handlePesertaBlur(idx, 'nis')}
-                        placeholder="NIS (otomatis / manual)"
+                        placeholder="NIS / NISN"
                         aria-label={`NIS peserta ${idx + 1}`}
                         className="w-full h-9 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
                       />

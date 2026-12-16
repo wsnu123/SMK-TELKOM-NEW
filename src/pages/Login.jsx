@@ -164,18 +164,12 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
             />
           </div>
 
-          <div className="relative z-10 mt-7 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-[2px] rounded-full bg-[#FFE082]" aria-hidden="true" />
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#FFE082]">
-                Portal Internal Pegawai
-              </p>
-            </div>
-            <h2 className="font-display text-[26px] font-extrabold tracking-tight text-white leading-tight">
-              SMK Telkom Purwokerto
+          <div className="relative z-10 mt-6 space-y-1">
+            <h2 className="font-display text-[25px] font-bold tracking-tight text-white leading-tight">
+              Portal Pegawai
             </h2>
-            <p className="text-xs text-white/85 leading-relaxed max-w-[280px]">
-              Masuk untuk mengelola agenda surat, disposisi pimpinan, dan arsip sekolah.
+            <p className="text-[13px] text-white/90 leading-relaxed max-w-[270px]">
+              Masuk dengan NIP resmi untuk mengelola persuratan sekolah.
             </p>
           </div>
         </div>
@@ -237,6 +231,9 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                     id="login-nip"
                     type="text"
                     autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={nip}
                     onChange={(e) => setNip(e.target.value)}
                     placeholder="Contoh: 07790022 atau username"

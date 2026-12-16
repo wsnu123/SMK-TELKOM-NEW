@@ -12,6 +12,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import {
   autoFormatFieldByName,
   formatIdNumber,
@@ -94,6 +95,8 @@ function createEmptyForm() {
 export default function DispenSiswaView({
   user,
   dispenSiswaList = [],
+  siswaList = [],
+  siswaIndividuList = [],
   loading = false,
   onCreateDispenSiswa,
   onUpdateDispenSiswa,
@@ -109,6 +112,20 @@ export default function DispenSiswaView({
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [mobileTab, setMobileTab] = useState('buat'); // 'buat' | 'riwayat'
+  const [quickKelasFilter, setQuickKelasFilter] = useState('');
+  const [quickSelectedStudentId, setQuickSelectedStudentId] = useState('');
+
+  const { allStudents, kelasOptions, findStudentByName, findStudentByNisOrNisn } = useMemo(
+    () => buildStudentDirectory(siswaIndividuList, siswaList),
+    [siswaIndividuList, siswaList]
+  );
+
+  const quickFilteredStudents = useMemo(() => {
+    const base = quickKelasFilter
+      ? allStudents.filter((s) => s.kelas === quickKelasFilter)
+      : allStudents;
+    return [...base].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  }, [allStudents, quickKelasFilter]);
 
   const mySubmissions = useMemo(() => {
     const myNip = String(user?.nip || '').trim().toLowerCase();
@@ -157,9 +174,31 @@ export default function DispenSiswaView({
   const handlePesertaChange = (idx, field, value) => {
     setForm((prev) => ({
       ...prev,
-      daftar_peserta: prev.daftar_peserta.map((row, i) =>
-        i === idx ? { ...row, [field]: value } : row
-      ),
+      daftar_peserta: prev.daftar_peserta.map((row, i) => {
+        if (i !== idx) return row;
+        if (field === 'nama') {
+          const matched = findStudentByName(value, row.kelas);
+          if (matched) {
+            return {
+              ...row,
+              nama: matched.nama,
+              nis: formatStudentNisNisn(matched) || row.nis,
+              kelas: matched.kelas || row.kelas,
+            };
+          }
+        } else if (field === 'nis') {
+          const matched = findStudentByNisOrNisn(value);
+          if (matched) {
+            return {
+              ...row,
+              nis: formatStudentNisNisn(matched) || value,
+              nama: matched.nama || row.nama,
+              kelas: matched.kelas || row.kelas,
+            };
+          }
+        }
+        return { ...row, [field]: value };
+      }),
     }));
     if (errors.daftar_peserta) {
       setErrors((prev) => ({ ...prev, daftar_peserta: undefined }));
@@ -173,21 +212,80 @@ export default function DispenSiswaView({
         if (i !== idx) return row;
         const val = row[field];
         if (!val || !String(val).trim()) return row;
-        const formatted =
-          field === 'nama'
-            ? formatPersonName(val)
-            : field === 'kelas'
-            ? formatKelas(val)
-            : formatIdNumber(val);
+        if (field === 'nama') {
+          const matched = findStudentByName(val, row.kelas);
+          if (matched) {
+            return {
+              ...row,
+              nama: matched.nama,
+              nis: row.nis && row.nis.trim() ? formatIdNumber(row.nis) : formatStudentNisNisn(matched),
+              kelas: row.kelas && row.kelas.trim() ? row.kelas : matched.kelas,
+            };
+          }
+          const formattedName = formatPersonName(val);
+          return formattedName === val ? row : { ...row, nama: formattedName };
+        }
+        if (field === 'nis') {
+          const matched = findStudentByNisOrNisn(val);
+          if (matched) {
+            return {
+              ...row,
+              nis: formatStudentNisNisn(matched) || formatIdNumber(val),
+              nama: row.nama && row.nama.trim() ? row.nama : matched.nama,
+              kelas: row.kelas && row.kelas.trim() ? row.kelas : matched.kelas,
+            };
+          }
+        }
+        const formatted = field === 'kelas' ? formatKelas(val) : formatIdNumber(val);
         return formatted === val ? row : { ...row, [field]: formatted };
       }),
     }));
   };
 
+  const handleQuickAddStudent = (studentId) => {
+    setQuickSelectedStudentId('');
+    if (!studentId) return;
+    const picked = allStudents.find((s) => s.id === studentId);
+    if (!picked) return;
+    setForm((prev) => {
+      const current = prev.daftar_peserta || [];
+      const alreadyExists = current.some(
+        (r) =>
+          (picked.nis && String(r.nis || '').trim() === picked.nis) ||
+          (String(r.nama || '').trim().toLowerCase() === picked.nama.toLowerCase() &&
+            String(r.kelas || '').trim().toLowerCase() === picked.kelas.toLowerCase())
+      );
+      if (alreadyExists) {
+        showToast?.('error', `Siswa "${picked.nama}" sudah ada di daftar.`);
+        return prev;
+      }
+      const emptyIdx = current.findIndex(
+        (r) =>
+          !String(r.nama || '').trim() &&
+          !String(r.kelas || '').trim() &&
+          !String(r.nis || '').trim()
+      );
+      const nextEntry = { nama: picked.nama, nis: formatStudentNisNisn(picked), kelas: picked.kelas };
+      if (emptyIdx >= 0) {
+        return {
+          ...prev,
+          daftar_peserta: current.map((r, idx) => (idx === emptyIdx ? nextEntry : r)),
+        };
+      }
+      return {
+        ...prev,
+        daftar_peserta: [...current, nextEntry],
+      };
+    });
+    if (errors.daftar_peserta) {
+      setErrors((prev) => ({ ...prev, daftar_peserta: undefined }));
+    }
+  };
+
   const handleAddPeserta = () => {
     setForm((prev) => ({
       ...prev,
-      daftar_peserta: [...prev.daftar_peserta, { nama: '', nis: '', kelas: '' }],
+      daftar_peserta: [...prev.daftar_peserta, { nama: '', nis: '', kelas: quickKelasFilter || '' }],
     }));
   };
 
@@ -739,98 +837,165 @@ export default function DispenSiswaView({
             </div>
           </div>
 
-          {/* Blok 4: Poin 2a — Data Peserta (No | Nama | NIS | Kelas) */}
+          {/* Blok 4: Poin 2a — Data Peserta (Pilih Cepat + Auto Nama ↔ NIS/NISN ↔ Kelas) */}
           <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/40 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-bold text-zinc-900">
-                  3a. Data Peserta Siswa (Isi Manual) <span className="text-[#CD0B20]">*</span>
+                <p className="text-[15px] lg:text-xs font-bold text-zinc-900">
+                  Daftar Peserta Siswa <span className="text-[#CD0B20]">*</span>
                 </p>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Ketik langsung Nama, NIS, dan Kelas peserta didik. Otomatis masuk ke tabel <strong>No | Nama | NIS | Kelas</strong> pada surat resmi.
+                <p className="hidden lg:block text-[11px] text-zinc-500 mt-0.5">
+                  Pilih cepat dari Data Induk atau ketik Nama / NIS / NISN — data otomatis terisi dan tetap bisa diedit manual.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleAddPeserta}
-                className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#CD0B20] bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-10 lg:h-9 px-3.5 lg:px-3 text-sm lg:text-xs font-bold lg:font-semibold text-[#CD0B20] bg-white border border-red-200 hover:bg-red-50 rounded-xl lg:rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
-                <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <UserPlus className="w-4 h-4 lg:w-3.5 lg:h-3.5" aria-hidden="true" />
                 <span>Tambah Peserta</span>
               </button>
             </div>
 
-            <div className="space-y-2">
-              {form.daftar_peserta.map((row, idx) => (
-                <div
-                  key={`dispen-peserta-${idx}`}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-zinc-200/80"
+            {/* Bar Pilih Cepat dari Data Induk Siswa */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-white border border-zinc-200/80">
+              <div className="sm:col-span-4">
+                <select
+                  value={quickKelasFilter}
+                  onChange={(e) => setQuickKelasFilter(e.target.value)}
+                  aria-label="Filter kelas siswa"
+                  className="w-full h-9 px-2.5 text-xs font-medium rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-zinc-50/60 text-zinc-800 outline-none cursor-pointer"
                 >
-                  <div className="sm:col-span-1 flex items-center justify-between sm:justify-center">
-                    <span className="font-mono text-xs font-semibold text-zinc-500 tabular-nums">
-                      {idx + 1}
-                    </span>
-                    {form.daftar_peserta.length > 1 && (
+                  <option value="">Semua Kelas ({kelasOptions.length})</option>
+                  {kelasOptions.map((kls) => (
+                    <option key={`ds-qfilter-${kls}`} value={kls}>
+                      {kls}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-8">
+                <select
+                  value={quickSelectedStudentId}
+                  onChange={(e) => handleQuickAddStudent(e.target.value)}
+                  aria-label="Pilih cepat siswa dari Data Induk"
+                  className="w-full h-9 px-2.5 text-xs rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-800 outline-none cursor-pointer"
+                >
+                  <option value="">
+                    + Pilih siswa ({quickFilteredStudents.length} siswa — auto Nama, Kelas &amp; NIS)...
+                  </option>
+                  {quickFilteredStudents.map((s) => (
+                    <option key={`ds-qopt-${s.id}`} value={s.id}>
+                      {s.nama} — {s.kelas} (NIS {formatStudentNisNisn(s) || '-'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <datalist id="ds-all-students-datalist">
+              {allStudents.map((s) => (
+                <option key={`ds-dl-${s.id}`} value={s.nama}>
+                  {s.kelas} · NIS {formatStudentNisNisn(s)}
+                </option>
+              ))}
+            </datalist>
+            <datalist id="ds-all-students-nis-datalist">
+              {allStudents
+                .filter((s) => s.nis || s.nisn)
+                .map((s) => (
+                  <option key={`ds-dlnis-${s.id}`} value={s.nis || s.nisn}>
+                    {s.nama} · {s.kelas}
+                  </option>
+                ))}
+            </datalist>
+
+            <div className="space-y-2">
+              {form.daftar_peserta.map((row, idx) => {
+                const hasCustomKelas = row.kelas && !kelasOptions.includes(row.kelas);
+                return (
+                  <div
+                    key={`dispen-peserta-${idx}`}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-xl lg:rounded-lg border border-zinc-200/80"
+                  >
+                    <div className="sm:col-span-1 flex items-center justify-between sm:justify-center">
+                      <span className="font-mono text-xs font-semibold text-zinc-500 tabular-nums">
+                        {idx + 1}.
+                      </span>
+                      {form.daftar_peserta.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePeserta(idx)}
+                          aria-label={`Hapus peserta ${idx + 1}`}
+                          className="sm:hidden text-zinc-400 hover:text-[#CD0B20] p-1"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="sm:col-span-5">
+                      <input
+                        type="text"
+                        list="ds-all-students-datalist"
+                        autoCapitalize="words"
+                        autoCorrect="on"
+                        spellCheck={true}
+                        value={row.nama}
+                        onChange={(e) => handlePesertaChange(idx, 'nama', e.target.value)}
+                        onBlur={() => handlePesertaBlur(idx, 'nama')}
+                        placeholder={`Nama siswa ${idx + 1} (auto-NIS/NISN)`}
+                        aria-label={`Nama peserta ${idx + 1}`}
+                        className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <input
+                        type="text"
+                        list="ds-all-students-nis-datalist"
+                        inputMode="numeric"
+                        value={row.nis}
+                        onChange={(e) => handlePesertaChange(idx, 'nis', e.target.value)}
+                        onBlur={() => handlePesertaBlur(idx, 'nis')}
+                        placeholder="NIS / NISN"
+                        aria-label={`NIS peserta ${idx + 1}`}
+                        className="w-full h-9 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <select
+                        value={row.kelas}
+                        onChange={(e) => handlePesertaChange(idx, 'kelas', e.target.value)}
+                        aria-label={`Kelas peserta ${idx + 1}`}
+                        className="w-full h-9 px-2.5 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] bg-white text-zinc-900 outline-none cursor-pointer"
+                      >
+                        <option value="">— Pilih Kelas —</option>
+                        {hasCustomKelas && <option value={row.kelas}>{row.kelas}</option>}
+                        {kelasOptions.map((kls) => (
+                          <option key={`ds-kls-${idx}-${kls}`} value={kls}>
+                            {kls}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="hidden sm:flex sm:col-span-1 justify-end">
                       <button
                         type="button"
+                        disabled={form.daftar_peserta.length <= 1}
                         onClick={() => handleRemovePeserta(idx)}
                         aria-label={`Hapus peserta ${idx + 1}`}
-                        className="sm:hidden text-zinc-400 hover:text-[#CD0B20] p-1"
+                        className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 disabled:opacity-30 inline-flex items-center justify-center transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    )}
+                    </div>
                   </div>
-
-                  <div className="sm:col-span-5">
-                    <input
-                      type="text"
-                      value={row.nama}
-                      onChange={(e) => handlePesertaChange(idx, 'nama', e.target.value)}
-                      onBlur={() => handlePesertaBlur(idx, 'nama')}
-                      placeholder={`Nama lengkap peserta ${idx + 1}`}
-                      aria-label={`Nama peserta ${idx + 1}`}
-                      className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <input
-                      type="text"
-                      value={row.nis}
-                      onChange={(e) => handlePesertaChange(idx, 'nis', e.target.value)}
-                      onBlur={() => handlePesertaBlur(idx, 'nis')}
-                      placeholder="NIS"
-                      aria-label={`NIS peserta ${idx + 1}`}
-                      className="w-full h-9 px-3 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <input
-                      type="text"
-                      value={row.kelas}
-                      onChange={(e) => handlePesertaChange(idx, 'kelas', e.target.value)}
-                      onBlur={() => handlePesertaBlur(idx, 'kelas')}
-                      placeholder="Kelas (mis. XI PPLG 1)"
-                      aria-label={`Kelas peserta ${idx + 1}`}
-                      className="w-full h-9 px-3 text-sm rounded-lg border border-zinc-200 focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
-
-                  <div className="hidden sm:flex sm:col-span-1 justify-end">
-                    <button
-                      type="button"
-                      disabled={form.daftar_peserta.length <= 1}
-                      onClick={() => handleRemovePeserta(idx)}
-                      aria-label={`Hapus peserta ${idx + 1}`}
-                      className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 disabled:opacity-30 inline-flex items-center justify-center transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {errors.daftar_peserta && (

@@ -3164,6 +3164,9 @@ export default function Dashboard({
               <PengajuanSuratGuruView
                 user={user}
                 guruList={dataGuruList}
+                pegawaiList={adminList}
+                siswaList={dataSiswaList}
+                siswaIndividuList={dataSiswaIndividuList}
                 tickets={guestTickets}
                 onSubmitTicket={handleSubmitInternalSurat}
                 onPreviewAttachment={setPreviewAttachment}
@@ -3189,6 +3192,8 @@ export default function Dashboard({
               <DispenSiswaView
                 user={user}
                 dispenSiswaList={dispenSiswaList}
+                siswaList={dataSiswaList}
+                siswaIndividuList={dataSiswaIndividuList}
                 loading={loading}
                 onCreateDispenSiswa={handleCreateDispenSiswa}
                 onUpdateDispenSiswa={handleUpdateDispenSiswa}
@@ -3361,6 +3366,7 @@ export default function Dashboard({
                 pengantarLombaList={pengantarLombaList}
                 dispenSiswaList={dispenSiswaList}
                 pegawaiList={adminList}
+                guruList={dataGuruList}
                 siswaList={dataSiswaList}
                 siswaIndividuList={dataSiswaIndividuList}
                 suggestedNoUrutKeluar={suggestedNoUrutKeluar}

@@ -54,6 +54,9 @@ function getQuietStatusTextClass(status) {
 export default function PengajuanSuratGuruView({
   user,
   guruList = [],
+  pegawaiList = [],
+  siswaList = [],
+  siswaIndividuList = [],
   tickets = [],
   onSubmitTicket,
   onPreviewAttachment,
@@ -393,12 +396,40 @@ export default function PengajuanSuratGuruView({
         )}
       </div>
 
+      {/* Pemilah Kategori Surat di Mobile (Guru / Siswa / Mahasiswa) */}
+      {activeTab === 'ajukan' && (
+        <div className="lg:hidden grid grid-cols-3 gap-2">
+          {[
+            { id: 'guru', label: 'Guru' },
+            { id: 'siswa-alumni', label: 'Siswa' },
+            { id: 'mahasiswa', label: 'Mahasiswa' },
+          ].map((cat) => (
+            <button
+              key={`mob-cat-${cat.id}`}
+              type="button"
+              onClick={() => setFormCategory(cat.id)}
+              className={`h-11 rounded-xl border text-[14px] font-bold transition-all cursor-pointer ${
+                formCategory === cat.id
+                  ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                  : 'bg-white border-zinc-200 text-zinc-700'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Konten Tab */}
       {activeTab === 'ajukan' ? (
         <DynamicLayananForm
           key={formCategory}
           kategori={formCategory}
           defaultValues={guruDefaultValues}
+          guruList={guruList}
+          pegawaiList={pegawaiList}
+          siswaList={siswaList}
+          siswaIndividuList={siswaIndividuList}
           onSubmitTicket={handleFormSubmit}
         />
       ) : (

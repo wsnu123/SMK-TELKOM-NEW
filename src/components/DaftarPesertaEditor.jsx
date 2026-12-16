@@ -1,18 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Trash2, UserPlus, Users } from 'lucide-react';
-import { INITIAL_DATA_SISWA } from '../seeds/dataSiswaSeed';
+import { buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import { formatIdNumber, formatKelas, formatPersonName } from '../utils/letterAutoFormat';
-
-const GRADE_SORT_ORDER = { X: 1, XI: 2, XII: 3 };
-
-function compareKelasNames(a, b) {
-  const pa = String(a || '').trim().split(/\s+/);
-  const pb = String(b || '').trim().split(/\s+/);
-  const ga = GRADE_SORT_ORDER[(pa[0] || '').toUpperCase()] || 99;
-  const gb = GRADE_SORT_ORDER[(pb[0] || '').toUpperCase()] || 99;
-  if (ga !== gb) return ga - gb;
-  return String(a || '').localeCompare(String(b || ''), 'id', { numeric: true });
-}
 
 export function normalizeDaftarPeserta(rows = []) {
   return (Array.isArray(rows) ? rows : [])
@@ -39,41 +28,10 @@ export default function DaftarPesertaEditor({
   const rows =
     Array.isArray(value) && value.length > 0 ? value : [{ nama: '', kelas: '', nis: '' }];
 
-  const allStudents = useMemo(() => {
-    const raw = Array.isArray(siswaIndividuList) ? siswaIndividuList : [];
-    return raw
-      .filter((s) => s && String(s.nama || '').trim())
-      .map((s, idx) => ({
-        id: String(s.id || `${s.nis || idx}-${s.nama}`),
-        nama: String(s.nama || '').trim(),
-        kelas: String(s.kelas || '').trim(),
-        nis: String(s.nis || '').trim(),
-      }));
-  }, [siswaIndividuList]);
-
-  const kelasOptions = useMemo(() => {
-    const set = new Set();
-    const rombelSource =
-      Array.isArray(siswaList) && siswaList.length > 0 ? siswaList : INITIAL_DATA_SISWA;
-    rombelSource.forEach((r) => {
-      const k = String(r?.kelas || r?.nama_rombel || '').trim();
-      if (k) set.add(k);
-    });
-    allStudents.forEach((s) => {
-      if (s.kelas) set.add(s.kelas);
-    });
-    return Array.from(set).sort(compareKelasNames);
-  }, [siswaList, allStudents]);
-
-  const studentsByLowerName = useMemo(() => {
-    const map = new Map();
-    for (const s of allStudents) {
-      const key = s.nama.toLowerCase();
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(s);
-    }
-    return map;
-  }, [allStudents]);
+  const { allStudents, kelasOptions, findStudentByName, findStudentByNisOrNisn } = useMemo(
+    () => buildStudentDirectory(siswaIndividuList, siswaList),
+    [siswaIndividuList, siswaList]
+  );
 
   const quickFilteredStudents = useMemo(() => {
     const base = quickKelasFilter
@@ -81,20 +39,6 @@ export default function DaftarPesertaEditor({
       : allStudents;
     return [...base].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
   }, [allStudents, quickKelasFilter]);
-
-  const findStudentByName = (rawName, preferredKelas = '') => {
-    const key = String(rawName || '').trim().toLowerCase();
-    if (!key) return null;
-    const matches = studentsByLowerName.get(key);
-    if (!matches || matches.length === 0) return null;
-    if (preferredKelas) {
-      const exactKelas = matches.find(
-        (m) => m.kelas.toLowerCase() === String(preferredKelas).trim().toLowerCase()
-      );
-      if (exactKelas) return exactKelas;
-    }
-    return matches[0];
-  };
 
   const handleRowChange = (idx, field, nextVal) => {
     const updated = rows.map((row, i) => {
@@ -105,7 +49,17 @@ export default function DaftarPesertaEditor({
           return {
             ...row,
             nama: matched.nama,
-            nis: matched.nis || row.nis,
+            nis: formatStudentNisNisn(matched) || row.nis,
+            kelas: matched.kelas || row.kelas,
+          };
+        }
+      } else if (field === 'nis') {
+        const matched = findStudentByNisOrNisn(nextVal);
+        if (matched) {
+          return {
+            ...row,
+            nis: formatStudentNisNisn(matched) || nextVal,
+            nama: matched.nama || row.nama,
             kelas: matched.kelas || row.kelas,
           };
         }
@@ -126,12 +80,23 @@ export default function DaftarPesertaEditor({
           return {
             ...row,
             nama: matched.nama,
-            nis: row.nis && String(row.nis).trim() ? formatIdNumber(row.nis) : matched.nis,
+            nis: row.nis && String(row.nis).trim() ? formatIdNumber(row.nis) : formatStudentNisNisn(matched),
             kelas: row.kelas && String(row.kelas).trim() ? row.kelas : matched.kelas,
           };
         }
         const formatted = formatPersonName(val);
         return formatted === val ? row : { ...row, nama: formatted };
+      }
+      if (field === 'nis') {
+        const matched = findStudentByNisOrNisn(val);
+        if (matched) {
+          return {
+            ...row,
+            nis: formatStudentNisNisn(matched) || formatIdNumber(val),
+            nama: row.nama && String(row.nama).trim() ? row.nama : matched.nama,
+            kelas: row.kelas && String(row.kelas).trim() ? row.kelas : matched.kelas,
+          };
+        }
       }
       const formatted = field === 'kelas' ? formatKelas(val) : formatIdNumber(val);
       return formatted === val ? row : { ...row, [field]: formatted };
@@ -157,7 +122,7 @@ export default function DaftarPesertaEditor({
         !String(r.kelas || '').trim() &&
         !String(r.nis || '').trim()
     );
-    const entry = { nama: picked.nama, kelas: picked.kelas, nis: picked.nis };
+    const entry = { nama: picked.nama, kelas: picked.kelas, nis: formatStudentNisNisn(picked) };
     if (emptyIdx >= 0) {
       onChange(rows.map((r, i) => (i === emptyIdx ? entry : r)));
     } else {
@@ -178,6 +143,7 @@ export default function DaftarPesertaEditor({
   };
 
   const globalListId = `${idPrefix}-all-students`;
+  const globalNisListId = `${idPrefix}-all-students-nis`;
 
   return (
     <div
@@ -244,9 +210,19 @@ export default function DaftarPesertaEditor({
       <datalist id={globalListId}>
         {allStudents.map((s) => (
           <option key={`${idPrefix}-gdl-${s.id}`} value={s.nama}>
-            {s.kelas} · NIS {s.nis}
+            {s.kelas} · NIS {formatStudentNisNisn(s)}
           </option>
         ))}
+      </datalist>
+
+      <datalist id={globalNisListId}>
+        {allStudents
+          .filter((s) => s.nis || s.nisn)
+          .map((s) => (
+            <option key={`${idPrefix}-ndl-${s.id}`} value={s.nis || s.nisn}>
+              {s.nama} · {s.kelas}
+            </option>
+          ))}
       </datalist>
 
       <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
@@ -275,10 +251,13 @@ export default function DaftarPesertaEditor({
                 <input
                   type="text"
                   list={globalListId}
+                  autoCapitalize="words"
+                  autoCorrect="on"
+                  spellCheck={true}
                   value={row.nama || ''}
                   onChange={(e) => handleRowChange(idx, 'nama', e.target.value)}
                   onBlur={() => handleRowBlur(idx, 'nama')}
-                  placeholder={`Nama siswa ${idx + 1} (auto-NIS)`}
+                  placeholder={`Nama siswa ${idx + 1} (auto-NIS/NISN)`}
                   aria-label={`Nama peserta ${idx + 1}`}
                   className="w-full h-8 px-2.5 text-xs rounded-md border border-zinc-200 focus:border-[#CD0B20] outline-none"
                 />
@@ -304,10 +283,12 @@ export default function DaftarPesertaEditor({
               <div className="sm:col-span-2">
                 <input
                   type="text"
+                  list={globalNisListId}
+                  inputMode="numeric"
                   value={row.nis || ''}
                   onChange={(e) => handleRowChange(idx, 'nis', e.target.value)}
                   onBlur={() => handleRowBlur(idx, 'nis')}
-                  placeholder="NIS"
+                  placeholder="NIS / NISN"
                   aria-label={`NIS peserta ${idx + 1}`}
                   className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded-md border border-zinc-200 focus:border-[#CD0B20] outline-none"
                 />

@@ -245,6 +245,7 @@ export default function SuratKeluarPengajuanView({
   pengantarLombaList = [],
   dispenSiswaList = [],
   pegawaiList = [],
+  guruList = [],
   siswaList = [],
   siswaIndividuList = [],
   suggestedNoUrutKeluar = '001',
@@ -2702,6 +2703,9 @@ export default function SuratKeluarPengajuanView({
                 id="sk-perihal"
                 type="text"
                 maxLength={250}
+                autoCapitalize="words"
+                autoCorrect="on"
+                spellCheck={true}
                 value={perihal}
                 onChange={(e) => {
                   setPerihal(e.target.value);
@@ -2932,6 +2936,9 @@ export default function SuratKeluarPengajuanView({
                     id="sk-tempat"
                     type="text"
                     maxLength={200}
+                    autoCapitalize="words"
+                    autoCorrect="on"
+                    spellCheck={true}
                     value={tempat}
                     onChange={(e) => {
                       setTempat(e.target.value);
@@ -2979,6 +2986,7 @@ export default function SuratKeluarPengajuanView({
               value={daftarPetugas}
               onChange={setDaftarPetugas}
               pegawaiList={pegawaiList}
+              guruList={guruList}
               lockFirstRow={true}
               max={10}
               label="Daftar Pegawai yang Ditugaskan (Bisa Ajak Rekan, Maks. 10 Orang)"

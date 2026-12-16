@@ -20,6 +20,7 @@ import {
 import { getSchemasByKategori } from '../seeds/layananSuratSchemas';
 import { generateAutoNomorSuratTamu } from '../firebase';
 import { downloadTemplateSuratDoc } from '../utils/exportAndPrint';
+import { buildPegawaiDirectory, buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import { autoFormatFieldByName } from '../utils/letterAutoFormat';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 
@@ -55,8 +56,55 @@ export default function DynamicLayananForm({
   kategori,
   onSubmitTicket,
   defaultValues = null,
+  guruList = [],
+  pegawaiList = [],
+  siswaList = [],
+  siswaIndividuList = [],
 }) {
   const schemas = useMemo(() => getSchemasByKategori(kategori), [kategori]);
+  const [quickKelasFilter, setQuickKelasFilter] = useState('');
+  const { allStudents, kelasOptions, findStudentByName, findStudentByNisOrNisn } = useMemo(
+    () => buildStudentDirectory(siswaIndividuList, siswaList),
+    [siswaIndividuList, siswaList]
+  );
+  const {
+    options: pegawaiOptions,
+    findPegawaiByNip,
+    findPegawaiByName,
+  } = useMemo(() => buildPegawaiDirectory(pegawaiList, guruList), [pegawaiList, guruList]);
+  const quickFilteredStudents = useMemo(() => {
+    const base = quickKelasFilter
+      ? allStudents.filter((s) => s.kelas === quickKelasFilter)
+      : allStudents;
+    return [...base].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  }, [allStudents, quickKelasFilter]);
+
+  const applyMatchedStudent = (prev, student) => {
+    if (!student) return prev;
+    const next = { ...prev, nama: student.nama };
+    const idCode = formatStudentNisNisn(student);
+    if (idCode) next.nis_nisn = idCode;
+    if (student.kelas) {
+      next.kelas_program = student.program_keahlian
+        ? `${student.kelas} / ${student.program_keahlian}`
+        : student.kelas;
+      next.tingkat_kelas = student.kelas;
+    }
+    if (student.program_keahlian) next.program_keahlian = student.program_keahlian;
+    if (student.no_hp && !String(prev.no_hp || '').trim()) next.no_hp = student.no_hp;
+    return next;
+  };
+
+  const applyMatchedPegawai = (prev, pegawai) => {
+    if (!pegawai) return prev;
+    const next = { ...prev, nama: pegawai.nama };
+    if (pegawai.nip) next.nip = pegawai.nip;
+    if ((pegawai.jabatan || pegawai.unit) && !String(prev.jabatan_unit || '').trim()) {
+      next.jabatan_unit = [pegawai.jabatan, pegawai.unit].filter(Boolean).join(' · ');
+    }
+    if (pegawai.no_hp && !String(prev.no_hp || '').trim()) next.no_hp = pegawai.no_hp;
+    return next;
+  };
   const [selectedSchemaId, setSelectedSchemaId] = useState(null);
   const [values, setValues] = useState({});
   const [autoNomorSurat, setAutoNomorSurat] = useState('');
@@ -123,7 +171,28 @@ export default function DynamicLayananForm({
   };
 
   const handleFieldChange = (name, value) => {
-    setValues((prev) => ({ ...prev, [name]: value }));
+    setValues((prev) => {
+      const base = { ...prev, [name]: value };
+      const kat = selectedSchema?.kategori || kategori;
+      if (kat === 'siswa-alumni') {
+        if (name === 'nama') {
+          const matched = findStudentByName(value);
+          if (matched) return applyMatchedStudent(base, matched);
+        } else if (name === 'nis_nisn') {
+          const matched = findStudentByNisOrNisn(value);
+          if (matched) return applyMatchedStudent(base, matched);
+        }
+      } else if (kat === 'guru') {
+        if (name === 'nama') {
+          const matched = findPegawaiByName(value);
+          if (matched) return applyMatchedPegawai(base, matched);
+        } else if (name === 'nip') {
+          const matched = findPegawaiByNip(value);
+          if (matched) return applyMatchedPegawai(base, matched);
+        }
+      }
+      return base;
+    });
     if (formError) setFormError('');
   };
 
@@ -131,6 +200,24 @@ export default function DynamicLayananForm({
     setValues((prev) => {
       const current = prev[field.name];
       if (current === undefined || current === null || !String(current).trim()) return prev;
+      const kat = selectedSchema?.kategori || kategori;
+      if (kat === 'siswa-alumni') {
+        if (field.name === 'nama') {
+          const matched = findStudentByName(current);
+          if (matched) return applyMatchedStudent(prev, matched);
+        } else if (field.name === 'nis_nisn') {
+          const matched = findStudentByNisOrNisn(current);
+          if (matched) return applyMatchedStudent(prev, matched);
+        }
+      } else if (kat === 'guru') {
+        if (field.name === 'nama') {
+          const matched = findPegawaiByName(current);
+          if (matched) return applyMatchedPegawai(prev, matched);
+        } else if (field.name === 'nip') {
+          const matched = findPegawaiByNip(current);
+          if (matched) return applyMatchedPegawai(prev, matched);
+        }
+      }
       const formatted = autoFormatFieldByName(field.name, current, field.type);
       if (formatted === current) return prev;
       return { ...prev, [field.name]: formatted };
@@ -573,6 +660,109 @@ export default function DynamicLayananForm({
             </div>
           </div>
 
+          {/* Pilih Cepat Siswa (Auto Nama, NIS/NISN & Kelas) */}
+          {selectedSchema.kategori === 'siswa-alumni' && allStudents.length > 0 && (
+            <div className="sm:col-span-2 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+              <p className="text-xs font-bold text-zinc-900">
+                Pilih Cepat Siswa (Auto Nama, NIS/NISN &amp; Kelas)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-4">
+                  <select
+                    value={quickKelasFilter}
+                    onChange={(e) => setQuickKelasFilter(e.target.value)}
+                    aria-label="Filter kelas siswa"
+                    className="w-full h-10 px-3 text-xs font-medium bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+                  >
+                    <option value="">Semua Kelas ({kelasOptions.length})</option>
+                    {kelasOptions.map((kls) => (
+                      <option key={`dyn-kf-${kls}`} value={kls}>
+                        {kls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-8">
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const picked = allStudents.find((s) => s.id === e.target.value);
+                      if (picked) setValues((prev) => applyMatchedStudent(prev, picked));
+                    }}
+                    aria-label="Pilih siswa untuk auto-isi formulir"
+                    className="w-full h-10 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+                  >
+                    <option value="">
+                      + Pilih siswa ({quickFilteredStudents.length} siswa)...
+                    </option>
+                    {quickFilteredStudents.map((s) => (
+                      <option key={`dyn-sq-${s.id}`} value={s.id}>
+                        {s.nama} — {s.kelas} (NIS {formatStudentNisNisn(s) || '-'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <datalist id={`dyn-${selectedSchema.id}-siswa-nama`}>
+                {allStudents.map((s) => (
+                  <option key={`dyn-sn-${s.id}`} value={s.nama}>
+                    {s.kelas} · NIS {formatStudentNisNisn(s)}
+                  </option>
+                ))}
+              </datalist>
+              <datalist id={`dyn-${selectedSchema.id}-siswa-nis`}>
+                {allStudents
+                  .filter((s) => s.nis || s.nisn)
+                  .map((s) => (
+                    <option key={`dyn-si-${s.id}`} value={s.nis || s.nisn}>
+                      {s.nama} · {s.kelas}
+                    </option>
+                  ))}
+              </datalist>
+            </div>
+          )}
+
+          {/* Pilih Cepat Guru / Pegawai (Auto Nama & NIP) */}
+          {selectedSchema.kategori === 'guru' && pegawaiOptions.length > 0 && (
+            <div className="sm:col-span-2 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+              <p className="text-xs font-bold text-zinc-900">
+                Pilih Cepat Guru / Pegawai (Auto Nama &amp; NIP)
+              </p>
+              <select
+                value=""
+                onChange={(e) => {
+                  const picked = pegawaiOptions.find((p) => (p.nip || p.nama) === e.target.value);
+                  if (picked) setValues((prev) => applyMatchedPegawai(prev, picked));
+                }}
+                aria-label="Pilih guru untuk auto-isi nama dan NIP"
+                className="w-full h-10 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+              >
+                <option value="">+ Pilih guru / pegawai (auto Nama &amp; NIP)...</option>
+                {pegawaiOptions.map((p) => (
+                  <option key={`dyn-gq-${p.nip || p.nama}`} value={p.nip || p.nama}>
+                    {p.nama} {p.nip ? `— NIP ${p.nip}` : ''}
+                  </option>
+                ))}
+              </select>
+              <datalist id={`dyn-${selectedSchema.id}-guru-nama`}>
+                {pegawaiOptions.map((p) => (
+                  <option key={`dyn-gn-${p.nip || p.nama}`} value={p.nama}>
+                    {p.nip ? `NIP ${p.nip}` : ''}
+                  </option>
+                ))}
+              </datalist>
+              <datalist id={`dyn-${selectedSchema.id}-guru-nip`}>
+                {pegawaiOptions
+                  .filter((p) => p.nip)
+                  .map((p) => (
+                    <option key={`dyn-gi-${p.nip}`} value={p.nip}>
+                      {p.nama}
+                    </option>
+                  ))}
+              </datalist>
+            </div>
+          )}
+
           {selectedSchema.fields.map((field) => {
             const inputId = `dyn-${selectedSchema.id}-${field.name}`;
             const colClass = field.fullWidth ? 'sm:col-span-2' : '';
@@ -626,6 +816,9 @@ export default function DynamicLayananForm({
                   <textarea
                     id={inputId}
                     rows={3}
+                    autoCapitalize="sentences"
+                    autoCorrect="on"
+                    spellCheck={true}
                     value={values[field.name] || ''}
                     onChange={(e) => handleFieldChange(field.name, e.target.value)}
                     onBlur={() => handleFieldBlur(field)}
@@ -733,6 +926,28 @@ export default function DynamicLayananForm({
                 <input
                   id={inputId}
                   type={field.type || 'text'}
+                  list={
+                    selectedSchema.kategori === 'siswa-alumni' && field.name === 'nama'
+                      ? `dyn-${selectedSchema.id}-siswa-nama`
+                      : selectedSchema.kategori === 'siswa-alumni' && field.name === 'nis_nisn'
+                      ? `dyn-${selectedSchema.id}-siswa-nis`
+                      : selectedSchema.kategori === 'guru' && field.name === 'nama'
+                      ? `dyn-${selectedSchema.id}-guru-nama`
+                      : selectedSchema.kategori === 'guru' && field.name === 'nip'
+                      ? `dyn-${selectedSchema.id}-guru-nip`
+                      : undefined
+                  }
+                  autoCapitalize={
+                    field.type === 'text' || !field.type
+                      ? ['nip', 'nis_nisn', 'no_hp', 'npsn'].includes(field.name)
+                        ? 'none'
+                        : 'words'
+                      : undefined
+                  }
+                  autoCorrect={
+                    ['nip', 'nis_nisn', 'no_hp', 'npsn'].includes(field.name) ? 'off' : 'on'
+                  }
+                  spellCheck={!['nip', 'nis_nisn', 'no_hp', 'npsn'].includes(field.name)}
                   value={values[field.name] || ''}
                   onChange={(e) => handleFieldChange(field.name, e.target.value)}
                   onBlur={() => handleFieldBlur(field)}

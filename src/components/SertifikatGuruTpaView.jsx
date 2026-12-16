@@ -28,6 +28,13 @@ import {
   TAHUN_PELATIHAN_OPTIONS,
 } from '../seeds/sertifikatGuruSeed';
 import { UNIT_OPTIONS } from '../firebase';
+import { buildPegawaiDirectory } from '../utils/directoryAutoFill';
+import {
+  formatIdNumber,
+  formatPersonName,
+  formatSentenceCase,
+  formatTitleCase,
+} from '../utils/letterAutoFormat';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
 
 const MAX_UPLOAD_BYTES = MAX_SERVER_UPLOAD_BYTES; // 10 MB
@@ -133,6 +140,7 @@ export default function SertifikatGuruTpaView({
   showToast,
 }) {
   const [scopeTab, setScopeTab] = useState(canCrud ? 'semua' : 'saya'); // 'saya' | 'semua'
+  const pegawaiDir = useMemo(() => buildPegawaiDirectory([], guruList), [guruList]);
   const [searchQuery, setSearchQuery] = useState('');
   const [kategoriFilter, setKategoriFilter] = useState('ALL');
   const [triwulanFilter, setTriwulanFilter] = useState('ALL');
@@ -402,23 +410,23 @@ export default function SertifikatGuruTpaView({
     }
 
     const payload = {
-      nip: formState.nip.trim() || user?.nip || '-',
-      nama_pegawai: formState.nama_pegawai.trim(),
+      nip: formatIdNumber(formState.nip) || user?.nip || '-',
+      nama_pegawai: formatPersonName(formState.nama_pegawai),
       kategori_pegawai: formState.kategori_pegawai,
       unit_kerja: formState.unit_kerja,
-      jabatan_mapel: formState.jabatan_mapel.trim() || '-',
+      jabatan_mapel: formatTitleCase(formState.jabatan_mapel) || '-',
       tahun: formState.tahun,
       triwulan: formState.triwulan,
-      nama_pelatihan: formState.nama_pelatihan.trim(),
+      nama_pelatihan: formatTitleCase(formState.nama_pelatihan),
       jenis_pelatihan: formState.jenis_pelatihan,
-      penyelenggara: formState.penyelenggara.trim(),
+      penyelenggara: formatTitleCase(formState.penyelenggara),
       lingkup: formState.lingkup,
       tgl_mulai: formState.tgl_mulai,
       tgl_selesai: formState.tgl_selesai || formState.tgl_mulai,
       jumlah_jp: jpVal,
       durasi_jp: String(jpVal),
       nomor_sertifikat: formState.nomor_sertifikat.trim() || '-',
-      keterangan: formState.keterangan.trim(),
+      keterangan: formatSentenceCase(formState.keterangan),
       berkas_nama: formState.berkas_nama || '',
       berkas_tipe: formState.berkas_tipe || '',
       berkas_url: formState.berkas_url || null,
@@ -1262,6 +1270,22 @@ export default function SertifikatGuruTpaView({
             </div>
 
             <form onSubmit={handleFormSubmit} className="overflow-y-auto p-5 space-y-4">
+              <datalist id="sertifikat-pegawai-nama-list">
+                {pegawaiDir.options.map((p) => (
+                  <option key={`sn-${p.nip || p.nama}`} value={p.nama}>
+                    {p.nip ? `NIP ${p.nip}` : ''}
+                  </option>
+                ))}
+              </datalist>
+              <datalist id="sertifikat-pegawai-nip-list">
+                {pegawaiDir.options
+                  .filter((p) => p.nip)
+                  .map((p) => (
+                    <option key={`si-${p.nip}`} value={p.nip}>
+                      {p.nama}
+                    </option>
+                  ))}
+              </datalist>
               {formError && (
                 <div
                   role="alert"
@@ -1339,7 +1363,22 @@ export default function SertifikatGuruTpaView({
                   <input
                     type="text"
                     value={formState.nip}
-                    onChange={(e) => setFormState((p) => ({ ...p, nip: e.target.value }))}
+                    list="sertifikat-pegawai-nip-list"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const matched = pegawaiDir.findPegawaiByNip(val);
+                      setFormState((p) => ({
+                        ...p,
+                        nip: matched ? matched.nip : val,
+                        nama_pegawai: matched ? matched.nama : p.nama_pegawai,
+                        jabatan_mapel:
+                          matched?.jabatan && !p.jabatan_mapel ? matched.jabatan : p.jabatan_mapel,
+                      }));
+                    }}
+                    onBlur={() =>
+                      formState.nip &&
+                      setFormState((p) => ({ ...p, nip: formatIdNumber(p.nip) }))
+                    }
                     readOnly={!canCrud && Boolean(user?.nip)}
                     className="w-full h-9 px-3 text-xs font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none read-only:bg-zinc-50"
                   />
@@ -1352,7 +1391,28 @@ export default function SertifikatGuruTpaView({
                   <input
                     type="text"
                     value={formState.nama_pegawai}
-                    onChange={(e) => setFormState((p) => ({ ...p, nama_pegawai: e.target.value }))}
+                    list="sertifikat-pegawai-nama-list"
+                    autoCapitalize="words"
+                    autoCorrect="on"
+                    spellCheck={true}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const matched = pegawaiDir.findPegawaiByName(val);
+                      setFormState((p) => ({
+                        ...p,
+                        nama_pegawai: matched ? matched.nama : val,
+                        nip: matched?.nip ? matched.nip : p.nip,
+                        jabatan_mapel:
+                          matched?.jabatan && !p.jabatan_mapel ? matched.jabatan : p.jabatan_mapel,
+                      }));
+                    }}
+                    onBlur={() =>
+                      formState.nama_pegawai &&
+                      setFormState((p) => ({
+                        ...p,
+                        nama_pegawai: formatPersonName(p.nama_pegawai),
+                      }))
+                    }
                     readOnly={!canCrud && Boolean(user?.nama)}
                     placeholder="Contoh: Sutri Aniroh, S.Kom"
                     className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none read-only:bg-zinc-50"
@@ -1383,7 +1443,17 @@ export default function SertifikatGuruTpaView({
                   <input
                     type="text"
                     value={formState.jabatan_mapel}
+                    autoCapitalize="words"
+                    autoCorrect="on"
+                    spellCheck={true}
                     onChange={(e) => setFormState((p) => ({ ...p, jabatan_mapel: e.target.value }))}
+                    onBlur={() =>
+                      formState.jabatan_mapel &&
+                      setFormState((p) => ({
+                        ...p,
+                        jabatan_mapel: formatTitleCase(p.jabatan_mapel),
+                      }))
+                    }
                     placeholder="Contoh: Guru Produktif PPLG / Staf Keuangan"
                     className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />
@@ -1429,7 +1499,17 @@ export default function SertifikatGuruTpaView({
                   </label>
                   <input
                     type="text"
+                    autoCapitalize="words"
+                    autoCorrect="on"
+                    spellCheck={true}
                     value={formState.nama_pelatihan}
+                    onBlur={() =>
+                      formState.nama_pelatihan &&
+                      setFormState((p) => ({
+                        ...p,
+                        nama_pelatihan: formatTitleCase(p.nama_pelatihan),
+                      }))
+                    }
                     onChange={(e) =>
                       setFormState((p) => ({ ...p, nama_pelatihan: e.target.value }))
                     }
@@ -1481,7 +1561,17 @@ export default function SertifikatGuruTpaView({
                   <input
                     type="text"
                     value={formState.penyelenggara}
+                    autoCapitalize="words"
+                    autoCorrect="on"
+                    spellCheck={true}
                     onChange={(e) => setFormState((p) => ({ ...p, penyelenggara: e.target.value }))}
+                    onBlur={() =>
+                      formState.penyelenggara &&
+                      setFormState((p) => ({
+                        ...p,
+                        penyelenggara: formatTitleCase(p.penyelenggara),
+                      }))
+                    }
                     placeholder="Contoh: Yayasan Pendidikan Telkom / Kemendikdasmen / BNSP"
                     className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />

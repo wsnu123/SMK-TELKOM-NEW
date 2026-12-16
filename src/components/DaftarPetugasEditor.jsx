@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Plus, Trash2, UserPlus, Users } from 'lucide-react';
-import { DEFAULT_PEGAWAI_DIRECTORY } from '../seeds/pegawaiDirectory';
+import { buildPegawaiDirectory } from '../utils/directoryAutoFill';
 import {
   formatIdNumber,
   formatPersonName,
@@ -106,40 +106,25 @@ export default function DaftarPetugasEditor({
   value = [],
   onChange,
   pegawaiList = [],
+  guruList = [],
   lockFirstRow = false,
   max = MAX_PETUGAS,
   compact = false,
   label = 'Daftar Pegawai yang Ditugaskan',
 }) {
   const [selectedNip, setSelectedNip] = useState('');
+  const uid = useId();
+  const namaListId = `${uid}-pegawai-nama`;
+  const nipListId = `${uid}-pegawai-nip`;
 
   const rows = Array.isArray(value) ? value : [];
   const isFull = rows.length >= max;
 
-  const directoryOptions = useMemo(() => {
-    const source =
-      Array.isArray(pegawaiList) && pegawaiList.length > 0
-        ? pegawaiList
-        : DEFAULT_PEGAWAI_DIRECTORY;
-
-    const seen = new Set();
-    const list = [];
-    for (const p of source) {
-      const nip = String(p?.nip || '').trim();
-      const nama = String(p?.nama || '').trim();
-      if (!nip || !nama) continue;
-      const lower = nip.toLowerCase();
-      if (lower === 'wisnu' || lower === '123456') continue;
-      if (seen.has(lower)) continue;
-      seen.add(lower);
-      list.push({
-        nip,
-        nama,
-        jabatan: String(p?.jabatan || '').trim(),
-      });
-    }
-    return list.sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
-  }, [pegawaiList]);
+  const {
+    options: directoryOptions,
+    findPegawaiByNip,
+    findPegawaiByName,
+  } = useMemo(() => buildPegawaiDirectory(pegawaiList, guruList), [pegawaiList, guruList]);
 
   const existingNips = useMemo(
     () => new Set(rows.map((r) => String(r?.nip || '').trim().toLowerCase()).filter(Boolean)),
@@ -168,9 +153,29 @@ export default function DaftarPetugasEditor({
   };
 
   const handleUpdateRow = (index, field, nextVal) => {
-    const updated = rows.map((row, i) =>
-      i === index ? { ...row, [field]: nextVal } : row
-    );
+    const updated = rows.map((row, i) => {
+      if (i !== index) return row;
+      if (field === 'nama') {
+        const matched = findPegawaiByName(nextVal);
+        if (matched) {
+          return {
+            ...row,
+            nama: matched.nama,
+            nip: matched.nip || row.nip,
+          };
+        }
+      } else if (field === 'nip') {
+        const matched = findPegawaiByNip(nextVal);
+        if (matched) {
+          return {
+            ...row,
+            nip: matched.nip,
+            nama: matched.nama || row.nama,
+          };
+        }
+      }
+      return { ...row, [field]: nextVal };
+    });
     onChange(updated);
   };
 
@@ -179,6 +184,31 @@ export default function DaftarPetugasEditor({
     if (!row) return;
     const raw = String(row[field] || '');
     if (!raw.trim()) return;
+    if (field === 'nama') {
+      const matched = findPegawaiByName(raw);
+      if (matched) {
+        onChange(
+          rows.map((r, i) =>
+            i === index
+              ? { ...r, nama: matched.nama, nip: r.nip?.trim() ? formatIdNumber(r.nip) : matched.nip }
+              : r
+          )
+        );
+        return;
+      }
+    } else if (field === 'nip') {
+      const matched = findPegawaiByNip(raw);
+      if (matched) {
+        onChange(
+          rows.map((r, i) =>
+            i === index
+              ? { ...r, nip: matched.nip, nama: r.nama?.trim() ? r.nama : matched.nama }
+              : r
+          )
+        );
+        return;
+      }
+    }
     const formatted =
       field === 'nama'
         ? formatPersonName(raw)
@@ -186,7 +216,7 @@ export default function DaftarPetugasEditor({
         ? formatIdNumber(raw)
         : formatSentenceCase(raw, { multiline: false });
     if (formatted !== raw) {
-      handleUpdateRow(index, field, formatted);
+      onChange(rows.map((r, i) => (i === index ? { ...r, [field]: formatted } : r)));
     }
   };
 
@@ -259,6 +289,24 @@ export default function DaftarPetugasEditor({
         </button>
       </div>
 
+      <datalist id={namaListId}>
+        {directoryOptions.map((p) => (
+          <option key={`${namaListId}-${p.nip || p.nama}`} value={p.nama}>
+            {p.nip ? `NIP ${p.nip}` : p.jabatan || ''}
+          </option>
+        ))}
+      </datalist>
+
+      <datalist id={nipListId}>
+        {directoryOptions
+          .filter((p) => p.nip)
+          .map((p) => (
+            <option key={`${nipListId}-${p.nip}`} value={p.nip}>
+              {p.nama}
+            </option>
+          ))}
+      </datalist>
+
       {/* Daftar Baris Orang (No, Nama, NIP, Keterangan) */}
       {rows.length === 0 ? (
         <p className="text-xs text-zinc-500 text-center py-3 bg-white rounded-lg border border-dashed border-zinc-200">
@@ -280,10 +328,14 @@ export default function DaftarPetugasEditor({
                   <input
                     type="text"
                     readOnly={locked}
+                    list={locked ? undefined : namaListId}
+                    autoCapitalize="words"
+                    autoCorrect="on"
+                    spellCheck={true}
                     value={row.nama || ''}
                     onChange={(e) => handleUpdateRow(idx, 'nama', e.target.value)}
                     onBlur={() => !locked && handleBlurRow(idx, 'nama')}
-                    placeholder="Nama lengkap & gelar"
+                    placeholder="Nama guru (auto-NIP)"
                     aria-label={`Nama pegawai ke-${idx + 1}`}
                     className={`w-full h-8 px-2.5 text-xs rounded-md border outline-none ${
                       locked
@@ -297,10 +349,12 @@ export default function DaftarPetugasEditor({
                   <input
                     type="text"
                     readOnly={locked}
+                    list={locked ? undefined : nipListId}
+                    inputMode="numeric"
                     value={row.nip || ''}
                     onChange={(e) => handleUpdateRow(idx, 'nip', e.target.value)}
                     onBlur={() => !locked && handleBlurRow(idx, 'nip')}
-                    placeholder="NIP"
+                    placeholder="NIP (auto-Nama)"
                     aria-label={`NIP pegawai ke-${idx + 1}`}
                     className={`w-full h-8 px-2.5 text-xs font-mono rounded-md border outline-none ${
                       locked
@@ -314,6 +368,9 @@ export default function DaftarPetugasEditor({
                   <input
                     type="text"
                     maxLength={100}
+                    autoCapitalize="sentences"
+                    autoCorrect="on"
+                    spellCheck={true}
                     value={row.keterangan || ''}
                     onChange={(e) => handleUpdateRow(idx, 'keterangan', e.target.value)}
                     onBlur={() => handleBlurRow(idx, 'keterangan')}
