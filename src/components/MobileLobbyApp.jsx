@@ -4,9 +4,12 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   FileCheck2,
   Globe,
   Home,
+  LayoutGrid,
   LogIn,
   Mail,
   MapPin,
@@ -234,25 +237,16 @@ export default function MobileLobbyApp({
             Portal Tata Usaha untuk Agenda Surat, Disposisi Pimpinan, dan Layanan Tamu.
           </p>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <div className="mt-4 flex items-center justify-center">
             <button
               type="button"
               onClick={onGoToPublic || onPrimaryAccess}
-              className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 rounded-full bg-white text-[#CD0B20] text-[11.5px] font-bold tracking-[0.04em] uppercase whitespace-nowrap shadow-[0_8px_20px_-6px_rgba(70,0,10,0.38)] active:scale-95 transition-transform cursor-pointer"
+              className="inline-flex items-center gap-2.5 h-10 pl-5 pr-1.5 rounded-full bg-white text-[#CD0B20] text-[12px] font-bold tracking-[0.04em] uppercase whitespace-nowrap shadow-[0_8px_22px_-6px_rgba(70,0,10,0.4)] active:scale-95 transition-transform cursor-pointer"
             >
-              <span>Mulai Sekarang</span>
+              <span>Mulai Layanan</span>
               <span className="w-7 h-7 rounded-full bg-[#18181B] text-white flex items-center justify-center shrink-0">
                 <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenVideo}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white/15 backdrop-blur-sm border border-white/45 text-white text-[11.5px] font-semibold tracking-[0.03em] uppercase whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
-            >
-              <Play className="w-3 h-3 fill-current" aria-hidden="true" />
-              <span>Panduan</span>
             </button>
           </div>
         </div>
@@ -489,68 +483,122 @@ export default function MobileLobbyApp({
         </div>
       </section>
 
-      {/* 3. KONTEN EDITORIAL PUTIH BERSIH — TANPA KOTAK NUMPUK, TANPA AI SLOP */}
+      {/* 3. KONTEN BERANDA GAYA APLIKASI MOBILE — PENATAAN RAPI, BEDA DARI DESKTOP */}
       <main className="flex-1 bg-white">
-        {/* A. PORTAL ADMINISTRASI PERSURATAN + 4 METRIK BERSIH */}
-        <section className="px-5 pt-3 pb-12 space-y-5">
-          <div className="space-y-1.5 text-center">
-            <h2 className="font-display text-[22px] font-bold tracking-tight text-zinc-950 leading-snug">
-              Portal <span className="text-[#CD0B20]">Administrasi Persuratan</span>
+        {/* A. AKSES LAYANAN UTAMA + STRIP PANDUAN RINGKAS (TANPA JUDUL HERO GANDA) */}
+        <section aria-label="Akses Layanan Utama" className="px-4 pt-2 pb-9 space-y-3.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="font-display text-[15px] font-bold text-zinc-950 tracking-tight">
+              Akses Layanan
             </h2>
-            <p className="text-[13px] leading-relaxed text-zinc-600 max-w-[310px] mx-auto text-balance">
-              Agenda Masuk, Agenda Keluar, penomoran otomatis 7 unit, dan layanan tamu dalam satu
-              ruang kerja.
-            </p>
+            <span className="text-[11px] font-medium text-zinc-400">Tata Usaha Digital</span>
           </div>
 
-          {/* Foto Gerbang Kampus + Tombol Putar Panduan */}
+          {/* 2 Kartu Aksi Utama Berdampingan — Khas Aplikasi Mobile */}
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={onGoToPublic || onPrimaryAccess}
+              className="group rounded-2xl bg-white border border-zinc-200/95 p-3.5 text-left shadow-[0_6px_18px_-12px_rgba(15,23,42,0.16)] active:scale-[0.98] transition-all flex flex-col justify-between gap-4 cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="w-9 h-9 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
+                  <FileCheck2 className="w-4.5 h-4.5" aria-hidden="true" />
+                </span>
+                <ArrowUpRight
+                  className="w-4 h-4 text-zinc-400 group-hover:text-[#CD0B20] transition-colors shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="font-display text-[14.5px] font-bold text-zinc-950 leading-tight">
+                  Portal Tamu
+                </p>
+                <p className="text-[11.5px] text-zinc-500 mt-0.5 leading-snug">
+                  Surat &amp; lacak resi
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={onPrimaryAccess}
+              className="group rounded-2xl bg-[#14161B] border border-zinc-900 p-3.5 text-left shadow-[0_10px_22px_-12px_rgba(15,23,42,0.4)] active:scale-[0.98] transition-all flex flex-col justify-between gap-4 cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="w-9 h-9 rounded-xl bg-[#CD0B20] text-white flex items-center justify-center shrink-0">
+                  <LayoutGrid className="w-4.5 h-4.5" aria-hidden="true" />
+                </span>
+                <ArrowUpRight
+                  className="w-4 h-4 text-zinc-500 group-hover:text-[#FFE082] transition-colors shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="font-display text-[14.5px] font-bold text-white leading-tight">
+                  {user ? 'Panel Pegawai' : 'Login Pegawai'}
+                </p>
+                <p className="text-[11.5px] text-zinc-400 mt-0.5 leading-snug">
+                  Agenda &amp; disposisi
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {/* Kartu Panduan Video Horizontal Ringkas (Tidak Memenuhi 1 Layar) */}
           <button
             type="button"
             onClick={onOpenVideo}
             aria-label="Putar panduan video cara kerja sistem persuratan"
-            className="group relative block w-full rounded-2xl overflow-hidden aspect-[16/9.5] bg-zinc-900 shadow-lg cursor-pointer"
+            className="w-full rounded-2xl bg-[#FAFAFB] border border-zinc-200/90 p-2.5 flex items-center gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
           >
-            <ResilientImage
-              src={heroGateImg}
-              alt="Gerbang SMK Telkom Purwokerto"
-              className="w-full h-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/10" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="w-13 h-13 rounded-full bg-white text-[#CD0B20] shadow-lg flex items-center justify-center group-active:scale-95 transition-transform">
-                <Play className="w-5 h-5 fill-current ml-0.5" aria-hidden="true" />
-              </span>
+            <div className="relative w-[96px] h-[62px] rounded-xl overflow-hidden bg-zinc-900 shrink-0">
+              <ResilientImage
+                src={heroGateImg}
+                alt="Gerbang SMK Telkom Purwokerto"
+                className="w-full h-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                <span className="w-8 h-8 rounded-full bg-white text-[#CD0B20] shadow-sm flex items-center justify-center">
+                  <Play className="w-3.5 h-3.5 fill-current ml-0.5" aria-hidden="true" />
+                </span>
+              </div>
             </div>
-            <div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-white text-xs font-semibold">
-              <span>Tonton Panduan Sistem</span>
-              <span className="font-mono text-[10px] bg-black/50 px-2 py-0.5 rounded-md">
-                6 Langkah
-              </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[13.5px] font-bold text-zinc-950 leading-snug">
+                Panduan Penggunaan
+              </p>
+              <p className="text-[11.5px] text-zinc-500 mt-0.5 truncate">
+                6 langkah singkat · Video interaktif
+              </p>
             </div>
+            <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0 mr-1" aria-hidden="true" />
           </button>
 
-          {/* 4 Fitur Utama — Grid 2x2 Minimalis Bersih */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {aboutHighlights.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="rounded-xl border border-zinc-200 bg-white p-3.5 space-y-2"
-                >
-                  <span className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] flex items-center justify-center">
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="font-display text-xs font-bold text-zinc-950 leading-snug">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-zinc-500 mt-0.5">{item.subtitle}</p>
+          {/* Strip 4 Keunggulan Geser Horizontal Ringkas */}
+          {aboutHighlights.length > 0 && (
+            <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-4 px-4 pt-1">
+              {aboutHighlights.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="shrink-0 w-[156px] rounded-xl border border-zinc-200/90 bg-white px-3 py-2.5 flex items-center gap-2.5"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
+                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-display text-[11.5px] font-bold text-zinc-950 truncate leading-tight">
+                        {item.title}
+                      </p>
+                      <p className="text-[10px] text-zinc-500 truncate mt-0.5">{item.subtitle}</p>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* B. GALERI POSTER — 5-CARD FANNED 3D POSTER DECK TERBUKA BERSIH */}
@@ -558,8 +606,16 @@ export default function MobileLobbyApp({
           <section
             id="mobile-poster"
             aria-label="Galeri Poster Sekolah"
-            className="px-4 py-12 border-t border-zinc-100 bg-[#FAFAFB] scroll-mt-14 overflow-hidden"
+            className="px-4 py-9 border-t border-zinc-100 bg-[#FAFAFB] scroll-mt-14 overflow-hidden"
           >
+            <div className="px-1 mb-4 flex items-center justify-between gap-2">
+              <h2 className="font-display text-[17px] font-bold tracking-tight text-zinc-950">
+                Galeri <span className="text-[#CD0B20]">Stematel</span>
+              </h2>
+              <span className="font-mono text-[11px] font-semibold text-zinc-500 tabular-nums">
+                {posters[posterIndex]?.index} / 0{posters.length}
+              </span>
+            </div>
             <div
               onTouchStart={(e) => {
                 posterTouchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -659,15 +715,12 @@ export default function MobileLobbyApp({
 
         {/* C. FASILITAS SEKOLAH — SWIPE HORIZONTAL BERSIH */}
         {facilities.length > 0 && (
-          <section aria-label="Fasilitas Sekolah" className="py-12 border-t border-zinc-100 bg-white space-y-5">
-            <div className="px-5 flex items-end justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-zinc-500">Sarana Belajar</p>
-                <h2 className="font-display text-2xl font-extrabold tracking-tight text-zinc-950 leading-tight mt-0.5">
-                  Fasilitas <span className="text-[#CD0B20]">Sekolah</span>
-                </h2>
-              </div>
-              <span className="text-xs font-medium text-zinc-400">Geser →</span>
+          <section aria-label="Fasilitas Sekolah" className="py-9 border-t border-zinc-100 bg-white space-y-4">
+            <div className="px-5 flex items-center justify-between gap-3">
+              <h2 className="font-display text-[17px] font-bold tracking-tight text-zinc-950">
+                Fasilitas <span className="text-[#CD0B20]">Sekolah</span>
+              </h2>
+              <span className="text-[11px] font-medium text-zinc-400">Geser →</span>
             </div>
 
             <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar px-5 pb-1">
@@ -703,12 +756,12 @@ export default function MobileLobbyApp({
         )}
 
         {/* D. STANDAR PENOMORAN & 7 UNIT KERJA */}
-        <section aria-label="Standar Penomoran" className="px-5 py-12 border-t border-zinc-100 bg-[#FAFAFB] space-y-5">
-          <div className="space-y-1.5">
-            <p className="text-xs font-semibold text-[#CD0B20]">Standar Tata Naskah Dinas</p>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-zinc-950 leading-tight">
-              Penomoran Seragam &amp; 7 Unit Resmi
+        <section aria-label="Standar Penomoran" className="px-5 py-9 border-t border-zinc-100 bg-[#FAFAFB] space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-[17px] font-bold tracking-tight text-zinc-950">
+              Format Nomor &amp; <span className="text-[#CD0B20]">7 Unit</span>
             </h2>
+            <span className="text-[11px] font-medium text-zinc-400">Otomatis</span>
           </div>
 
           <div className="rounded-2xl bg-[#18181B] text-white p-4 space-y-3">
@@ -728,19 +781,17 @@ export default function MobileLobbyApp({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {unitOptions.map((unit) => {
               const [name, code] = String(unit).split('/');
               return (
-                <div
+                <span
                   key={unit}
-                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white border border-zinc-200"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 text-xs"
                 >
-                  <span className="text-xs font-semibold text-zinc-800 truncate">{name}</span>
-                  <span className="font-mono text-[10.5px] font-bold text-[#CD0B20] shrink-0">
-                    {code}
-                  </span>
-                </div>
+                  <span className="font-semibold text-zinc-800">{name}</span>
+                  <span className="font-mono text-[10.5px] font-bold text-[#CD0B20]">{code}</span>
+                </span>
               );
             })}
           </div>
@@ -748,9 +799,9 @@ export default function MobileLobbyApp({
 
         {/* E. ALUR PENGGUNAAN (4 LANGKAH BERSIH) */}
         {workflowSteps.length > 0 && (
-          <section aria-label="Alur Penggunaan" className="px-5 py-12 border-t border-zinc-100 bg-white space-y-5">
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-zinc-950">
-              Alur Penggunaan Sistem
+          <section aria-label="Alur Penggunaan" className="px-5 py-9 border-t border-zinc-100 bg-white space-y-3.5">
+            <h2 className="font-display text-[17px] font-bold tracking-tight text-zinc-950">
+              Alur Penggunaan
             </h2>
 
             <div className="divide-y divide-zinc-100 border-y border-zinc-100">
@@ -762,7 +813,7 @@ export default function MobileLobbyApp({
                     type="button"
                     onClick={() => setOpenStepId(step.id)}
                     aria-expanded={isOpen}
-                    className="w-full py-3.5 text-left flex items-start gap-3.5 cursor-pointer"
+                    className="w-full py-3.5 text-left flex items-start gap-3 cursor-pointer"
                   >
                     <span
                       className={`font-mono text-xs font-bold pt-0.5 shrink-0 ${
@@ -772,13 +823,21 @@ export default function MobileLobbyApp({
                       {step.number}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-zinc-900 leading-snug">{step.title}</p>
+                      <p className="text-[13.5px] font-bold text-zinc-900 leading-snug">
+                        {step.title}
+                      </p>
                       {isOpen && (
                         <p className="text-xs leading-relaxed text-zinc-600 mt-1.5">
                           {step.description}
                         </p>
                       )}
                     </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-zinc-400 shrink-0 mt-0.5 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-[#CD0B20]' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
                   </button>
                 );
               })}
