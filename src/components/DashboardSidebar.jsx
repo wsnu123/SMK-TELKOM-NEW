@@ -581,22 +581,27 @@ export default function DashboardSidebar({
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-zinc-950/45 backdrop-blur-[3px]"
             onClick={onCloseMobileNav}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[276px] max-w-[85vw] bg-white text-zinc-800 h-full shadow-2xl flex flex-col">
-            <div className="h-16 px-5 border-b border-zinc-200 flex items-center justify-between gap-2">
-              <img
-                src="/logo-smk-telkom.png"
-                alt="Logo SMK Telkom Purwokerto"
-                className="h-8 w-auto object-contain"
-              />
+          <aside className="animate-drawer-in relative z-10 w-[292px] max-w-[86vw] bg-white text-zinc-800 h-full shadow-[16px_0_48px_-12px_rgba(15,23,42,0.35)] rounded-r-[26px] flex flex-col overflow-hidden pb-safe">
+            <div className="h-15 px-5 border-b border-zinc-200/80 flex items-center justify-between gap-2 bg-gradient-to-r from-white via-white to-rose-50/50 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/logo-smk-telkom.png"
+                  alt="Logo SMK Telkom Purwokerto"
+                  className="h-7 w-auto object-contain shrink-0"
+                />
+                <span className="text-[11px] font-bold tracking-wider uppercase text-[#CD0B20] bg-red-50 border border-red-100 px-2 py-0.5 rounded-full whitespace-nowrap">
+                  Menu App
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={onCloseMobileNav}
                 aria-label="Tutup navigasi"
-                className="w-9 h-9 rounded-lg text-zinc-500 hover:bg-zinc-100 inline-flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-zinc-100/90 text-zinc-600 hover:bg-red-50 hover:text-[#CD0B20] active:scale-95 inline-flex items-center justify-center transition-all"
               >
                 <X className="w-5 h-5" />
               </button>

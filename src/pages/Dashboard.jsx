@@ -29,6 +29,7 @@ import {
 } from '../services/apiClient';
 import DashboardSidebar from '../components/DashboardSidebar';
 import DashboardOverview from '../components/DashboardOverview';
+import MobileBottomNav from '../components/MobileBottomNav';
 import { timesOverlap } from '../components/BookingFasilitasView';
 import { computeRoleNotificationBadges } from '../utils/notificationBadges';
 import {
@@ -2996,17 +2997,17 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Topbar Full-Width Rapi & Sejajar Sempurna dengan Sidebar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/82 backdrop-blur-xl border-b border-zinc-200/80 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]">
-          <div className="h-full w-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6">
-            <div className="flex items-center gap-3 min-w-0">
+        {/* Topbar Full-Width Rapi — Mode Aplikasi Mobile (h-14) & Desktop (h-16) */}
+        <header className="sticky top-0 z-30 h-14 lg:h-16 bg-white/88 backdrop-blur-xl border-b border-zinc-200/80 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]">
+          <div className="h-full w-full px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2.5 sm:gap-6">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Buka navigasi persuratan"
-                className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 inline-flex items-center justify-center shrink-0 transition-all cursor-pointer"
+                className="lg:hidden w-9 h-9 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-95 inline-flex items-center justify-center shrink-0 transition-all cursor-pointer"
               >
-                <Menu className="w-5 h-5" aria-hidden="true" />
+                <Menu className="w-4.5 h-4.5" aria-hidden="true" />
               </button>
 
               <img
@@ -3015,9 +3016,9 @@ export default function Dashboard({
                 className="hidden sm:block lg:hidden h-7 w-auto object-contain shrink-0"
               />
 
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className="hidden sm:inline-block w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 animate-beacon-red shrink-0"
+                  className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 animate-beacon-red shrink-0"
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex items-center gap-2.5">
@@ -3032,6 +3033,16 @@ export default function Dashboard({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              {/* Tombol cepat Panduan khusus mobile */}
+              <button
+                type="button"
+                onClick={() => setTutorialOpen(true)}
+                aria-label="Buka panduan aplikasi"
+                className="md:hidden w-8.5 h-8.5 rounded-full bg-red-50 border border-red-100 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center transition-all cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              </button>
+
               <nav className="hidden md:flex items-center gap-1.5 text-[13px] font-semibold text-zinc-600">
                 <button
                   type="button"
@@ -3053,7 +3064,12 @@ export default function Dashboard({
 
               <div className="hidden md:block h-5 w-px bg-zinc-200/90" aria-hidden="true" />
 
-              <div className="flex items-center gap-2.5 pl-0.5">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label={`Akun ${user?.nama || 'Pengguna'}`}
+                className="flex items-center gap-2.5 pl-0.5 lg:pointer-events-none active:scale-95 transition-transform cursor-pointer"
+              >
                 <div className="text-right leading-tight hidden sm:block">
                   <p className="text-[13px] font-bold text-zinc-950 tracking-tight whitespace-nowrap">
                     {user?.nama}
@@ -3063,18 +3079,18 @@ export default function Dashboard({
                   </p>
                 </div>
                 <div
-                  className="telkom-sheen w-9 h-9 rounded-full bg-gradient-to-br from-[#CD0B20] via-[#D81128] to-[#9E0718] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 ring-2 ring-red-100 shadow-[0_6px_16px_-6px_rgba(205,11,32,0.55)] transition-transform duration-200 hover:scale-105"
+                  className="telkom-sheen w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-[#CD0B20] via-[#D81128] to-[#9E0718] text-white text-xs font-bold tracking-wider flex items-center justify-center shrink-0 ring-2 ring-red-100 shadow-[0_6px_16px_-6px_rgba(205,11,32,0.55)] transition-transform duration-200 hover:scale-105"
                   aria-hidden="true"
                 >
                   {getUserInitials(user?.nama)}
                 </div>
-              </div>
+              </button>
             </div>
           </div>
         </header>
 
-        <div className="relative flex-1 flex flex-col justify-between">
-          <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
+        <div className="relative flex-1 flex flex-col justify-between pb-24 lg:pb-0">
+          <main className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8">
             {storageWarning && (
               <div
                 role="alert"
@@ -3600,12 +3616,25 @@ export default function Dashboard({
         </Suspense>
       )}
 
-      {/* Toast Notifikasi */}
+      {/* Navigasi Bawah Khusus Aplikasi Mobile (iOS/Android Style) */}
+      <MobileBottomNav
+        activeView={activeView}
+        isKepsek={isKepsek}
+        isWaka={isWaka}
+        isStafUnit={isStafUnit}
+        notifBadges={notifBadges}
+        myPendingSuratCount={myPendingSuratCount}
+        mobileNavOpen={mobileNavOpen}
+        onNavigate={handleNavigate}
+        onOpenMoreMenu={() => setMobileNavOpen(true)}
+      />
+
+      {/* Toast Notifikasi — Mengambang Rapi di Atas Bottom Nav pada Mobile */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-5 z-50 max-w-sm w-[calc(100vw-2.5rem)] bg-white text-zinc-900 rounded-xl border border-zinc-200 shadow-lg px-4 py-3.5 flex items-center justify-between gap-3"
+          className="fixed bottom-24 left-3 right-3 sm:left-5 sm:right-auto lg:bottom-5 z-50 sm:max-w-sm bg-white/98 backdrop-blur-md text-zinc-900 rounded-2xl border border-zinc-200 shadow-[0_16px_40px_-10px_rgba(15,23,42,0.28)] px-4 py-3.5 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span

@@ -181,9 +181,9 @@ export default function AgendaSuratView({
         aria-label={isMasukView ? 'Tabel Agenda Masuk' : 'Tabel Agenda Keluar'}
         className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
       >
-        <div className="p-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+        <div className="p-3.5 sm:p-4 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 sm:max-w-sm">
               <Search
                 className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -239,7 +239,192 @@ export default function AgendaSuratView({
           )}
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Tampilan Kartu Native Mobile (< md) */}
+        <div className="md:hidden divide-y divide-zinc-100">
+          {loading ? (
+            Array.from({ length: 3 }).map((_, idx) => (
+              <div key={`m-skel-${idx}`} className="p-4 space-y-2.5 animate-pulse">
+                <div className="flex justify-between">
+                  <div className="h-4 w-28 bg-zinc-200 rounded" />
+                  <div className="h-4 w-16 bg-zinc-200 rounded" />
+                </div>
+                <div className="h-4 w-3/4 bg-zinc-200 rounded" />
+                <div className="h-3.5 w-1/2 bg-zinc-200 rounded" />
+              </div>
+            ))
+          ) : filteredActiveList.length === 0 ? (
+            <div className="py-12 px-5 text-center space-y-3">
+              <p className="font-display text-base font-bold text-zinc-900">
+                {activeBookList.length === 0
+                  ? isMasukView
+                    ? 'Buku Agenda Masuk Masih Kosong'
+                    : 'Buku Agenda Keluar Masih Kosong'
+                  : 'Tidak Ada Agenda yang Sesuai Filter'}
+              </p>
+              <p className="text-xs text-zinc-500 leading-relaxed">
+                {activeBookList.length === 0
+                  ? isMasukView
+                    ? 'Catat surat masuk pertama lengkap dengan tanggal, nomor, dan asal surat.'
+                    : 'Catat surat keluar pertama Anda—nomor urut & nomor surat dibuat otomatis.'
+                  : 'Ubah kata kunci pencarian atau reset filter untuk menampilkan data.'}
+              </p>
+              {activeBookList.length === 0 && canCreateSurat && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAdd(isMasukView ? 'masuk' : 'keluar')}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-bold text-white bg-[#CD0B20] active:scale-95 rounded-full transition-all"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>{isMasukView ? 'Catat Surat Masuk' : 'Catat Surat Keluar'}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            filteredActiveList.map((surat) => {
+              const isCopied = copiedId === surat.id;
+              const pihakText = isMasukView ? surat.asal_surat : surat.ditujukan_kepada;
+              const sifat = surat.sifat_surat || 'Biasa';
+              const status = surat.status_surat || (isMasukView ? 'Diterima' : 'Draft');
+              const tglSuratMasuk = surat.tgl_surat_masuk || surat.tgl_terima || surat.tgl_surat;
+
+              return (
+                <article key={`m-${surat.id}`} className="p-4 space-y-2.5 bg-white active:bg-rose-50/30">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-zinc-900">#{surat.no_urut}</span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                            sifat === 'Segera' || sifat === 'Rahasia'
+                              ? 'bg-red-50 text-[#CD0B20]'
+                              : sifat === 'Penting'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-zinc-100 text-zinc-600'
+                          }`}
+                        >
+                          {sifat}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCopyNomor(surat)}
+                        className="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-zinc-800 hover:text-[#CD0B20] text-left break-all"
+                      >
+                        <span>{surat.nomor_surat}</span>
+                        {isCopied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                        )}
+                      </button>
+                    </div>
+                    <span className="font-mono text-[11px] text-zinc-500 tabular-nums shrink-0">
+                      {formatTanggalIndo(tglSuratMasuk)}
+                    </span>
+                  </div>
+
+                  <p className="text-sm font-bold text-zinc-950 leading-snug">{surat.perihal}</p>
+
+                  <div className="text-xs text-zinc-600 space-y-0.5">
+                    <p>
+                      <span className="text-zinc-400">{isMasukView ? 'Asal: ' : 'Tujuan: '}</span>
+                      <span className="font-medium text-zinc-800">{pihakText || '-'}</span>
+                    </p>
+                    {isMasukView && (
+                      <p className="text-[11px] font-semibold text-[#CD0B20]">
+                        Ditujukan: {surat.ditujukan_kepada_utama || 'Kepala Sekolah & Petugas Administrasi'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isMasukView && canManageCrud && status === 'Diterima' && (
+                        <button
+                          type="button"
+                          onClick={() => onForwardToKepsek(surat)}
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 active:scale-95"
+                        >
+                          <SendHorizontal className="w-3.5 h-3.5" />
+                          <span>{getDefaultForwardLabelForSurat(surat)}</span>
+                        </button>
+                      )}
+                      {isMasukView &&
+                        ((isKepsek && isSuratMasukVisibleToKepsek(surat)) ||
+                          (!isKepsek && canApproveDisposisi && isSuratMasukForWaka(surat, user))) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isKepsek ? onNavigate('meja-kepsek') : onOpenDisposisiFromSurat(surat)
+                            }
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-red-50 text-[#CD0B20] border border-red-200 active:scale-95"
+                          >
+                            <Award className="w-3.5 h-3.5" />
+                            <span>ACC</span>
+                          </button>
+                        )}
+                      {surat.berkas_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPreviewAttachment({
+                              url: surat.berkas_url,
+                              name: surat.berkas_nama || 'Scan Surat',
+                              type: surat.berkas_tipe || '',
+                              nomorSurat: surat.nomor_surat,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-700 active:scale-95"
+                        >
+                          <Paperclip className="w-3.5 h-3.5" />
+                          <span>Scan</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="inline-flex items-center gap-1 ml-auto">
+                      <button
+                        type="button"
+                        onClick={() => onPrintSurat(isMasukView ? 'masuk' : 'keluar', surat)}
+                        aria-label={`Cetak surat ${surat.nomor_surat}`}
+                        className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-700 active:scale-95 inline-flex items-center justify-center"
+                      >
+                        <Printer className="w-4 h-4" />
+                      </button>
+                      {canEditSurat(surat) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenEdit(isMasukView ? 'masuk' : 'keluar', surat)}
+                            aria-label={`Edit agenda ${surat.nomor_surat}`}
+                            className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-700 active:scale-95 inline-flex items-center justify-center"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onDeleteRequest({
+                                mode: isMasukView ? 'masuk' : 'keluar',
+                                item: surat,
+                              })
+                            }
+                            aria-label={`Hapus agenda ${surat.nomor_surat}`}
+                            className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">

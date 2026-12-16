@@ -1162,8 +1162,8 @@ export default function DataSiswaView({
 
         {/* Toolbar Pencarian, Jurusan & Kelas */}
         <div className="p-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-            <div className="relative flex-1 min-w-[220px] max-w-md">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 sm:max-w-md">
               <Search
                 className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -1249,7 +1249,66 @@ export default function DataSiswaView({
         {/* ==================== MODE 1: DAFTAR SISWA RESMI ==================== */}
         {activeMode === 'individu' ? (
           <div>
-            <div className="overflow-x-auto">
+            {/* Tampilan Kartu Native Mobile (< md) */}
+            <div className="md:hidden divide-y divide-zinc-100">
+              {paginatedIndividu.length === 0 ? (
+                <div className="py-12 px-5 text-center text-xs text-zinc-500">
+                  Tidak ada siswa yang cocok dengan pencarian atau filter.
+                </div>
+              ) : (
+                paginatedIndividu.map((s) => {
+                  const hasNis = Boolean(String(s.nis || '').trim());
+                  return (
+                    <article key={`m-${s.id}`} className="p-4 flex items-start justify-between gap-3 bg-white">
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-bold text-zinc-950 leading-snug">{s.nama}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-mono font-semibold text-zinc-700">
+                            NIS {hasNis ? s.nis : '—'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 font-semibold">
+                            {s.kelas}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded border font-semibold ${
+                              s.kode_program === 'PPLG'
+                                ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                            }`}
+                          >
+                            {s.kode_program}
+                          </span>
+                          <span className="font-mono font-bold text-zinc-500">{s.jk}</span>
+                        </div>
+                      </div>
+
+                      {canCrud && (
+                        <div className="inline-flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditSiswa(s)}
+                            aria-label={`Edit ${s.nama}`}
+                            className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-700 active:scale-95 inline-flex items-center justify-center"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteSiswaTarget(s)}
+                            aria-label={`Hapus ${s.nama}`}
+                            className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-zinc-50/90 border-b border-zinc-200/80 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">

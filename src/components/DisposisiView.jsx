@@ -402,7 +402,151 @@ export default function DisposisiView({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Tampilan Kartu Native Mobile (< md) */}
+        <div className="md:hidden divide-y divide-zinc-100">
+          {loading ? (
+            <div className="py-10 text-center text-xs text-zinc-400">
+              Memuat data disposisi...
+            </div>
+          ) : filteredList.length === 0 ? (
+            <div className="py-12 px-5 text-center space-y-1.5">
+              <p className="font-semibold text-sm text-zinc-800">Belum ada disposisi surat</p>
+              <p className="text-xs text-zinc-500">
+                Buat disposisi baru atau klik ikon Disposisi langsung dari daftar Agenda Masuk.
+              </p>
+            </div>
+          ) : (
+            filteredList.map((disp) => {
+              const [unitName, unitCode] = String(disp.tujuan_unit || '-').split('/');
+              const assignees = Array.isArray(disp.ditugaskan_kepada_nama)
+                ? disp.ditugaskan_kepada_nama
+                : [];
+              const isMyReceiverUnit = isReceiver && receiverUnits.includes(disp.tujuan_unit);
+
+              return (
+                <article key={`m-${disp.id}`} className="p-4 space-y-2.5 bg-white">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-bold text-zinc-900 truncate">
+                        {disp.nomor_surat}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 truncate">{disp.asal_surat}</p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold shrink-0 ${
+                        disp.status_disposisi === 'Selesai'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : disp.status_disposisi === 'Diproses'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {disp.status_disposisi || 'Menunggu'}
+                    </span>
+                  </div>
+
+                  <p className="text-sm font-bold text-zinc-950 leading-snug">{disp.perihal}</p>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                      <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                      {disp.dari_pimpinan || 'Kepala Sekolah'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#CD0B20]">
+                      <ArrowRight className="w-3 h-3" />
+                      {unitName} {unitCode && `(${unitCode})`}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${getSifatBadgeClass(
+                        disp.sifat_disposisi
+                      )}`}
+                    >
+                      {disp.sifat_disposisi}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-zinc-700 bg-zinc-50 border border-zinc-200/70 rounded-xl px-3 py-2 leading-relaxed">
+                    {disp.instruksi}
+                  </p>
+
+                  {assignees.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {assignees.map((nm, idx) => (
+                        <span
+                          key={`m-${disp.id}-nm-${idx}`}
+                          className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10.5px] font-semibold text-indigo-900"
+                        >
+                          {nm}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-zinc-500 inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3 text-zinc-400" />
+                      {formatTanggalIndo(disp.tenggat_waktu)}
+                    </span>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onPrintDisposisi && (
+                        <button
+                          type="button"
+                          onClick={() => onPrintDisposisi(disp)}
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-700 bg-zinc-100 active:scale-95"
+                        >
+                          <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Cetak</span>
+                        </button>
+                      )}
+                      {isMyReceiverUnit && onOpenMyDisposisi && (
+                        <button
+                          type="button"
+                          onClick={onOpenMyDisposisi}
+                          className="h-8 px-2.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 active:scale-95"
+                        >
+                          Tunjuk
+                        </button>
+                      )}
+                      {canApproveDisposisi && (
+                        <>
+                          {disp.status_disposisi === 'Menunggu' && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateDisposisiStatus(disp, 'Diproses')}
+                              className="h-8 px-2.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 active:scale-95"
+                            >
+                              Proses
+                            </button>
+                          )}
+                          {disp.status_disposisi !== 'Selesai' && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateDisposisiStatus(disp, 'Selesai')}
+                              className="h-8 px-2.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 active:scale-95"
+                            >
+                              Selesai
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteDisposisi(disp)}
+                            aria-label={`Hapus disposisi ${disp.nomor_surat}`}
+                            className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">

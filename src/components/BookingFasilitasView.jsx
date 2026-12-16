@@ -450,7 +450,7 @@ export default function BookingFasilitasView({
       </div>
 
       {/* Ringkasan 4 Metrik */}
-      <section className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden">
+      <section className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden">
         <div className="p-6">
           <p className="text-sm font-medium text-zinc-500">Total Pengajuan</p>
           <p className="font-display text-3xl sm:text-[34px] font-bold text-zinc-950 tabular-nums mt-2 leading-none">
@@ -483,9 +483,9 @@ export default function BookingFasilitasView({
 
       {/* Tabel Jadwal & Antrian */}
       <section className="bg-white rounded-2xl border border-zinc-200/90 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 sm:max-w-sm">
               <Search
                 className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -542,7 +542,105 @@ export default function BookingFasilitasView({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Tampilan Kartu Native Mobile (< md) */}
+        <div className="md:hidden divide-y divide-zinc-100">
+          {loading ? (
+            <div className="py-10 text-center text-xs text-zinc-400">
+              Memuat jadwal booking fasilitas...
+            </div>
+          ) : filteredList.length === 0 ? (
+            <div className="py-12 px-5 text-center space-y-1.5">
+              <p className="font-semibold text-sm text-zinc-800">Belum ada jadwal booking fasilitas</p>
+              <p className="text-xs text-zinc-500">
+                {isKepsek
+                  ? 'Jadwal peminjaman fasilitas dari Petugas Administrasi, unit, maupun tamu akan tampil di sini.'
+                  : 'Klik "Ajukan Booking" untuk menjadwalkan lapangan, aula, atau lab.'}
+              </p>
+            </div>
+          ) : (
+            filteredList.map((item) => (
+              <article key={`m-${item.id}`} className="p-4 space-y-2.5 bg-white">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-zinc-950 leading-snug">{item.fasilitas}</p>
+                    <p className="text-xs font-semibold text-zinc-700 inline-flex items-center gap-1 mt-0.5">
+                      <CalendarDays className="w-3.5 h-3.5 text-[#CD0B20] shrink-0" aria-hidden="true" />
+                      <span>{formatTanggalIndo(item.tgl_pemakaian)}</span>
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        · {item.jam_mulai || '--:--'}–{item.jam_selesai || '--:--'}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="shrink-0">{renderStatusBadge(item)}</div>
+                </div>
+
+                <div className="text-xs text-zinc-600 space-y-1">
+                  <p>
+                    <span className="font-semibold text-zinc-800">{item.pemohon}</span>
+                    {item.unit_pj && <span className="text-zinc-400"> · {item.unit_pj}</span>}
+                  </p>
+                  <p className="text-zinc-700 leading-relaxed">{item.keperluan}</p>
+                  {item.catatan_admin && (
+                    <p className="text-[11px] text-zinc-500 bg-zinc-50 border border-zinc-200/70 rounded-lg px-2.5 py-1.5">
+                      <span className="font-semibold text-zinc-700">Catatan:</span> {item.catatan_admin}
+                    </p>
+                  )}
+                </div>
+
+                {!isKepsek && canCrud && (
+                  <div className="pt-2 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(item.status_booking === 'Menunggu Verifikasi' ||
+                        item.status_booking === 'Daftar Tunggu' ||
+                        item.status_booking === 'Ditolak' ||
+                        item.status_booking === 'Dibatalkan') && (
+                        <button
+                          type="button"
+                          onClick={() => openDecisionModal(item, 'Disetujui')}
+                          className="inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white active:scale-95"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          ACC
+                        </button>
+                      )}
+                      {(item.status_booking === 'Menunggu Verifikasi' ||
+                        item.status_booking === 'Daftar Tunggu' ||
+                        item.status_booking === 'Disetujui') && (
+                        <button
+                          type="button"
+                          onClick={() => openDecisionModal(item, 'Ditolak')}
+                          className="inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-bold bg-red-50 text-[#CD0B20] border border-red-200 active:scale-95"
+                        >
+                          <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          Tolak
+                        </button>
+                      )}
+                      {item.status_booking === 'Disetujui' && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateBookingStatus(item, 'Selesai')}
+                          className="h-8 px-3 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 active:scale-95"
+                        >
+                          Selesai
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteBooking(item)}
+                      aria-label={`Hapus booking ${item.nomor_surat}`}
+                      className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center ml-auto"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">

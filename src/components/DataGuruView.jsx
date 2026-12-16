@@ -308,7 +308,7 @@ export default function DataGuruView({
       </div>
 
       {/* Ringkasan 4 Metrik Utama */}
-      <section className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden">
+      <section className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden">
         <div className="p-6">
           <p className="text-sm font-medium text-zinc-500">Total Guru &amp; Pimpinan</p>
           <p className="font-display text-3xl sm:text-[34px] font-bold text-zinc-950 tabular-nums mt-2 leading-none">
@@ -422,7 +422,103 @@ export default function DataGuruView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Tampilan Kartu Native Mobile (< md) */}
+        <div className="md:hidden divide-y divide-zinc-100">
+          {filteredList.length === 0 ? (
+            <div className="py-12 px-5 text-center text-zinc-500">
+              <UserCheck className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
+              <p className="font-medium text-sm text-zinc-700">Data guru tidak ditemukan</p>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Coba ubah kata kunci pencarian atau reset filter di atas.
+              </p>
+            </div>
+          ) : (
+            filteredList.map((guru) => (
+              <article key={`m-${guru.id}`} className="p-4 space-y-2.5 bg-white">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-zinc-950 leading-snug">{guru.nama}</p>
+                    <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
+                      NIP {guru.nip || '—'} · {guru.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki'}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10.5px] font-semibold shrink-0 ${getStatusBadgeClass(
+                      guru.status_kepegawaian
+                    )}`}
+                  >
+                    {guru.status_kepegawaian}
+                  </span>
+                </div>
+
+                <div className="text-xs text-zinc-700 space-y-0.5">
+                  <p className="font-medium">{guru.profesi || '—'}</p>
+                  {guru.posisi_struktural && (
+                    <p className="text-[11px] font-semibold text-[#CD0B20]">{guru.posisi_struktural}</p>
+                  )}
+                  {guru.no_hp && (
+                    <p className="font-mono text-[11px] text-zinc-500">HP: {guru.no_hp}</p>
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDetailTarget(guru)}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-zinc-700 bg-zinc-100 active:scale-95"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Detail</span>
+                  </button>
+
+                  {canCrud &&
+                    (confirmDeleteId === guru.id ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteGuru(guru);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="h-8 px-3 text-xs font-bold text-white bg-[#CD0B20] rounded-lg active:scale-95"
+                        >
+                          Ya, Hapus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="h-8 px-2.5 text-xs font-medium text-zinc-600 bg-zinc-100 rounded-lg"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(guru)}
+                          aria-label={`Edit ${guru.nama}`}
+                          className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-700 active:scale-95 inline-flex items-center justify-center"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(guru.id)}
+                          aria-label={`Hapus ${guru.nama}`}
+                          className="w-8 h-8 rounded-lg bg-red-50 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-zinc-50/80 border-b border-zinc-200/80 text-xs font-semibold text-zinc-500">

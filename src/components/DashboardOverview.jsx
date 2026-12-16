@@ -405,11 +405,11 @@ export default function DashboardOverview({
   ];
 
   return (
-    <div className="space-y-6">
-      {/* 1. Radiant Telkom Red Architectural Hero Banner — Senada dengan Beranda */}
+    <div className="space-y-4 sm:space-y-6">
+      {/* 1. Radiant Telkom Red Architectural Hero Banner — Ringkas Ala App Header di Mobile */}
       <section
         aria-label="Sambutan Administrasi Persuratan"
-        className="telkom-sheen animate-card-reveal relative rounded-[28px] overflow-hidden bg-[#CD0B20] text-white shadow-[0_24px_54px_-22px_rgba(160,8,24,0.52)]"
+        className="telkom-sheen animate-card-reveal relative rounded-[22px] sm:rounded-[28px] overflow-hidden bg-[#CD0B20] text-white shadow-[0_20px_48px_-20px_rgba(160,8,24,0.52)]"
       >
         {/* Latar Kaca Merah Telkom Bercahaya (Identik dengan Beranda) */}
         <img
@@ -435,45 +435,45 @@ export default function DashboardOverview({
           <circle cx="200" cy="200" r="85" stroke="currentColor" strokeWidth="1" />
         </svg>
 
-        <div className="relative z-10 px-6 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9 flex flex-col lg:flex-row lg:items-center justify-between gap-7">
-          <div className="space-y-4 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-md text-[11px] font-semibold tracking-wide text-white/95">
+        <div className="relative z-10 px-4 py-5 sm:px-8 sm:py-8 lg:px-10 lg:py-9 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-7">
+          <div className="space-y-3 sm:space-y-4 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-md text-[10.5px] sm:text-[11px] font-semibold tracking-wide text-white/95">
               <span className="w-2 h-2 rounded-full bg-[#FFE082] shadow-[0_0_8px_#FFE082]" aria-hidden="true" />
               <span>Tata Usaha Digital · {stats.currentMonthLabel}</span>
             </div>
 
             <div>
-              <h1 className="font-display text-2xl sm:text-[34px] font-extrabold tracking-tight leading-[1.12] drop-shadow-[0_4px_20px_rgba(90,0,10,0.3)]">
+              <h1 className="font-display text-xl sm:text-[34px] font-extrabold tracking-tight leading-[1.15] drop-shadow-[0_4px_20px_rgba(90,0,10,0.3)]">
                 <span className="text-white">Halo, </span>
                 <span className="bg-gradient-to-r from-[#FFF3C4] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
                   {user?.nama}
                 </span>
               </h1>
-              <p className="text-sm sm:text-[15px] text-white/90 mt-2 leading-relaxed max-w-xl">
+              <p className="text-xs sm:text-[15px] text-white/90 mt-1.5 sm:mt-2 leading-relaxed max-w-xl">
                 {user?.jabatan || user?.role || 'Petugas Administrasi'} — pantau surat keluar,
-                permintaan layanan siswa &amp; mahasiswa, serta arsip rekapitulasi secara tertib.
+                permintaan layanan siswa &amp; mahasiswa, serta tamu secara tertib.
               </p>
             </div>
 
             {canManageCrud && (
-              <div className="pt-1 flex flex-wrap items-center gap-3">
+              <div className="pt-0.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => onOpenAdd('keluar')}
-                  className="telkom-sheen group inline-flex items-center gap-3 h-11 pl-5 pr-1.5 rounded-full bg-white hover:bg-red-50 text-[#CD0B20] text-sm font-bold shadow-[0_14px_30px_-8px_rgba(85,0,10,0.45)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                  className="telkom-sheen group inline-flex items-center justify-between sm:justify-start gap-2 sm:gap-3 h-10 sm:h-11 pl-3.5 pr-1.5 sm:pl-5 sm:pr-1.5 rounded-full bg-white hover:bg-red-50 text-[#CD0B20] text-xs sm:text-sm font-bold shadow-[0_14px_30px_-8px_rgba(85,0,10,0.45)] active:scale-[0.98] sm:hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
                 >
-                  <span>Catat Surat Keluar</span>
-                  <span className="w-8 h-8 rounded-full bg-[#CD0B20] group-hover:bg-[#A8091A] text-white flex items-center justify-center transition-transform duration-200 group-hover:rotate-12 shrink-0">
-                    <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                  <span className="truncate">Surat Keluar</span>
+                  <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#CD0B20] group-hover:bg-[#A8091A] text-white flex items-center justify-center transition-transform duration-200 group-hover:rotate-12 shrink-0">
+                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onOpenAdd('masuk')}
-                  className="telkom-sheen inline-flex items-center gap-2 h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 border border-white/45 backdrop-blur-md text-white text-sm font-semibold hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                  className="telkom-sheen inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 sm:h-11 px-3.5 sm:px-5 rounded-full bg-white/15 hover:bg-white/25 border border-white/45 backdrop-blur-md text-white text-xs sm:text-sm font-semibold active:scale-[0.98] sm:hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
                   <span>Surat Masuk</span>
                 </button>
               </div>
@@ -509,8 +509,8 @@ export default function DashboardOverview({
         </div>
       </section>
 
-      {/* 2. Empat Kartu Ringkasan Berseni — Efek Kaca Translusen + Stagger Reveal + Kilau Hover */}
-      <section aria-label="Ringkasan Persuratan" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+      {/* 2. Empat Kartu Ringkasan 2x2 Padat di Mobile (Ala Super-App) + 4 Kolom di Desktop */}
+      <section aria-label="Ringkasan Persuratan" className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
         {metricCards.map((card, index) => {
           const Icon = card.icon;
           return (
@@ -518,31 +518,31 @@ export default function DashboardOverview({
               key={card.id}
               type="button"
               onClick={card.onClick}
-              className={`telkom-glass-card telkom-interactive-card telkom-sheen animate-card-reveal animate-stagger-${index + 1} group relative overflow-hidden rounded-2xl border border-zinc-200/80 p-5 sm:p-6 text-left shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] hover:shadow-[0_22px_42px_-16px_rgba(205,11,32,0.26)] hover:border-red-200/90 flex flex-col justify-between cursor-pointer`}
+              className={`telkom-glass-card telkom-interactive-card telkom-sheen animate-card-reveal animate-stagger-${index + 1} group relative overflow-hidden rounded-2xl border border-zinc-200/80 p-3.5 sm:p-6 text-left shadow-[0_10px_26px_-18px_rgba(15,23,42,0.14)] hover:shadow-[0_22px_42px_-16px_rgba(205,11,32,0.26)] hover:border-red-200/90 active:scale-[0.98] flex flex-col justify-between cursor-pointer`}
             >
               <CardArcDecoration />
 
-              <div className="relative z-10 flex items-center justify-between gap-3">
-                <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-50 to-rose-100/70 border border-red-100 text-[#CD0B20] group-hover:from-[#CD0B20] group-hover:to-[#B5081B] group-hover:text-white group-hover:border-[#CD0B20] group-hover:scale-105 group-hover:-rotate-3 flex items-center justify-center transition-all duration-200 shrink-0 shadow-xs">
-                  <Icon className="w-5 h-5" aria-hidden="true" />
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-red-50 to-rose-100/70 border border-red-100 text-[#CD0B20] group-hover:from-[#CD0B20] group-hover:to-[#B5081B] group-hover:text-white group-hover:border-[#CD0B20] group-hover:scale-105 group-hover:-rotate-3 flex items-center justify-center transition-all duration-200 shrink-0 shadow-xs">
+                  <Icon className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                 </span>
-                <span className="w-8 h-8 rounded-full bg-zinc-50 group-hover:bg-red-50 text-zinc-400 group-hover:text-[#CD0B20] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 flex items-center justify-center transition-all duration-200">
-                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-zinc-50 group-hover:bg-red-50 text-zinc-400 group-hover:text-[#CD0B20] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 flex items-center justify-center transition-all duration-200">
+                  <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                 </span>
               </div>
 
-              <div className="relative z-10 mt-5">
-                <p className="text-xs font-semibold text-zinc-500 group-hover:text-[#CD0B20] transition-colors">
+              <div className="relative z-10 mt-3 sm:mt-5">
+                <p className="text-[11px] sm:text-xs font-semibold text-zinc-500 group-hover:text-[#CD0B20] transition-colors truncate">
                   {card.label}
                 </p>
-                <p className="font-display text-3xl sm:text-[34px] font-extrabold text-zinc-950 tabular-nums mt-1.5 leading-none">
+                <p className="font-display text-2xl sm:text-[34px] font-extrabold text-zinc-950 tabular-nums mt-1 sm:mt-1.5 leading-none">
                   {loading ? '—' : card.value}
                 </p>
               </div>
 
-              <div className="relative z-10 mt-4 pt-3 border-t border-zinc-100">
+              <div className="relative z-10 mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-zinc-100">
                 <p
-                  className={`text-xs truncate tabular-nums ${
+                  className={`text-[10.5px] sm:text-xs truncate tabular-nums ${
                     card.highlightDetail ? 'font-semibold text-[#CD0B20]' : 'text-zinc-500'
                   }`}
                 >
@@ -578,7 +578,7 @@ export default function DashboardOverview({
               <div
                 role="tablist"
                 aria-label="Filter kategori tamu"
-                className="inline-flex flex-wrap items-center p-1 rounded-full bg-zinc-100/90 border border-zinc-200/60"
+                className="flex items-center p-1 rounded-full bg-zinc-100/90 border border-zinc-200/60 overflow-x-auto no-scrollbar max-w-full"
               >
                 {[
                   { id: 'all', label: 'Semua', count: guestCategoryCounts.all },
