@@ -640,8 +640,15 @@ export function buildUnifiedRekapRecords({
   // 3. Permintaan Surat (Siswa & Alumni, Mahasiswa) & Layanan Tamu / Pengajuan Guru
   for (const t of guestTickets) {
     if (!t) continue;
-    // Skip facility booking tickets from letter recapitulation
-    if (t.jenis_layanan === 'Peminjaman Fasilitas' || t.fasilitas) continue;
+    // Skip facility booking & walk-in Buku Tamu records from official letter recapitulation
+    if (
+      t.jenis_layanan === 'Peminjaman Fasilitas' ||
+      t.fasilitas ||
+      t.is_buku_tamu === true ||
+      t.jenis_layanan === 'Buku Tamu'
+    ) {
+      continue;
+    }
 
     const isPermintaanSurat =
       t.kategori_pemohon === 'siswa-alumni' || t.kategori_pemohon === 'mahasiswa';

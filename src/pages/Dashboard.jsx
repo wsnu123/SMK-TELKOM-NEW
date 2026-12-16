@@ -1959,6 +1959,40 @@ export default function Dashboard({
     }
   };
 
+  const handleCreateGuestLog = async (payload) => {
+    if (!canManageCrud) return null;
+    try {
+      const kodeTiket = generateResiCode('TAMU', guestTickets);
+      const saved = await createCollectionItem('permohonan_tamu', {
+        id: kodeTiket,
+        kode_tiket: kodeTiket,
+        kategori_pemohon: payload.kategori_pemohon || 'tamu',
+        jenis_layanan: 'Buku Tamu',
+        is_buku_tamu: true,
+        nama_pengirim: String(payload.nama_pengirim || '').trim(),
+        kontak: String(payload.kontak || '').trim(),
+        instansi: String(payload.instansi || '').trim() || 'Tamu Umum',
+        unit_tujuan: payload.unit_tujuan || 'Umum/UM',
+        perihal: String(payload.perihal || '').trim(),
+        status_tiket: payload.status_tiket || 'Selesai',
+        catatan_admin: null,
+        nomor_registrasi: null,
+        created_by: user?.nip || '',
+      });
+      if (saved) {
+        mutationEpochRef.current += 1;
+        lastDynamicSyncRef.current = Date.now();
+        setGuestTickets((prev) => [saved, ...prev.filter((t) => String(t.id) !== String(saved.id))]);
+      }
+      showToast('success', `Data tamu "${payload.nama_pengirim}" berhasil dicatat permanen.`);
+      return saved;
+    } catch (error) {
+      console.error('Gagal mencatat ringkasan tamu:', error);
+      showToast('error', error?.message || 'Gagal mencatat data tamu.');
+      throw error;
+    }
+  };
+
   const handleDeleteGuestTicket = async (ticket) => {
     const snapshot = guestTickets;
     const targetId = String(ticket.id || ticket.kode_tiket);
@@ -3160,6 +3194,8 @@ export default function Dashboard({
                 onOpenAdd={handleOpenAdd}
                 onNavigate={handleNavigate}
                 onOpenBookUnit={handleOpenBookUnit}
+                onCreateGuestLog={handleCreateGuestLog}
+                onDeleteGuestTicket={handleDeleteGuestTicket}
               />
             ) : activeView === 'rekapitulasi' ? (
               <RekapitulasiView

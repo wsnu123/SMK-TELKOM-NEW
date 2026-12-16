@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -9,9 +9,17 @@ import {
   GraduationCap,
   Inbox,
   Layers,
+  Loader2,
+  MessageCircle,
+  Phone,
   Plus,
+  Search,
   Send,
+  Trash2,
   UserCheck,
+  UserPlus,
+  Users,
+  X,
 } from 'lucide-react';
 
 const HERO_EXECUTIVE_BG_IMG = '/src/assets/images/telkom_hero_executive_red_1796653532446.jpg';
@@ -49,13 +57,41 @@ function CardArcDecoration() {
   );
 }
 
+function formatWhatsAppHref(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  if (digits.startsWith('0')) return `https://wa.me/62${digits.slice(1)}`;
+  if (digits.startsWith('62')) return `https://wa.me/${digits}`;
+  return `https://wa.me/${digits}`;
+}
+
+function getGuestCategoryMeta(kategori) {
+  if (kategori === 'siswa-alumni') {
+    return {
+      id: 'siswa-alumni',
+      label: 'Siswa & Alumni',
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-200/80',
+    };
+  }
+  if (kategori === 'mahasiswa') {
+    return {
+      id: 'mahasiswa',
+      label: 'Mahasiswa',
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+    };
+  }
+  return {
+    id: 'tamu',
+    label: 'Tamu Umum',
+    badgeClass: 'bg-red-50 text-[#CD0B20] border-red-200/80',
+  };
+}
+
 export default function DashboardOverview({
   user,
   loading,
   stats,
   canManageCrud,
-  dashboardBookTab,
-  setDashboardBookTab,
   suratMasukList = [],
   suratKeluarList = [],
   pengantarLombaList = [],
@@ -66,13 +102,26 @@ export default function DashboardOverview({
   dataSiswaList = [],
   dataSiswaIndividuList = [],
   dataGuruList = [],
-  nextAutoNomorMasuk,
   nextAutoNomorKeluar,
   formatTanggalIndo,
   onOpenAdd,
   onNavigate,
   onOpenBookUnit,
+  onCreateGuestLog,
+  onDeleteGuestTicket,
 }) {
+  const [guestCategoryFilter, setGuestCategoryFilter] = useState('all');
+  const [guestSearch, setGuestSearch] = useState('');
+  const [showAddGuestForm, setShowAddGuestForm] = useState(false);
+  const [savingGuest, setSavingGuest] = useState(false);
+  const [guestForm, setGuestForm] = useState({
+    nama_pengirim: '',
+    kontak: '',
+    instansi: '',
+    kategori_pemohon: 'tamu',
+    perihal: '',
+  });
+  const [guestFormError, setGuestFormError] = useState('');
   // Gabungkan semua jenis Surat Keluar agar angka & daftar terbaru selalu akurat
   const combinedSuratKeluar = useMemo(() => {
     const tugas = (suratKeluarList || []).map((item) => ({
@@ -208,33 +257,113 @@ export default function DashboardOverview({
     return (dataSiswaList || []).reduce((acc, r) => acc + Number(r?.jumlah || 0), 0);
   }, [dataSiswaIndividuList, dataSiswaList]);
 
-  const activeTab =
-    dashboardBookTab === 'masuk' || dashboardBookTab === 'permintaan' ? dashboardBookTab : 'keluar';
+  // Ringkasan semua tamu eksternal (Tamu Umum, Siswa & Alumni, Mahasiswa) beserta no. HP & keperluan
+  const allGuestEntries = useMemo(() => {
+    return (guestTickets || [])
+      .filter((t) => t && t.kategori_pemohon !== 'guru')
+      .map((t) => {
+        const catMeta = getGuestCategoryMeta(t.kategori_pemohon);
+        const rawDate = t.created_at ? String(t.created_at).slice(0, 10) : '';
+        const phoneText = String(t.kontak || '').trim();
+        return {
+          key: `guest-${t.id || t.kode_tiket}`,
+          id: t.id || t.kode_tiket,
+          raw: t,
+          nama: String(t.nama_pengirim || 'Tamu').trim(),
+          instansi: String(t.instansi || '').trim(),
+          kontak: phoneText,
+          waHref: formatWhatsAppHref(phoneText),
+          kategori: catMeta.id,
+          kategoriLabel: catMeta.label,
+          kategoriClass: catMeta.badgeClass,
+          jenisLayanan: String(t.jenis_layanan || 'Kunjungan Tamu').trim(),
+          keperluan: String(t.perihal || t.jenis_layanan || '-').trim(),
+          tanggal: rawDate,
+          status: t.status_tiket || 'Diajukan',
+          kodeTiket: t.kode_tiket || '',
+          isPermintaanSurat:
+            t.kategori_pemohon === 'siswa-alumni' || t.kategori_pemohon === 'mahasiswa',
+          sortTs: getSortTimestamp(t),
+        };
+      })
+      .sort((a, b) => b.sortTs - a.sortTs);
+  }, [guestTickets]);
 
-  const recentFeed = useMemo(() => {
-    if (activeTab === 'masuk') {
-      return pureSuratMasuk.slice(0, 6).map((item) => ({
-        key: `masuk-${item.id}`,
-        typeLabel: 'Surat Masuk',
-        perihal: item.perihal || 'Surat Masuk Dinas',
-        nomor: item.nomor_surat || '',
-        pihak: item.asal_surat || String(item.unit_pengirim || '').split('/')[0] || 'Instansi',
-        tanggal: item.tgl_surat_masuk || item.tgl_surat || '',
-        status: item.status_surat || 'Diterima',
-        targetView: 'agenda-masuk',
-      }));
+  const guestCategoryCounts = useMemo(() => {
+    let tamu = 0;
+    let siswaAlumni = 0;
+    let mahasiswa = 0;
+    let todayCount = 0;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    for (const item of allGuestEntries) {
+      if (item.kategori === 'siswa-alumni') siswaAlumni += 1;
+      else if (item.kategori === 'mahasiswa') mahasiswa += 1;
+      else tamu += 1;
+      if (item.tanggal === todayStr) todayCount += 1;
     }
-    if (activeTab === 'permintaan') {
-      return permintaanItems.slice(0, 6).map((item) => ({
-        ...item,
-        targetView: 'permintaan-surat',
-      }));
+    return {
+      all: allGuestEntries.length,
+      tamu,
+      siswaAlumni,
+      mahasiswa,
+      todayCount,
+    };
+  }, [allGuestEntries]);
+
+  const filteredGuestEntries = useMemo(() => {
+    const q = guestSearch.trim().toLowerCase();
+    return allGuestEntries
+      .filter((item) => {
+        if (guestCategoryFilter !== 'all' && item.kategori !== guestCategoryFilter) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          item.nama.toLowerCase().includes(q) ||
+          item.kontak.toLowerCase().includes(q) ||
+          item.instansi.toLowerCase().includes(q) ||
+          item.keperluan.toLowerCase().includes(q) ||
+          item.jenisLayanan.toLowerCase().includes(q) ||
+          item.kodeTiket.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 12);
+  }, [allGuestEntries, guestCategoryFilter, guestSearch]);
+
+  const handleSubmitQuickGuest = async (e) => {
+    e.preventDefault();
+    if (!onCreateGuestLog) return;
+    const nama = guestForm.nama_pengirim.trim();
+    const kontak = guestForm.kontak.trim();
+    const keperluan = guestForm.perihal.trim();
+    if (!nama || !kontak || !keperluan) {
+      setGuestFormError('Nama tamu, nomor HP, dan keperluan wajib diisi.');
+      return;
     }
-    return combinedSuratKeluar.slice(0, 6).map((item) => ({
-      ...item,
-      targetView: 'agenda-keluar',
-    }));
-  }, [activeTab, pureSuratMasuk, permintaanItems, combinedSuratKeluar]);
+    setGuestFormError('');
+    setSavingGuest(true);
+    try {
+      await onCreateGuestLog({
+        nama_pengirim: nama,
+        kontak,
+        instansi: guestForm.instansi.trim() || 'Tamu Umum',
+        kategori_pemohon: guestForm.kategori_pemohon || 'tamu',
+        perihal: keperluan,
+      });
+      setGuestForm({
+        nama_pengirim: '',
+        kontak: '',
+        instansi: '',
+        kategori_pemohon: 'tamu',
+        perihal: '',
+      });
+      setShowAddGuestForm(false);
+    } catch {
+      // Toast error sudah ditampilkan oleh Dashboard
+    } finally {
+      setSavingGuest(false);
+    }
+  };
 
   const metricCards = [
     {
@@ -425,41 +554,47 @@ export default function DashboardOverview({
         })}
       </section>
 
-      {/* 3. Ruang Kerja Utama — 12 Kolom Seimbang (8 Aktivitas Terbaru + 4 Antrean & Direktori) */}
+      {/* 3. Ruang Kerja Utama — 12 Kolom Seimbang (8 Ringkasan Tamu + 4 Antrean & Direktori) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-        {/* Kiri (8 Kolom): Aktivitas Surat Terbaru */}
+        {/* Kiri (8 Kolom): Ringkasan Tamu (Nama, No. HP, Keperluan / Ringkasan) */}
         <section
-          aria-label="Aktivitas Surat Terbaru"
+          aria-label="Ringkasan Tamu"
           className="lg:col-span-8 telkom-glass-card animate-card-reveal animate-stagger-3 rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden"
         >
-          <div className="px-5 sm:px-6 py-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-3.5">
-            <div className="flex flex-wrap items-center gap-3.5 sm:gap-4">
+          <div className="px-5 sm:px-6 py-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <div className="flex items-center gap-2.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#CD0B20] ring-4 ring-red-50" aria-hidden="true" />
-                <h2 className="font-display text-base font-bold text-zinc-950">
-                  Aktivitas Surat Terbaru
-                </h2>
+                <div>
+                  <h2 className="font-display text-base font-bold text-zinc-950 leading-tight">
+                    Ringkasan Tamu
+                  </h2>
+                  <p className="text-[11px] text-zinc-500">
+                    Nama, nomor HP/WA, dan keperluan tamu terbaru
+                  </p>
+                </div>
               </div>
 
               <div
                 role="tablist"
-                aria-label="Kategori surat terbaru"
-                className="inline-flex items-center p-1 rounded-full bg-zinc-100/90 border border-zinc-200/60"
+                aria-label="Filter kategori tamu"
+                className="inline-flex flex-wrap items-center p-1 rounded-full bg-zinc-100/90 border border-zinc-200/60"
               >
                 {[
-                  { id: 'keluar', label: 'Keluar', count: combinedSuratKeluar.length },
-                  { id: 'permintaan', label: 'Permintaan', count: permintaanItems.length },
-                  { id: 'masuk', label: 'Masuk', count: pureSuratMasuk.length },
+                  { id: 'all', label: 'Semua', count: guestCategoryCounts.all },
+                  { id: 'tamu', label: 'Tamu', count: guestCategoryCounts.tamu },
+                  { id: 'siswa-alumni', label: 'Siswa/Alumni', count: guestCategoryCounts.siswaAlumni },
+                  { id: 'mahasiswa', label: 'Mahasiswa', count: guestCategoryCounts.mahasiswa },
                 ].map((tab) => {
-                  const selected = activeTab === tab.id;
+                  const selected = guestCategoryFilter === tab.id;
                   return (
                     <button
                       key={tab.id}
                       type="button"
                       role="tab"
                       aria-selected={selected}
-                      onClick={() => setDashboardBookTab(tab.id)}
-                      className={`px-3 py-1 rounded-full text-xs transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
+                      onClick={() => setGuestCategoryFilter(tab.id)}
+                      className={`px-2.5 py-1 rounded-full text-xs transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
                         selected
                           ? 'bg-white text-[#CD0B20] font-bold shadow-xs'
                           : 'text-zinc-600 hover:text-zinc-950 font-medium'
@@ -479,103 +614,434 @@ export default function DashboardOverview({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                activeTab === 'permintaan'
-                  ? onNavigate('permintaan-surat')
-                  : onOpenBookUnit(activeTab === 'masuk' ? 'agenda-masuk' : 'agenda-keluar', 'ALL')
-              }
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#CD0B20] hover:text-[#A8091A] whitespace-nowrap cursor-pointer"
-            >
-              <span>Lihat semua</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-2.5">
+              {canManageCrud && onCreateGuestLog && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddGuestForm((prev) => !prev);
+                    setGuestFormError('');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    showAddGuestForm
+                      ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                      : 'bg-[#CD0B20] text-white hover:bg-[#A8091A] shadow-xs'
+                  }`}
+                >
+                  {showAddGuestForm ? (
+                    <>
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tutup</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Catat Tamu</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('permintaan-surat')}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#CD0B20] hover:text-[#A8091A] whitespace-nowrap cursor-pointer"
+              >
+                <span>Lihat semua</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
-          {recentFeed.length === 0 ? (
-            <div className="px-6 py-16 text-center space-y-2">
+          {/* Form Cepat Catat Tamu Langsung (Walk-in) */}
+          {showAddGuestForm && canManageCrud && onCreateGuestLog && (
+            <form
+              onSubmit={handleSubmitQuickGuest}
+              className="px-5 sm:px-6 py-4 bg-rose-50/45 border-b border-red-100 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-zinc-900">
+                  Catat Ringkasan Tamu Baru
+                </p>
+                <span className="text-[11px] text-zinc-500">
+                  Tersimpan otomatis ke database cloud
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                    Nama Tamu <span className="text-[#CD0B20]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={guestForm.nama_pengirim}
+                    onChange={(e) =>
+                      setGuestForm((prev) => ({ ...prev, nama_pengirim: e.target.value }))
+                    }
+                    placeholder="Nama lengkap tamu"
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                    Nomor HP / WA <span className="text-[#CD0B20]">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={guestForm.kontak}
+                    onChange={(e) =>
+                      setGuestForm((prev) => ({ ...prev, kontak: e.target.value }))
+                    }
+                    placeholder="Contoh: 081234567890"
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-zinc-200 text-xs font-mono text-zinc-900 placeholder:text-zinc-400 placeholder:font-sans focus:outline-none focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                    Instansi / Asal (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={guestForm.instansi}
+                    onChange={(e) =>
+                      setGuestForm((prev) => ({ ...prev, instansi: e.target.value }))
+                    }
+                    placeholder="Orang Tua Siswa / Instansi / Kampus"
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                    Kategori Tamu
+                  </label>
+                  <select
+                    value={guestForm.kategori_pemohon}
+                    onChange={(e) =>
+                      setGuestForm((prev) => ({ ...prev, kategori_pemohon: e.target.value }))
+                    }
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100"
+                  >
+                    <option value="tamu">Tamu Umum / Instansi</option>
+                    <option value="siswa-alumni">Siswa &amp; Alumni</option>
+                    <option value="mahasiswa">Mahasiswa</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                    Keperluan / Ringkasan <span className="text-[#CD0B20]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={guestForm.perihal}
+                    onChange={(e) =>
+                      setGuestForm((prev) => ({ ...prev, perihal: e.target.value }))
+                    }
+                    placeholder="Contoh: Legalisir ijazah, koordinasi kunjungan industri, bertemu Waka Humas..."
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100"
+                  />
+                </div>
+              </div>
+
+              {guestFormError && (
+                <p className="text-xs font-semibold text-[#CD0B20]">{guestFormError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddGuestForm(false)}
+                  className="px-3.5 py-1.5 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingGuest}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#CD0B20] hover:bg-[#A8091A] disabled:opacity-60 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  {savingGuest ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>Simpan Tamu</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Pencarian Ringkas Tamu */}
+          {allGuestEntries.length > 0 && (
+            <div className="px-5 sm:px-6 py-2.5 border-b border-zinc-100 bg-zinc-50/40">
+              <div className="relative">
+                <Search
+                  className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={guestSearch}
+                  onChange={(e) => setGuestSearch(e.target.value)}
+                  placeholder="Cari nama tamu, nomor HP, instansi, atau keperluan..."
+                  aria-label="Cari ringkasan tamu"
+                  className="w-full h-8 pl-8 pr-3 rounded-xl bg-white border border-zinc-200/90 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100"
+                />
+              </div>
+            </div>
+          )}
+
+          {filteredGuestEntries.length === 0 ? (
+            <div className="px-6 py-14 text-center space-y-2.5">
               <div className="w-12 h-12 mx-auto rounded-2xl bg-red-50 border border-red-100 text-[#CD0B20] flex items-center justify-center">
-                {activeTab === 'masuk' ? (
-                  <Inbox className="w-5 h-5" aria-hidden="true" />
-                ) : activeTab === 'permintaan' ? (
-                  <FileText className="w-5 h-5" aria-hidden="true" />
-                ) : (
-                  <Send className="w-5 h-5" aria-hidden="true" />
-                )}
+                <Users className="w-5 h-5" aria-hidden="true" />
               </div>
               <p className="text-sm font-bold text-zinc-900">
-                Belum ada {activeTab === 'masuk' ? 'surat masuk' : activeTab === 'permintaan' ? 'permintaan surat' : 'surat keluar'}
+                {allGuestEntries.length === 0
+                  ? 'Belum ada data tamu tercatat'
+                  : 'Tidak ada tamu yang cocok dengan pencarian'}
               </p>
-              <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-                Data surat terbaru yang diajukan atau dicatat akan langsung tampil rapi di sini.
+              <p className="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
+                {allGuestEntries.length === 0
+                  ? 'Tamu yang mengisi Portal Layanan Tamu atau dicatat langsung oleh admin (nama, no. HP, dan keperluan) akan langsung tampil rapi di sini.'
+                  : 'Coba ubah kata kunci pencarian atau pilih tab kategori "Semua".'}
               </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-zinc-100">
-              {recentFeed.map((item) => (
-                <li key={item.key}>
+              {allGuestEntries.length === 0 && canManageCrud && onCreateGuestLog && !showAddGuestForm && (
+                <div className="pt-1">
                   <button
                     type="button"
-                    onClick={() => onNavigate(item.targetView)}
-                    className="group relative w-full px-5 sm:px-6 py-4 text-left hover:bg-rose-50/35 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                    onClick={() => setShowAddGuestForm(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#CD0B20] hover:bg-[#A8091A] text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
                   >
-                    <span
-                      className="absolute left-0 inset-y-2 w-1 rounded-r-full bg-[#CD0B20] opacity-0 group-hover:opacity-100 transition-opacity"
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 text-[#CD0B20] border border-red-100 text-[11px] font-bold">
-                          {item.typeLabel}
-                        </span>
-                        {item.nomor ? (
-                          <span className="font-mono text-[11px] font-medium text-zinc-600 bg-zinc-100/90 px-2 py-0.5 rounded-md">
-                            {item.nomor}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] italic text-zinc-400">Belum bernomor</span>
+                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Catat Tamu Pertama</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Tabel Desktop: Nama, Nomor HP/WA, Keperluan / Ringkasan */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-zinc-100 bg-zinc-50/70 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                      <th className="py-2.5 pl-6 pr-3 w-[28%]">Nama Tamu</th>
+                      <th className="py-2.5 px-3 w-[23%]">Nomor HP / WA</th>
+                      <th className="py-2.5 px-3">Keperluan / Ringkasan</th>
+                      <th className="py-2.5 pl-3 pr-6 text-right w-[110px]">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {filteredGuestEntries.map((item) => (
+                      <tr
+                        key={item.key}
+                        className="group hover:bg-rose-50/35 transition-colors align-top"
+                      >
+                        <td className="py-3.5 pl-6 pr-3">
+                          <div className="space-y-1">
+                            <p className="text-sm font-bold text-zinc-950 leading-snug">
+                              {item.nama}
+                            </p>
+                            {item.instansi && (
+                              <p className="text-[11px] text-zinc-500 leading-snug line-clamp-1">
+                                {item.instansi}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold ${item.kategoriClass}`}
+                              >
+                                {item.kategoriLabel}
+                              </span>
+                              {item.tanggal && (
+                                <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+                                  {formatTanggalIndo(item.tanggal)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-3">
+                          <div className="space-y-1.5">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-zinc-800">
+                              <Phone className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                              <span className="break-all">{item.kontak || '-'}</span>
+                            </div>
+                            {item.waHref && (
+                              <div>
+                                <a
+                                  href={item.waHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold transition-colors"
+                                >
+                                  <MessageCircle className="w-3 h-3" aria-hidden="true" />
+                                  <span>Chat WA</span>
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-3">
+                          <div className="space-y-1">
+                            {item.jenisLayanan && item.jenisLayanan !== 'Buku Tamu' && (
+                              <p className="text-[11px] font-bold text-[#CD0B20]">
+                                {item.jenisLayanan}
+                              </p>
+                            )}
+                            <p className="text-xs text-zinc-700 leading-relaxed line-clamp-2">
+                              {item.keperluan}
+                            </p>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 pl-3 pr-6 text-right">
+                          <div className="inline-flex flex-col items-end gap-1.5">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${getStatusPillClass(
+                                item.status
+                              )}`}
+                            >
+                              {item.status}
+                            </span>
+
+                            <div className="inline-flex items-center gap-1">
+                              {item.isPermintaanSurat && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigate('permintaan-surat')}
+                                  title="Buka di Permintaan Surat"
+                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold text-zinc-600 hover:text-[#CD0B20] hover:bg-red-50 transition-colors cursor-pointer"
+                                >
+                                  Proses
+                                </button>
+                              )}
+                              {canManageCrud && onDeleteGuestTicket && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteGuestTicket(item.raw)}
+                                  title={`Hapus data tamu ${item.nama}`}
+                                  aria-label={`Hapus data tamu ${item.nama}`}
+                                  className="w-7 h-7 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Kartu Mobile: Nama, Nomor HP/WA, Keperluan / Ringkasan */}
+              <ul className="sm:hidden divide-y divide-zinc-100">
+                {filteredGuestEntries.map((item) => (
+                  <li key={item.key} className="px-5 py-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-zinc-950 truncate">{item.nama}</p>
+                        {item.instansi && (
+                          <p className="text-xs text-zinc-500 truncate">{item.instansi}</p>
                         )}
                       </div>
-
-                      <p className="text-sm font-bold text-zinc-950 group-hover:text-[#CD0B20] transition-colors leading-snug line-clamp-1">
-                        {item.perihal}
-                      </p>
-
-                      <p className="text-xs text-zinc-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="font-medium text-zinc-700">{item.pihak}</span>
-                        {item.tanggal && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums text-zinc-400">
-                              {formatTanggalIndo(item.tanggal)}
-                            </span>
-                          </>
-                        )}
-                      </p>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 ${getStatusPillClass(
+                          item.status
+                        )}`}
+                      >
+                        {item.status}
+                      </span>
                     </div>
 
-                    <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 self-start sm:self-center ${getStatusPillClass(
-                        item.status
-                      )}`}
-                    >
-                      {item.status}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1 font-mono font-semibold text-zinc-800 bg-zinc-100 px-2 py-0.5 rounded-md">
+                        <Phone className="w-3 h-3 text-zinc-500" aria-hidden="true" />
+                        {item.kontak || '-'}
+                      </span>
+                      {item.waHref && (
+                        <a
+                          href={item.waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold"
+                        >
+                          <MessageCircle className="w-3 h-3" aria-hidden="true" />
+                          <span>WA</span>
+                        </a>
+                      )}
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold ${item.kategoriClass}`}
+                      >
+                        {item.kategoriLabel}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-zinc-700 leading-relaxed">
+                      {item.jenisLayanan && item.jenisLayanan !== 'Buku Tamu' && (
+                        <span className="font-bold text-[#CD0B20] mr-1.5">
+                          {item.jenisLayanan}:
+                        </span>
+                      )}
+                      <span>{item.keperluan}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 text-[11px] text-zinc-400">
+                      <span className="font-mono tabular-nums">
+                        {item.tanggal ? formatTanggalIndo(item.tanggal) : ''}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {item.isPermintaanSurat && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('permintaan-surat')}
+                            className="font-bold text-[#CD0B20]"
+                          >
+                            Proses →
+                          </button>
+                        )}
+                        {canManageCrud && onDeleteGuestTicket && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteGuestTicket(item.raw)}
+                            aria-label={`Hapus data tamu ${item.nama}`}
+                            className="text-zinc-400 hover:text-[#CD0B20]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
 
-          {activeTab !== 'permintaan' && (
-            <div className="px-5 sm:px-6 py-3 bg-gradient-to-r from-zinc-50 via-white to-rose-50/40 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-zinc-500 font-medium">Nomor agenda otomatis berikutnya</span>
-              <span className="font-mono font-bold text-zinc-800 bg-white border border-zinc-200/80 px-2.5 py-1 rounded-lg">
-                {activeTab === 'masuk' ? nextAutoNomorMasuk : nextAutoNomorKeluar}
-              </span>
-            </div>
-          )}
+          <div className="px-5 sm:px-6 py-3 bg-gradient-to-r from-zinc-50 via-white to-rose-50/40 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-zinc-500 font-medium tabular-nums">
+              Menampilkan <strong className="text-zinc-800">{filteredGuestEntries.length}</strong> dari{' '}
+              <strong className="text-zinc-800">{allGuestEntries.length}</strong> tamu · Hari ini:{' '}
+              <strong className="text-[#CD0B20]">{guestCategoryCounts.todayCount}</strong>
+            </span>
+            <span className="font-mono font-bold text-zinc-700 bg-white border border-zinc-200/80 px-2.5 py-1 rounded-lg text-[11px]">
+              Next: {nextAutoNomorKeluar || 'SMKTEL.001'}
+            </span>
+          </div>
         </section>
 
         {/* Kanan (4 Kolom): Satu Panel Terpadu Antrean & Direktori */}
