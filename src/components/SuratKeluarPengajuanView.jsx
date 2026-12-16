@@ -274,6 +274,8 @@ export default function SuratKeluarPengajuanView({
   // Pemilah tab khusus Waka: Pantauan Pengajuan Karyawan (read-only) vs Pengajuan Saya
   const [wakaViewTab, setWakaViewTab] = useState('pantauan');
   const [detailMonitorTarget, setDetailMonitorTarget] = useState(null);
+  const isRegularEmployee = !canManageCrud && !isWaka;
+  const [mobileEmployeeTab, setMobileEmployeeTab] = useState('buat'); // 'buat' | 'riwayat'
 
   // Form Pengajuan (Role Karyawan / Non-Petugas Administrasi)
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
@@ -792,6 +794,7 @@ export default function SuratKeluarPengajuanView({
       setJamMulai('08:00');
       setJamSelesai('12:00');
       setJamSampaiSelesai(false);
+      if (isRegularEmployee) setMobileEmployeeTab('riwayat');
     } finally {
       setIsSubmittingForm(false);
     }
@@ -1614,7 +1617,7 @@ export default function SuratKeluarPengajuanView({
   };
 
   return (
-    <div className="space-y-8">
+    <div className={isRegularEmployee ? 'space-y-4 lg:space-y-8' : 'space-y-8'}>
       <datalist id="sk-time-presets">
         {TIME_PRESET_OPTIONS.map((t) => (
           <option key={t} value={t} />
@@ -1623,7 +1626,11 @@ export default function SuratKeluarPengajuanView({
       {/* Baris Judul & Breadcrumb */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+          <div
+            className={`${
+              isRegularEmployee ? 'hidden lg:flex' : 'flex'
+            } items-center gap-1.5 text-xs text-zinc-500`}
+          >
             <button
               type="button"
               onClick={() => onNavigate(defaultHomeView)}
@@ -1636,13 +1643,22 @@ export default function SuratKeluarPengajuanView({
           </div>
 
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
-            {canManageCrud
-              ? 'Surat Keluar'
-              : isWakaMonitorMode
-              ? 'Surat Keluar & Pantauan Waka'
-              : 'Pengajuan Surat Keluar'}
+            {canManageCrud ? (
+              'Surat Keluar'
+            ) : isWakaMonitorMode ? (
+              'Surat Keluar & Pantauan Waka'
+            ) : (
+              <>
+                <span className="lg:hidden">Surat Tugas</span>
+                <span className="hidden lg:inline">Pengajuan Surat Keluar</span>
+              </>
+            )}
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <p
+            className={`${
+              isRegularEmployee ? 'hidden lg:block' : 'block'
+            } text-sm text-zinc-500 mt-1`}
+          >
             {canManageCrud
               ? 'Kelola pengajuan Surat Tugas, Surat Pengantar Lomba/Kegiatan Siswa, dan Surat Dispen Siswa secara terpilah, terbitkan nomor resmi, dan cetak dokumen.'
               : isWakaMonitorTab
@@ -2477,10 +2493,75 @@ export default function SuratKeluarPengajuanView({
       ) : (
         <>
 
+      {/* Ringkasan Mobile Sederhana & Ramah Lansia (Khusus Karyawan Biasa) */}
+      {isRegularEmployee && (
+        <div className="lg:hidden space-y-3">
+          <section
+            aria-label="Ringkasan Surat Saya"
+            className="bg-white rounded-2xl border border-zinc-200 grid grid-cols-3 divide-x divide-zinc-200 py-3.5 text-center shadow-xs"
+          >
+            <div>
+              <p className="text-[13px] font-semibold text-zinc-600">Total</p>
+              <p className="font-display text-[26px] font-bold text-zinc-950 tabular-nums leading-tight mt-0.5">
+                {loading ? '—' : metrics.total}
+              </p>
+            </div>
+            <div>
+              <p className="text-[13px] font-semibold text-zinc-600">Diproses</p>
+              <p className="font-display text-[26px] font-bold text-[#CD0B20] tabular-nums leading-tight mt-0.5">
+                {loading ? '—' : metrics.menunggu}
+              </p>
+            </div>
+            <div>
+              <p className="text-[13px] font-semibold text-zinc-600">Selesai</p>
+              <p className="font-display text-[26px] font-bold text-emerald-700 tabular-nums leading-tight mt-0.5">
+                {loading ? '—' : metrics.disetujui}
+              </p>
+            </div>
+          </section>
+
+          {/* 2 Tab Besar & Jelas: Buat Surat vs Riwayat */}
+          <div
+            role="tablist"
+            aria-label="Pilih tampilan surat"
+            className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-zinc-200/80"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileEmployeeTab === 'buat'}
+              onClick={() => setMobileEmployeeTab('buat')}
+              className={`h-12 rounded-xl text-[15px] font-bold transition-all cursor-pointer ${
+                mobileEmployeeTab === 'buat'
+                  ? 'bg-[#CD0B20] text-white shadow-sm'
+                  : 'text-zinc-700 hover:text-zinc-950'
+              }`}
+            >
+              Buat Surat
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileEmployeeTab === 'riwayat'}
+              onClick={() => setMobileEmployeeTab('riwayat')}
+              className={`h-12 rounded-xl text-[15px] font-bold transition-all cursor-pointer ${
+                mobileEmployeeTab === 'riwayat'
+                  ? 'bg-[#CD0B20] text-white shadow-sm'
+                  : 'text-zinc-700 hover:text-zinc-950'
+              }`}
+            >
+              Riwayat ({metrics.total})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Pita Metrik Editorial Surat Tugas */}
       <section
         aria-label="Ringkasan Pengajuan Surat Keluar"
-        className="telkom-glass-card rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden"
+        className={`${
+          isRegularEmployee ? 'hidden lg:grid' : 'grid'
+        } telkom-glass-card rounded-2xl border border-zinc-200/80 shadow-[0_12px_30px_-18px_rgba(15,23,42,0.14)] grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/75 overflow-hidden`}
       >
         <div className="p-4 sm:px-5 sm:py-4">
           <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-zinc-500">
@@ -2532,30 +2613,50 @@ export default function SuratKeluarPengajuanView({
       {!canManageCrud && !isWakaMonitorTab && (
         <section
           aria-labelledby="form-pengajuan-sk-heading"
-          className="bg-white border border-zinc-200/80 rounded-xl overflow-hidden"
+          className={`${
+            isRegularEmployee && mobileEmployeeTab !== 'buat' ? 'hidden lg:block' : 'block'
+          } bg-white border border-zinc-200/80 rounded-2xl lg:rounded-xl overflow-hidden shadow-xs`}
         >
-          <div className="px-6 py-4 border-b border-zinc-200/80 bg-zinc-50/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 lg:px-6 py-4 border-b border-zinc-200/80 bg-zinc-50/60 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2
                 id="form-pengajuan-sk-heading"
-                className="font-display text-base sm:text-lg font-bold text-zinc-950"
+                className="font-display text-[17px] lg:text-lg font-bold text-zinc-950"
               >
-                Formulir Pengajuan Surat Kegiatan
+                <span className="lg:hidden">Isi Data Surat</span>
+                <span className="hidden lg:inline">Formulir Pengajuan Surat Kegiatan</span>
               </h2>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="hidden lg:block text-xs text-zinc-500 mt-0.5">
                 Data pengajuan akan otomatis masuk ke dashboard Petugas Administrasi Tata Usaha dengan status{' '}
                 <span className="font-semibold text-amber-700">Menunggu Diproses</span>.
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-zinc-200 text-xs font-mono text-zinc-600">
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-zinc-200 text-xs font-mono text-zinc-600">
               <Clock className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
               <span>{waktuPreview}</span>
             </span>
           </div>
 
-          <form onSubmit={handleSubmitForm} noValidate className="p-6 space-y-5">
+          <form onSubmit={handleSubmitForm} noValidate className="p-4 lg:p-6 space-y-5">
+            {/* Identitas Ringkas di Mobile (Tidak Perlu 2 Kotak Input Abu-Abu) */}
+            {isRegularEmployee && (
+              <div className="lg:hidden rounded-xl bg-zinc-50 border border-zinc-200 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-bold text-zinc-950 truncate">{user?.nama}</p>
+                  <p className="text-[13px] font-mono text-zinc-600 mt-0.5">NIP {user?.nip}</p>
+                </div>
+                <span className="text-xs font-bold text-zinc-600 bg-white border border-zinc-200 px-2.5 py-1 rounded-lg shrink-0">
+                  Pemohon
+                </span>
+              </div>
+            )}
+
             {/* Baris 1: NIP & Nama Karyawan (Auto-fill Read-Only) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div
+              className={`${
+                isRegularEmployee ? 'hidden lg:grid' : 'grid'
+              } grid-cols-1 sm:grid-cols-2 gap-4`}
+            >
               <div>
                 <label
                   htmlFor="sk-nip"
@@ -2886,10 +2987,10 @@ export default function SuratKeluarPengajuanView({
             {/* Baris 6: Pilihan Tujuan Pengajuan (Petugas Administrasi Saja vs Waka & Petugas Administrasi) */}
             <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 space-y-3">
               <div>
-                <p className="text-xs font-semibold text-zinc-800">
-                  Tujuan Pengajuan Surat <span className="text-[#CD0B20]">*</span>
+                <p className="text-[15px] lg:text-xs font-bold lg:font-semibold text-zinc-900 lg:text-zinc-800">
+                  Kirim Pengajuan Ke <span className="text-[#CD0B20]">*</span>
                 </p>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
+                <p className="hidden lg:block text-[11px] text-zinc-500 mt-0.5">
                   Pilih apakah pengajuan hanya ke Petugas Administrasi, atau sekalian dapat dipantau (lihat saja) oleh Waka.
                 </p>
               </div>
@@ -2898,22 +2999,25 @@ export default function SuratKeluarPengajuanView({
                 <button
                   type="button"
                   onClick={() => setTujuanPengajuan('super_admin')}
-                  className={`p-3 rounded-xl border text-left transition-all ${
+                  className={`p-3.5 lg:p-3 rounded-xl border-2 lg:border text-left transition-all cursor-pointer ${
                     tujuanPengajuan === 'super_admin'
-                      ? 'bg-red-50/70 border-[#CD0B20] ring-1 ring-[#CD0B20]/20'
+                      ? 'bg-red-50/80 border-[#CD0B20] ring-1 ring-[#CD0B20]/20'
                       : 'bg-white border-zinc-200 hover:border-zinc-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <ShieldCheck
-                      className={`w-4 h-4 shrink-0 ${
+                      className={`w-5 h-5 lg:w-4 lg:h-4 shrink-0 ${
                         tujuanPengajuan === 'super_admin' ? 'text-[#CD0B20]' : 'text-zinc-400'
                       }`}
                       aria-hidden="true"
                     />
-                    <span className="text-xs font-bold text-zinc-900">Petugas Administrasi Saja</span>
+                    <span className="text-[15px] lg:text-xs font-bold text-zinc-950">
+                      <span className="lg:hidden">Tata Usaha</span>
+                      <span className="hidden lg:inline">Petugas Administrasi Saja</span>
+                    </span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1 leading-snug">
+                  <p className="hidden lg:block text-[11px] text-zinc-500 mt-1 leading-snug">
                     Langsung diproses, diberi nomor, dan dicetak oleh Petugas Administrasi Tata Usaha.
                   </p>
                 </button>
@@ -2921,22 +3025,25 @@ export default function SuratKeluarPengajuanView({
                 <button
                   type="button"
                   onClick={() => setTujuanPengajuan('waka_super_admin')}
-                  className={`p-3 rounded-xl border text-left transition-all ${
+                  className={`p-3.5 lg:p-3 rounded-xl border-2 lg:border text-left transition-all cursor-pointer ${
                     tujuanPengajuan === 'waka_super_admin'
-                      ? 'bg-indigo-50/70 border-indigo-500 ring-1 ring-indigo-500/20'
+                      ? 'bg-indigo-50/80 border-indigo-500 ring-1 ring-indigo-500/20'
                       : 'bg-white border-zinc-200 hover:border-zinc-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <Eye
-                      className={`w-4 h-4 shrink-0 ${
+                      className={`w-5 h-5 lg:w-4 lg:h-4 shrink-0 ${
                         tujuanPengajuan === 'waka_super_admin' ? 'text-indigo-600' : 'text-zinc-400'
                       }`}
                       aria-hidden="true"
                     />
-                    <span className="text-xs font-bold text-zinc-900">Waka &amp; Petugas Administrasi</span>
+                    <span className="text-[15px] lg:text-xs font-bold text-zinc-950">
+                      <span className="lg:hidden">Waka &amp; Tata Usaha</span>
+                      <span className="hidden lg:inline">Waka &amp; Petugas Administrasi</span>
+                    </span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1 leading-snug">
+                  <p className="hidden lg:block text-[11px] text-zinc-500 mt-1 leading-snug">
                     Diproses &amp; dicetak Petugas Administrasi, sekaligus bisa dipantau (lihat saja) oleh Waka.
                   </p>
                 </button>
@@ -3074,22 +3181,22 @@ export default function SuratKeluarPengajuanView({
             </div>
 
             <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-zinc-500">
+              <p className="hidden lg:block text-xs text-zinc-500">
                 Nomor surat resmi akan diterbitkan oleh Petugas Administrasi setelah pengajuan disetujui.
               </p>
               <button
                 type="submit"
                 disabled={isSubmittingForm}
-                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg shadow-xs transition-colors disabled:opacity-60 whitespace-nowrap"
+                className="w-full lg:w-auto inline-flex items-center justify-center gap-2 h-13 lg:h-10 px-6 lg:px-5 text-base lg:text-sm font-bold lg:font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl lg:rounded-lg shadow-sm transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer"
               >
                 {isSubmittingForm ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Mengirim Pengajuan...</span>
+                    <Loader2 className="w-5 h-5 lg:w-4 lg:h-4 animate-spin" aria-hidden="true" />
+                    <span>Mengirim...</span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-4 h-4" aria-hidden="true" />
+                    <Send className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
                     <span>Ajukan Surat</span>
                   </>
                 )}
@@ -3102,18 +3209,24 @@ export default function SuratKeluarPengajuanView({
       {/* TABEL DAFTAR PENGAJUAN (PETUGAS ADMINISTRASI) / RIWAYAT PENGAJUAN SAYA (KARYAWAN) */}
       <section
         aria-label={canManageCrud ? 'Tabel Pengajuan Surat Keluar Karyawan' : 'Riwayat Pengajuan Saya'}
-        className="bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden"
+        className={`${
+          isRegularEmployee && mobileEmployeeTab !== 'riwayat' ? 'hidden lg:block' : 'block'
+        } bg-white border border-zinc-200/80 rounded-2xl shadow-[0_1px_3px_rgba(16,24,40,0.05)] overflow-hidden`}
       >
-        <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 lg:px-5 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-bold text-zinc-950">
+            <h2 className="font-display text-[17px] lg:text-base font-bold text-zinc-950">
               {canManageCrud
                 ? 'Daftar Masuk Pengajuan Surat Keluar'
                 : isWakaMonitorTab
                 ? 'Pantauan Pengajuan Surat Keluar Karyawan (Lihat Saja)'
                 : 'Riwayat Pengajuan Saya'}
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <p
+              className={`${
+                isRegularEmployee ? 'hidden lg:block' : 'block'
+              } text-xs text-zinc-500 mt-0.5`}
+            >
               {canManageCrud
                 ? 'Diurutkan dari pengajuan terbaru secara real-time dari seluruh akun karyawan.'
                 : isWakaMonitorTab

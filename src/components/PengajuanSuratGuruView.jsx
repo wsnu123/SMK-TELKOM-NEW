@@ -159,20 +159,21 @@ export default function PengajuanSuratGuruView({
   };
 
   return (
-    <div className="space-y-9">
+    <div className="space-y-4 lg:space-y-9">
       {/* Header Tenang & Lega */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1.5 min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 leading-tight">
-            Pengajuan Surat
+            <span className="lg:hidden">Surat Lainnya</span>
+            <span className="hidden lg:inline">Pengajuan Surat</span>
           </h1>
-          <p className="text-sm text-zinc-500 max-w-2xl">
+          <p className="hidden lg:block text-sm text-zinc-500 max-w-2xl">
             Ajukan surat tugas, keterangan aktif mengajar, izin/cuti, atau surat kegiatan.{' '}
             <span className="font-mono text-zinc-600">NIP {user?.nip}</span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="hidden lg:flex flex-wrap items-center gap-3 shrink-0">
           {onOpenPublicPortal && (
             <button
               type="button"
@@ -196,10 +197,35 @@ export default function PengajuanSuratGuruView({
         </div>
       </div>
 
-      {/* Ringkasan Angka Terbuka (Hairline Divided — Seragam dengan Dashboard Utama) */}
+      {/* Ringkasan Mobile Sederhana (Ramah Lansia) */}
+      <section
+        aria-label="Ringkasan Surat Lainnya"
+        className="lg:hidden bg-white rounded-2xl border border-zinc-200 grid grid-cols-3 divide-x divide-zinc-200 py-3.5 text-center shadow-xs"
+      >
+        <div>
+          <p className="text-[13px] font-semibold text-zinc-600">Total</p>
+          <p className="font-display text-[26px] font-bold text-zinc-950 tabular-nums leading-tight mt-0.5">
+            {stats.total}
+          </p>
+        </div>
+        <div>
+          <p className="text-[13px] font-semibold text-zinc-600">Diproses</p>
+          <p className="font-display text-[26px] font-bold text-[#CD0B20] tabular-nums leading-tight mt-0.5">
+            {stats.menunggu}
+          </p>
+        </div>
+        <div>
+          <p className="text-[13px] font-semibold text-zinc-600">Selesai</p>
+          <p className="font-display text-[26px] font-bold text-emerald-700 tabular-nums leading-tight mt-0.5">
+            {stats.disetujui}
+          </p>
+        </div>
+      </section>
+
+      {/* Ringkasan Angka Terbuka Desktop */}
       <section
         aria-label="Ringkasan Pengajuan Surat"
-        className="border-y border-zinc-200/90 py-6 grid grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-6 sm:divide-x sm:divide-zinc-200/80"
+        className="hidden lg:grid border-y border-zinc-200/90 py-6 grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-6 sm:divide-x sm:divide-zinc-200/80"
       >
         <div>
           <p className="text-sm text-zinc-500">Total Pengajuan</p>
@@ -286,8 +312,33 @@ export default function PengajuanSuratGuruView({
         </section>
       )}
 
-      {/* Navigasi Tab Garis Bawah Tenang */}
-      <div className="border-b border-zinc-200/90 flex flex-wrap items-center justify-between gap-4">
+      {/* Navigasi Tab Besar di Mobile & Garis Bawah di Desktop */}
+      <div className="lg:hidden grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-zinc-200/80" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'ajukan'}
+          onClick={() => setActiveTab('ajukan')}
+          className={`h-12 rounded-xl text-[15px] font-bold transition-all cursor-pointer ${
+            activeTab === 'ajukan' ? 'bg-[#CD0B20] text-white shadow-sm' : 'text-zinc-700'
+          }`}
+        >
+          Buat Baru
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'riwayat'}
+          onClick={() => setActiveTab('riwayat')}
+          className={`h-12 rounded-xl text-[15px] font-bold transition-all cursor-pointer ${
+            activeTab === 'riwayat' ? 'bg-[#CD0B20] text-white shadow-sm' : 'text-zinc-700'
+          }`}
+        >
+          Riwayat ({stats.total})
+        </button>
+      </div>
+
+      <div className="hidden lg:flex border-b border-zinc-200/90 flex-wrap items-center justify-between gap-4">
         <div role="tablist" aria-label="Menu Pengajuan Surat" className="flex items-center gap-7">
           <button
             type="button"

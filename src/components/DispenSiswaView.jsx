@@ -108,6 +108,7 @@ export default function DispenSiswaView({
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [mobileTab, setMobileTab] = useState('buat'); // 'buat' | 'riwayat'
 
   const mySubmissions = useMemo(() => {
     const myNip = String(user?.nip || '').trim().toLowerCase();
@@ -258,6 +259,7 @@ export default function DispenSiswaView({
       daftar_peserta: rows,
     });
     setErrors({});
+    setMobileTab('buat');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -373,6 +375,7 @@ export default function DispenSiswaView({
       }
       setForm(createEmptyForm());
       setErrors({});
+      setMobileTab('riwayat');
     } finally {
       setSubmitting(false);
     }
@@ -393,11 +396,11 @@ export default function DispenSiswaView({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 lg:space-y-8">
       {/* Header Halaman */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+          <div className="hidden lg:flex items-center gap-1.5 text-xs text-zinc-500">
             <button
               type="button"
               onClick={onNavigateDashboard}
@@ -409,18 +412,79 @@ export default function DispenSiswaView({
             <span className="text-zinc-800 font-medium">Surat Dispen Siswa</span>
           </div>
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 leading-tight">
-            Surat Dispen Siswa
+            <span className="lg:hidden">Dispen Siswa</span>
+            <span className="hidden lg:inline">Surat Dispen Siswa</span>
           </h1>
-          <p className="text-sm text-zinc-500">
+          <p className="hidden lg:block text-sm text-zinc-500">
             Isi seluruh data rekomendasi dispensasi / izin siswa sesuai template resmi sekolah. Nomor surat dan penandatangan ditetapkan oleh Petugas Administrasi saat ACC.
           </p>
         </div>
       </div>
 
-      {/* Ringkasan Singkat */}
+      {/* Ringkasan & 2 Tab Besar Mobile (Ramah Lansia) */}
+      <div className="lg:hidden space-y-3">
+        <section
+          aria-label="Ringkasan Dispen Siswa"
+          className="bg-white rounded-2xl border border-zinc-200 grid grid-cols-3 divide-x divide-zinc-200 py-3.5 text-center shadow-xs"
+        >
+          <div>
+            <p className="text-[13px] font-semibold text-zinc-600">Total</p>
+            <p className="font-display text-[26px] font-bold text-zinc-950 tabular-nums leading-tight mt-0.5">
+              {loading ? '—' : summary.total}
+            </p>
+          </div>
+          <div>
+            <p className="text-[13px] font-semibold text-zinc-600">Diproses</p>
+            <p className="font-display text-[26px] font-bold text-[#CD0B20] tabular-nums leading-tight mt-0.5">
+              {loading ? '—' : summary.menunggu}
+            </p>
+          </div>
+          <div>
+            <p className="text-[13px] font-semibold text-zinc-600">Selesai</p>
+            <p className="font-display text-[26px] font-bold text-emerald-700 tabular-nums leading-tight mt-0.5">
+              {loading ? '—' : summary.disetujui}
+            </p>
+          </div>
+        </section>
+
+        <div
+          role="tablist"
+          aria-label="Pilih tampilan dispen siswa"
+          className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-zinc-200/80"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'buat'}
+            onClick={() => setMobileTab('buat')}
+            className={`h-12 rounded-xl text-[15px] font-bold transition-all cursor-pointer ${
+              mobileTab === 'buat'
+                ? 'bg-[#CD0B20] text-white shadow-sm'
+                : 'text-zinc-700 hover:text-zinc-950'
+            }`}
+          >
+            {editingItem ? 'Edit Dispen' : 'Buat Dispen'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'riwayat'}
+            onClick={() => setMobileTab('riwayat')}
+            className={`h-12 rounded-xl text-[15px] font-bold transition-all cursor-pointer ${
+              mobileTab === 'riwayat'
+                ? 'bg-[#CD0B20] text-white shadow-sm'
+                : 'text-zinc-700 hover:text-zinc-950'
+            }`}
+          >
+            Riwayat ({summary.total})
+          </button>
+        </div>
+      </div>
+
+      {/* Ringkasan Singkat Desktop */}
       <section
         aria-label="Ringkasan Surat Dispen Siswa"
-        className="border-y border-zinc-200/90 py-5 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
+        className="hidden lg:grid border-y border-zinc-200/90 py-5 grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 lg:divide-x lg:divide-zinc-200/80"
       >
         <div>
           <p className="text-sm text-zinc-500">Total Pengajuan</p>
@@ -453,17 +517,26 @@ export default function DispenSiswaView({
       </section>
 
       {/* Formulir Pengisian Manual Surat Dispen Siswa (Sesuai Template Resmi) */}
-      <section className="bg-white rounded-xl border border-zinc-200/80 overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+      <section
+        className={`${
+          mobileTab !== 'buat' ? 'hidden lg:block' : 'block'
+        } bg-white rounded-2xl lg:rounded-xl border border-zinc-200/80 overflow-hidden shadow-xs`}
+      >
+        <div className="px-4 sm:px-6 py-4 border-b border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <ScrollText className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
             <div>
-              <h2 className="font-display text-base font-bold text-zinc-950">
-                {editingItem
-                  ? 'Perbarui Pengajuan Surat Dispen Siswa'
-                  : 'Formulir Surat Dispen Siswa (Sesuai Template Resmi)'}
+              <h2 className="font-display text-[17px] lg:text-base font-bold text-zinc-950">
+                <span className="lg:hidden">
+                  {editingItem ? 'Edit Surat Dispen' : 'Isi Data Dispen'}
+                </span>
+                <span className="hidden lg:inline">
+                  {editingItem
+                    ? 'Perbarui Pengajuan Surat Dispen Siswa'
+                    : 'Formulir Surat Dispen Siswa (Sesuai Template Resmi)'}
+                </span>
               </h2>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="hidden lg:block text-xs text-zinc-500 mt-0.5">
                 Mengikuti format resmi Rekomendasi Dispensasi / Izin. Nomor surat dan penandatangan (Jabatan, Nama, NIP) ditentukan oleh Petugas Administrasi saat ACC.
               </p>
             </div>
@@ -983,15 +1056,15 @@ export default function DispenSiswaView({
           </div>
 
           <div className="pt-2 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-zinc-500">
+            <p className="hidden lg:block text-xs text-zinc-500">
               Pengaju: <strong className="text-zinc-800">{user?.nama}</strong> ({user?.nip}) · Penandatangan &amp; Nomor Surat ditetapkan Petugas Administrasi
             </p>
-            <div className="flex items-center gap-2.5 ml-auto">
+            <div className="w-full lg:w-auto flex items-center gap-2.5 lg:ml-auto">
               {editingItem && (
                 <button
                   type="button"
                   onClick={handleCancelEdit}
-                  className="px-4 h-10 text-sm font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors"
+                  className="px-4 h-12 lg:h-10 text-[15px] lg:text-sm font-semibold lg:font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl lg:rounded-lg transition-colors"
                 >
                   Batal
                 </button>
@@ -999,22 +1072,27 @@ export default function DispenSiswaView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap"
+                className="flex-1 lg:flex-none inline-flex items-center justify-center gap-2 h-13 lg:h-10 px-5 text-base lg:text-sm font-bold lg:font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl lg:rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <Loader2 className="w-5 h-5 lg:w-4 lg:h-4 animate-spin" aria-hidden="true" />
                     <span>Mengirim...</span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-4 h-4" aria-hidden="true" />
+                    <Send className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
                     <span>
-                      {editingItem
-                        ? editingItem.status_surat === 'Ditolak'
-                          ? 'Simpan & Ajukan Ulang'
-                          : 'Simpan Perubahan'
-                        : 'Ajukan Surat Dispen Siswa'}
+                      <span className="lg:hidden">
+                        {editingItem ? 'Simpan Perubahan' : 'Ajukan Dispen'}
+                      </span>
+                      <span className="hidden lg:inline">
+                        {editingItem
+                          ? editingItem.status_surat === 'Ditolak'
+                            ? 'Simpan & Ajukan Ulang'
+                            : 'Simpan Perubahan'
+                          : 'Ajukan Surat Dispen Siswa'}
+                      </span>
                     </span>
                   </>
                 )}
@@ -1025,13 +1103,18 @@ export default function DispenSiswaView({
       </section>
 
       {/* Daftar Riwayat Surat Dispen Siswa */}
-      <section className="bg-white rounded-xl border border-zinc-200/80 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-200/80 flex items-center justify-between gap-3">
+      <section
+        className={`${
+          mobileTab !== 'riwayat' ? 'hidden lg:block' : 'block'
+        } bg-white rounded-2xl lg:rounded-xl border border-zinc-200/80 overflow-hidden shadow-xs`}
+      >
+        <div className="px-4 lg:px-5 py-4 border-b border-zinc-200/80 flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-bold text-zinc-950">
-              Riwayat Pengajuan Surat Dispen Siswa
+            <h2 className="font-display text-[17px] lg:text-base font-bold text-zinc-950">
+              <span className="lg:hidden">Riwayat Dispen</span>
+              <span className="hidden lg:inline">Riwayat Pengajuan Surat Dispen Siswa</span>
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <p className="hidden lg:block text-xs text-zinc-500 mt-0.5">
               Setelah di-ACC oleh Petugas Administrasi, nomor surat &amp; penandatangan muncul otomatis dan dokumen siap dicetak atau diunduh sebagai Word (.doc).
             </p>
           </div>

@@ -627,28 +627,30 @@ export default function SertifikatGuruTpaView({
   };
 
   return (
-    <div className="space-y-7">
+    <div className={!canCrud ? 'space-y-4 lg:space-y-7' : 'space-y-7'}>
       {/* Header & Aksi Utama */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <p className="text-xs font-medium text-zinc-500">
+          <p className={`${!canCrud ? 'hidden lg:block' : 'block'} text-xs font-medium text-zinc-500`}>
             Dashboard / <span className="text-zinc-800">Sertifikat Guru &amp; TPA</span>
           </p>
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 leading-tight">
-            Pengelolaan Sertifikat Guru &amp; TPA
+            {canCrud ? 'Pengelolaan Sertifikat Guru & TPA' : (<><span className="lg:hidden">Sertifikat Saya</span><span className="hidden lg:inline">Pengelolaan Sertifikat Guru &amp; TPA</span></>)}
           </h1>
-          <p className="text-sm text-zinc-500 max-w-2xl">
+          <p className={`${!canCrud ? 'hidden lg:block' : 'block'} text-sm text-zinc-500 max-w-2xl`}>
             {canCrud
               ? 'Pendataan, unggah berkas sertifikat pelatihan/bimtek/BNSP Bapak/Ibu Guru dan TPA per triwulan (TW I–TW IV) beserta verifikasi Petugas Administrasi.'
               : 'Tambahkan dan unggah berkas sertifikat pelatihan, workshop, bimtek, atau BNSP Anda (PDF/JPG/PNG). Verifikasi dilakukan oleh Petugas Administrasi Tata Usaha.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full sm:w-auto">
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:border-zinc-400 hover:text-zinc-950 rounded-xl transition-colors whitespace-nowrap"
+            className={`${
+              !canCrud ? 'hidden lg:inline-flex' : 'inline-flex'
+            } items-center gap-2 h-10 px-4 text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:border-zinc-400 hover:text-zinc-950 rounded-xl transition-colors whitespace-nowrap`}
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             <span>Ekspor CSV</span>
@@ -657,7 +659,9 @@ export default function SertifikatGuruTpaView({
           <button
             type="button"
             onClick={handlePrintReport}
-            className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:border-zinc-400 hover:text-zinc-950 rounded-xl transition-colors whitespace-nowrap"
+            className={`${
+              !canCrud ? 'hidden lg:inline-flex' : 'inline-flex'
+            } items-center gap-2 h-10 px-4 text-sm font-semibold text-zinc-700 bg-white border border-zinc-200 hover:border-zinc-400 hover:text-zinc-950 rounded-xl transition-colors whitespace-nowrap`}
           >
             <Printer className="w-4 h-4" aria-hidden="true" />
             <span>Cetak Rekap</span>
@@ -666,16 +670,54 @@ export default function SertifikatGuruTpaView({
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors whitespace-nowrap"
+            className={`${
+              !canCrud
+                ? 'w-full sm:w-auto h-12 lg:h-10 text-[15px] lg:text-sm font-bold lg:font-semibold'
+                : 'h-10 text-sm font-semibold'
+            } inline-flex items-center justify-center gap-2 px-5 lg:px-4 text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors whitespace-nowrap cursor-pointer`}
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>{canCrud ? 'Tambah Sertifikat' : 'Tambah / Upload Sertifikat'}</span>
+            <Plus className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
+            <span>
+              {canCrud ? (
+                'Tambah Sertifikat'
+              ) : (
+                <>
+                  <span className="lg:hidden">Unggah Sertifikat</span>
+                  <span className="hidden lg:inline">Tambah / Upload Sertifikat</span>
+                </>
+              )}
+            </span>
           </button>
         </div>
       </div>
 
       {/* KPI Strip 4 Kolom */}
-      <section className="bg-white rounded-2xl border border-zinc-200/90 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden">
+      {!canCrud && (
+        <section
+          aria-label="Ringkasan Sertifikat Saya"
+          className="lg:hidden bg-white rounded-2xl border border-zinc-200 grid grid-cols-3 divide-x divide-zinc-200 py-3.5 text-center shadow-xs"
+        >
+          <div>
+            <p className="text-[13px] font-semibold text-zinc-600">Total</p>
+            <p className="font-display text-[26px] font-bold text-zinc-950 tabular-nums leading-tight mt-0.5">
+              {summary.total}
+            </p>
+          </div>
+          <div>
+            <p className="text-[13px] font-semibold text-zinc-600">Total JP</p>
+            <p className="font-display text-[26px] font-bold text-zinc-950 tabular-nums leading-tight mt-0.5">
+              {summary.totalJp}
+            </p>
+          </div>
+          <div>
+            <p className="text-[13px] font-semibold text-zinc-600">Sah</p>
+            <p className="font-display text-[26px] font-bold text-emerald-700 tabular-nums leading-tight mt-0.5">
+              {summary.verified}
+            </p>
+          </div>
+        </section>
+      )}
+      <section className={`${!canCrud ? 'hidden lg:grid' : 'grid'} bg-white rounded-2xl border border-zinc-200/90 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 overflow-hidden`}>
         <div className="p-6">
           <p className="text-sm font-medium text-zinc-500">
             {effectiveScopeTab === 'saya' ? 'Sertifikat Saya' : 'Total Sertifikat'}

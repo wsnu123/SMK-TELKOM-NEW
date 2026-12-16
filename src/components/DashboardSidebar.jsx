@@ -17,6 +17,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import MobileKaryawanMenu from './MobileKaryawanMenu';
 
 function navItemClass(isActive) {
   return `group w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-200 whitespace-nowrap cursor-pointer ${
@@ -54,6 +55,7 @@ const SECTION_LABEL_CLASS =
   'px-3.5 text-[10.5px] font-bold tracking-[0.14em] uppercase text-zinc-400 mb-2';
 
 export default function DashboardSidebar({
+  user,
   activeView,
   defaultHomeView,
   isKepsek,
@@ -578,7 +580,22 @@ export default function DashboardSidebar({
         <div className="flex-1 min-h-0">{renderContent()}</div>
       </aside>
 
-      {mobileNavOpen && (
+      {mobileNavOpen && isStafUnit && (
+        <MobileKaryawanMenu
+          open={mobileNavOpen}
+          user={user}
+          activeView={activeView}
+          notifBadges={notifBadges}
+          myPendingSuratCount={myPendingSuratCount}
+          onClose={onCloseMobileNav}
+          onNavigate={onNavigate}
+          onOpenTutorial={onOpenTutorial}
+          onOpenChangePassword={onOpenChangePassword}
+          onLogout={onLogout}
+        />
+      )}
+
+      {mobileNavOpen && !isStafUnit && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
             className="fixed inset-0 bg-zinc-950/45 backdrop-blur-[3px]"

@@ -419,22 +419,51 @@ export default function StafUnitInboxView({
   const showMasukTab = isReceiver && receiverTab === 'masuk';
 
   return (
-    <div className="space-y-8">
+    <div className={!isReceiver ? 'space-y-4 lg:space-y-8' : 'space-y-8'}>
       {/* Header Bersih & Lega */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950">
-            {isReceiver ? `ACC & Disposisi ${pejabatTitle}` : 'Disposisi Saya'}
+            {isReceiver ? (
+              `ACC & Disposisi ${pejabatTitle}`
+            ) : (
+              <>
+                <span className="lg:hidden">Tugas Masuk</span>
+                <span className="hidden lg:inline">Disposisi Saya</span>
+              </>
+            )}
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <p className={`${!isReceiver ? 'hidden lg:block' : 'block'} text-sm text-zinc-500 mt-1`}>
             {isReceiver
               ? 'ACC & disposisikan surat masuk yang ditujukan kepada Anda/POH, atau tugaskan guru/staf pada disposisi masuk.'
               : 'Daftar disposisi yang ditugaskan khusus kepada Anda.'}
           </p>
         </div>
 
+        {/* Ringkasan Mobile Sederhana untuk Karyawan Biasa */}
+        {!isReceiver && (
+          <div className="lg:hidden bg-white rounded-2xl border border-zinc-200 grid grid-cols-2 divide-x divide-zinc-200 py-3.5 text-center shadow-xs">
+            <div>
+              <p className="text-[13px] font-semibold text-zinc-600">Tugas Baru</p>
+              <p className="font-display text-[26px] font-bold text-[#CD0B20] tabular-nums leading-tight mt-0.5">
+                {loading ? '—' : stats.diterima + stats.menunggu}
+              </p>
+            </div>
+            <div>
+              <p className="text-[13px] font-semibold text-zinc-600">Selesai</p>
+              <p className="font-display text-[26px] font-bold text-emerald-700 tabular-nums leading-tight mt-0.5">
+                {loading ? '—' : stats.selesai}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Ringkasan Angka Sederhana Tanpa Kotak Warna-Warni */}
-        <div className="inline-flex items-center bg-white border border-zinc-200/90 rounded-xl divide-x divide-zinc-200/80 self-start sm:self-auto">
+        <div
+          className={`${
+            !isReceiver ? 'hidden lg:inline-flex' : 'inline-flex'
+          } items-center bg-white border border-zinc-200/90 rounded-xl divide-x divide-zinc-200/80 self-start sm:self-auto`}
+        >
           {isReceiver && (
             <button
               type="button"

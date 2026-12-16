@@ -320,6 +320,37 @@
   animation: mobileDrawerSlideIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Mode Mobile Ramah Lansia Khusus Karyawan Biasa (< 1024px) — Huruf Jelas, Kontras Tinggi, Target Sentuh 48px+ */
+@media (max-width: 1023px) {
+  .karyawan-senior-ui form label {
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    color: #18181b;
+    font-weight: 700;
+  }
+
+  .karyawan-senior-ui form input[type="text"],
+  .karyawan-senior-ui form input[type="date"],
+  .karyawan-senior-ui form input[type="time"],
+  .karyawan-senior-ui form input[type="number"],
+  .karyawan-senior-ui form input[type="tel"],
+  .karyawan-senior-ui form input[type="email"],
+  .karyawan-senior-ui form input[type="search"],
+  .karyawan-senior-ui form select,
+  .karyawan-senior-ui form textarea {
+    min-height: 48px;
+    font-size: 1rem;
+    border-radius: 0.75rem;
+    border-color: #d4d4d8;
+    color: #09090b;
+  }
+
+  .karyawan-senior-ui form input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

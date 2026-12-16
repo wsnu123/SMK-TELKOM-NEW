@@ -56,15 +56,20 @@ export default function MobileBottomNav({
   } else if (isStafUnit) {
     tabs = [
       { id: 'agenda-keluar', label: 'Surat', Icon: Send, badge: 0 },
-      { id: 'pengajuan-surat', label: 'Ajukan', Icon: FilePlus2, badge: myPendingSuratCount || 0 },
-      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
       {
         id: 'disposisi-unit',
-        label: 'Disposisi',
+        label: 'Tugas',
         Icon: ClipboardCheck,
         badge: notifBadges.disposisiUnit || 0,
       },
-      { id: '__menu__', label: 'Menu', Icon: Menu, badge: notifBadges.sertifikat || 0 },
+      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
+      {
+        id: 'sertifikat-guru-tpa',
+        label: 'Sertifikat',
+        Icon: Award,
+        badge: notifBadges.sertifikat || 0,
+      },
+      { id: '__menu__', label: 'Menu', Icon: LayoutGrid, badge: myPendingSuratCount || 0 },
     ];
   } else {
     tabs = [
@@ -88,7 +93,11 @@ export default function MobileBottomNav({
       aria-label="Navigasi Cepat Aplikasi Mobile"
       className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white border-t border-zinc-200 shadow-[0_-4px_16px_-8px_rgba(15,23,42,0.1)] pb-safe overflow-visible"
     >
-      <div className="grid grid-cols-5 h-[60px] max-w-lg mx-auto px-1 items-end overflow-visible">
+      <div
+        className={`grid grid-cols-5 ${
+          isStafUnit ? 'h-[66px]' : 'h-[60px]'
+        } max-w-lg mx-auto px-1 items-end overflow-visible`}
+      >
         {tabs.map((tab) => {
           const isMenuTab = tab.id === '__menu__';
           const isBerandaTab = tab.id === '__beranda__';
@@ -114,7 +123,11 @@ export default function MobileBottomNav({
                     aria-hidden="true"
                   />
                 </span>
-                <span className="text-[10.5px] font-bold text-zinc-900 leading-none">
+                <span
+                  className={`${
+                    isStafUnit ? 'text-[11.5px]' : 'text-[10.5px]'
+                  } font-bold text-zinc-900 leading-none`}
+                >
                   {tab.label}
                 </span>
               </button>
@@ -134,7 +147,11 @@ export default function MobileBottomNav({
               }}
               aria-current={isActive && !isMenuTab ? 'page' : undefined}
               className={`relative h-full flex flex-col items-center justify-end pb-2 gap-1 transition-colors active:scale-95 cursor-pointer select-none ${
-                isActive ? 'text-[#CD0B20]' : 'text-zinc-500 hover:text-zinc-900'
+                isActive
+                  ? 'text-[#CD0B20]'
+                  : isStafUnit
+                  ? 'text-zinc-700 hover:text-zinc-950'
+                  : 'text-zinc-500 hover:text-zinc-900'
               }`}
             >
               <span
@@ -146,19 +163,27 @@ export default function MobileBottomNav({
 
               <span className="relative inline-flex items-center justify-center">
                 <Icon
-                  className={`w-[19px] h-[19px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.8]'}`}
+                  className={`${isStafUnit ? 'w-[21px] h-[21px]' : 'w-[19px] h-[19px]'} ${
+                    isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'
+                  }`}
                   aria-hidden="true"
                 />
                 {tab.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 rounded-full bg-[#CD0B20] text-white font-mono text-[9px] font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums">
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#CD0B20] text-white font-mono text-[9.5px] font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums">
                     {tab.badge > 99 ? '99+' : tab.badge}
                   </span>
                 )}
               </span>
 
               <span
-                className={`text-[10.5px] leading-none truncate max-w-full px-0.5 ${
-                  isActive ? 'font-bold text-[#CD0B20]' : 'font-medium text-zinc-500'
+                className={`${
+                  isStafUnit ? 'text-[11.5px]' : 'text-[10.5px]'
+                } leading-none truncate max-w-full px-0.5 ${
+                  isActive
+                    ? 'font-bold text-[#CD0B20]'
+                    : isStafUnit
+                    ? 'font-semibold text-zinc-700'
+                    : 'font-medium text-zinc-500'
                 }`}
               >
                 {tab.label}

@@ -2931,6 +2931,7 @@ export default function Dashboard({
     <div className="min-h-screen bg-[#F6F7FA] text-zinc-900 flex relative">
       {/* Sidebar Desktop + Drawer Mobile */}
       <DashboardSidebar
+        user={user}
         activeView={activeView}
         unitFilter={unitFilter}
         defaultHomeView={defaultHomeView}
@@ -2997,18 +2998,34 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Topbar Full-Width Rapi — Mode Aplikasi Mobile (h-14) & Desktop (h-16) */}
-        <header className="sticky top-0 z-30 h-14 lg:h-16 bg-white/88 backdrop-blur-xl border-b border-zinc-200/80 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]">
+        {/* Topbar Full-Width Rapi — Mode Aplikasi Mobile (h-14/h-15 ramah lansia) & Desktop (h-16) */}
+        <header
+          className={`sticky top-0 z-30 ${
+            isStafUnit ? 'h-15 lg:h-16' : 'h-14 lg:h-16'
+          } bg-white/95 backdrop-blur-xl border-b border-zinc-200/80 shadow-[0_6px_24px_-18px_rgba(15,23,42,0.14)]`}
+        >
           <div className="h-full w-full px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2.5 sm:gap-6">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Buka navigasi persuratan"
-                className="lg:hidden w-9 h-9 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-95 inline-flex items-center justify-center shrink-0 transition-all cursor-pointer"
-              >
-                <Menu className="w-4.5 h-4.5" aria-hidden="true" />
-              </button>
+              {isStafUnit ? (
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Buka menu utama"
+                  className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-[#CD0B20] text-white text-[14px] font-bold shadow-xs active:scale-95 shrink-0 transition-transform cursor-pointer"
+                >
+                  <Menu className="w-4.5 h-4.5" aria-hidden="true" />
+                  <span>Menu</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Buka navigasi persuratan"
+                  className="lg:hidden w-9 h-9 rounded-xl border border-zinc-200/90 bg-white text-zinc-700 hover:border-red-200 hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-95 inline-flex items-center justify-center shrink-0 transition-all cursor-pointer"
+                >
+                  <Menu className="w-4.5 h-4.5" aria-hidden="true" />
+                </button>
+              )}
 
               <img
                 src="/logo-smk-telkom.png"
@@ -3018,12 +3035,32 @@ export default function Dashboard({
 
               <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 animate-beacon-red shrink-0"
+                  className={`${
+                    isStafUnit ? 'hidden lg:inline-block' : 'inline-block'
+                  } w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-gradient-to-tr from-[#CD0B20] to-rose-400 animate-beacon-red shrink-0`}
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex items-center gap-2.5">
-                  <p className="font-display text-[15px] sm:text-base font-bold text-zinc-950 tracking-tight truncate whitespace-nowrap">
-                    {currentBreadcrumbLabel}
+                  <p
+                    className={`font-display ${
+                      isStafUnit ? 'text-[16px] lg:text-base' : 'text-[15px] sm:text-base'
+                    } font-bold text-zinc-950 tracking-tight truncate whitespace-nowrap`}
+                  >
+                    {isStafUnit
+                      ? activeView === 'agenda-keluar'
+                        ? 'Surat Tugas'
+                        : activeView === 'pengantar-lomba'
+                        ? 'Pengantar Lomba'
+                        : activeView === 'dispen-siswa'
+                        ? 'Dispen Siswa'
+                        : activeView === 'disposisi-unit'
+                        ? 'Tugas Masuk'
+                        : activeView === 'pengajuan-surat'
+                        ? 'Surat Lainnya'
+                        : activeView === 'sertifikat-guru-tpa'
+                        ? 'Sertifikat'
+                        : currentBreadcrumbLabel
+                      : currentBreadcrumbLabel}
                   </p>
                   <span className="hidden xl:inline-flex items-center px-2.5 py-0.5 rounded-full bg-red-50/90 border border-red-100 text-[11px] font-semibold text-[#CD0B20] whitespace-nowrap">
                     Tata Usaha Digital
@@ -3033,15 +3070,17 @@ export default function Dashboard({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {/* Tombol cepat Panduan khusus mobile */}
-              <button
-                type="button"
-                onClick={() => setTutorialOpen(true)}
-                aria-label="Buka panduan aplikasi"
-                className="md:hidden w-8.5 h-8.5 rounded-full bg-red-50 border border-red-100 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center transition-all cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-              </button>
+              {/* Tombol cepat Panduan khusus mobile non-karyawan (karyawan sudah punya tombol Panduan besar di Menu) */}
+              {!isStafUnit && (
+                <button
+                  type="button"
+                  onClick={() => setTutorialOpen(true)}
+                  aria-label="Buka panduan aplikasi"
+                  className="md:hidden w-8.5 h-8.5 rounded-full bg-red-50 border border-red-100 text-[#CD0B20] active:scale-95 inline-flex items-center justify-center transition-all cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                </button>
+              )}
 
               <nav className="hidden md:flex items-center gap-1.5 text-[13px] font-semibold text-zinc-600">
                 <button
@@ -3089,8 +3128,12 @@ export default function Dashboard({
           </div>
         </header>
 
-        <div className="relative flex-1 flex flex-col justify-between pb-24 lg:pb-0">
-          <main className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8">
+        <div className="relative flex-1 flex flex-col justify-between pb-28 lg:pb-0">
+          <main
+            className={`w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 ${
+              isStafUnit ? 'karyawan-senior-ui' : ''
+            }`}
+          >
             {storageWarning && (
               <div
                 role="alert"
