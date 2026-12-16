@@ -3503,7 +3503,7 @@ export default function Dashboard({
             </div>
           </main>
 
-          <footer className="border-t border-zinc-200/70 bg-white/65 backdrop-blur-md px-5 sm:px-8 lg:px-10 py-4">
+          <footer className="hidden lg:block border-t border-zinc-200/70 bg-white/65 backdrop-blur-md px-5 sm:px-8 lg:px-10 py-4">
             <div className="max-w-[1440px] mx-auto pr-14 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
               <span>© 2026 SMK Telkom Purwokerto · Tata Usaha Persuratan</span>
               <span>Jl. DI Panjaitan No. 128, Purwokerto</span>

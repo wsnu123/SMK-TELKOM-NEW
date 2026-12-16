@@ -2168,7 +2168,7 @@ export default function SuratKeluarPengajuanView({
               </table>
             </div>
 
-            <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+            <div className="hidden lg:flex px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
               <span className="tabular-nums">
                 Menampilkan <strong className="text-zinc-800">{filteredLombaList.length}</strong> dari{' '}
                 <strong className="text-zinc-800">{sortedLombaList.length}</strong> surat pengantar lomba/kegiatan siswa
@@ -2479,7 +2479,7 @@ export default function SuratKeluarPengajuanView({
               </table>
             </div>
 
-            <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+            <div className="hidden lg:flex px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
               <span className="tabular-nums">
                 Menampilkan <strong className="text-zinc-800">{filteredDispenList.length}</strong> dari{' '}
                 <strong className="text-zinc-800">{sortedDispenList.length}</strong> surat dispen siswa
@@ -3235,10 +3235,10 @@ export default function SuratKeluarPengajuanView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 sm:flex-none sm:w-72 min-w-[210px]">
+          <div className="w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="relative flex-1 sm:flex-none sm:w-68 min-w-0">
               <Search
-                className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -3248,9 +3248,9 @@ export default function SuratKeluarPengajuanView({
                 placeholder={
                   canManageCrud
                     ? 'Cari NIP, nama, kegiatan, tempat...'
-                    : 'Cari kegiatan, tempat, nomor surat...'
+                    : 'Cari kegiatan atau nomor surat...'
                 }
-                className="w-full h-9 pl-9 pr-3 text-sm bg-zinc-50/80 border border-zinc-200 rounded-xl focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none transition-all"
+                className="w-full h-11 lg:h-9 pl-10 lg:pl-9 pr-3 text-[15px] lg:text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none transition-all"
               />
             </div>
 
@@ -3259,7 +3259,7 @@ export default function SuratKeluarPengajuanView({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 aria-label="Filter Status Pengajuan"
-                className="appearance-none h-9 pl-3 pr-8 text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
+                className="appearance-none w-full sm:w-auto h-11 lg:h-9 pl-3.5 lg:pl-3 pr-9 lg:pr-8 text-[15px] lg:text-sm font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl hover:border-zinc-300 focus:border-[#CD0B20] outline-none cursor-pointer"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="Menunggu Diproses">Menunggu Diproses</option>
@@ -3267,15 +3267,15 @@ export default function SuratKeluarPengajuanView({
                 <option value="Ditolak">Ditolak</option>
               </select>
               <ChevronDown
-                className="w-4 h-4 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-zinc-500 absolute right-3 lg:right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
             </div>
           </div>
         </div>
 
-                {/* Tampilan Kartu Mobile (< lg) */}
-        <div className="lg:hidden divide-y divide-zinc-100">
+        {/* Tampilan Kartu Mobile (< lg) — Bersih, Jelas, Bebas Tabrakan */}
+        <div className="lg:hidden divide-y divide-zinc-200/80">
           {loading ? (
             <div className="p-5 space-y-3 animate-pulse">
               <div className="h-24 rounded-xl bg-zinc-100" />
@@ -3287,15 +3287,15 @@ export default function SuratKeluarPengajuanView({
                 {scopedList.length === 0
                   ? canManageCrud
                     ? 'Belum Ada Pengajuan Surat Keluar'
-                    : 'Belum Ada Riwayat Pengajuan'
-                  : 'Tidak Ada Data yang Sesuai Filter'}
+                    : 'Belum Ada Riwayat Surat'
+                  : 'Data Tidak Ditemukan'}
               </p>
-              <p className="text-xs text-zinc-500 mt-1">
+              <p className="text-sm text-zinc-500 mt-1">
                 {scopedList.length === 0
                   ? canManageCrud
                     ? 'Pengajuan surat kegiatan dari karyawan akan otomatis tampil di sini.'
-                    : 'Isi formulir di atas lalu klik Ajukan Surat untuk membuat pengajuan pertama Anda.'
-                  : 'Ubah kata kunci pencarian atau pilih Semua Status.'}
+                    : 'Tekan tab Buat Surat untuk membuat pengajuan pertama.'
+                  : 'Coba ubah kata pencarian atau pilih Semua Status.'}
               </p>
             </div>
           ) : (
@@ -3314,169 +3314,188 @@ export default function SuratKeluarPengajuanView({
               const extraCount = Math.max(0, petugasListRow.length - 1);
 
               return (
-                <article key={`mob-sk-${item.id}`} className="p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
+                <article key={`mob-sk-${item.id}`} className="p-4 space-y-3">
+                  {/* Baris 1: Judul Kegiatan + Status Jelas */}
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-zinc-950 leading-snug">
+                      <p className="font-display text-[16px] font-bold text-zinc-950 leading-snug">
                         {item.perihal || '-'}
                       </p>
                       {(canManageCrud || isWakaMonitorTab) && (
-                        <p className="text-xs text-zinc-600 mt-0.5">
-                          {pemohon.nama} <span className="font-mono text-[11px] text-zinc-400">· NIP {pemohon.nip}</span>
+                        <p className="text-[13px] text-zinc-600 mt-0.5">
+                          {pemohon.nama}{' '}
+                          <span className="font-mono text-xs text-zinc-400">· NIP {pemohon.nip}</span>
                         </p>
                       )}
                     </div>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold leading-tight shrink-0 ${badge.className}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold leading-none shrink-0 ${badge.className}`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotClass}`} aria-hidden="true" />
-                      <span>{isPending ? 'Menunggu' : badge.label}</span>
+                      <span>{isPending ? 'Diproses' : badge.label}</span>
                     </span>
                   </div>
 
-                  <div className="rounded-lg bg-zinc-50 border border-zinc-200/70 px-3 py-2 space-y-1 text-xs">
-                    <p className="font-mono text-[11px] text-zinc-700">
-                      {tanggalText}
-                      {waktuText && waktuText !== '—' ? ` · ${waktuText}` : ''}
-                    </p>
-                    <p className="inline-flex items-start gap-1 text-zinc-600">
-                      <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{tempatText}</span>
-                    </p>
-                    {hasNomor ? (
-                      <button
-                        type="button"
-                        onClick={() => onCopyNomor?.(item)}
-                        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-zinc-900 hover:text-[#CD0B20] break-all text-left pt-0.5"
-                      >
-                        <span>{item.nomor_surat}</span>
+                  {/* Baris 2: Jadwal & Lokasi Terpisah Rapi (Tidak Pernah Nempel) */}
+                  <div className="space-y-1.5 text-[14px] text-zinc-700">
+                    <div className="flex items-start gap-2">
+                      <Calendar className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span className="font-medium text-zinc-800 leading-snug">
+                        {tanggalText}
+                        {waktuText && waktuText !== '—' ? ` · ${waktuText}` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span className="leading-snug">{tempatText}</span>
+                    </div>
+                  </div>
+
+                  {/* Baris 3: Nomor Surat di Baris Sendiri (Mudah Disalin) */}
+                  {hasNomor ? (
+                    <button
+                      type="button"
+                      onClick={() => onCopyNomor?.(item)}
+                      className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 hover:border-[#CD0B20] active:scale-[0.99] transition-all text-left cursor-pointer"
+                    >
+                      <span className="font-mono text-[13px] font-bold text-zinc-900 break-all">
+                        {item.nomor_surat}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-zinc-600 shrink-0">
                         {isCopied ? (
-                          <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <>
+                            <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                            <span className="text-emerald-700">Disalin</span>
+                          </>
                         ) : (
-                          <Copy className="w-3 h-3 text-zinc-400 shrink-0" />
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+                            <span>Salin</span>
+                          </>
                         )}
-                      </button>
-                    ) : (
-                      <p className="text-[11px] italic text-zinc-400">
-                        {normStatus === 'Ditolak' ? 'Tidak diterbitkan' : 'Nomor belum diterbitkan'}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {extraCount > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded px-1.5 py-0.5">
-                        <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span>+{extraCount} rekan</span>
                       </span>
-                    )}
-                    {item.tujuan_pengajuan === 'waka_super_admin' && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700">
-                        <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span>
-                          {item.tujuan_waka_label ||
-                            buildTujuanPengajuanLabel(item.tujuan_pengajuan, item.tujuan_waka_units)}
-                        </span>
-                      </span>
-                    )}
-                    {item.berkas_nama && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (item.berkas_url && onPreviewAttachment) {
-                            onPreviewAttachment({
-                              url: item.berkas_url,
-                              name: item.berkas_nama,
-                              type: item.berkas_tipe || 'application/octet-stream',
-                              subtitle: `${pemohon.nama} · ${item.perihal || 'Lampiran'}`,
-                            });
-                          } else {
-                            setDetailMonitorTarget(item);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] bg-red-50/70 border border-red-200/70 px-2 py-0.5 rounded-md max-w-full"
-                      >
-                        <Paperclip className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span className="truncate max-w-[180px]">{item.berkas_nama}</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {item.catatan_admin && (
-                    <p className="text-[11px] text-zinc-500 bg-zinc-50 border border-zinc-200/70 rounded-md px-2.5 py-1.5">
-                      <span className="font-semibold text-zinc-700">Catatan:</span> {item.catatan_admin}
+                    </button>
+                  ) : (
+                    <p className="text-[13px] text-zinc-500 italic">
+                      {normStatus === 'Ditolak' ? 'Nomor tidak diterbitkan' : 'Menunggu nomor surat dari TU'}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
-                    {canManageCrud && (
-                      <button
-                        type="button"
-                        onClick={() => openProcessModal(item)}
-                        className={`inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold transition-colors ${
-                          isPending
-                            ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
-                            : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
-                        }`}
-                      >
-                        {isPending ? (
-                          <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        ) : (
+                  {/* Baris Catatan Admin (jika ada) */}
+                  {item.catatan_admin && (
+                    <p className="text-[13px] text-zinc-700 bg-amber-50/70 border border-amber-200/80 rounded-xl px-3 py-2">
+                      <span className="font-bold text-zinc-900">Catatan TU:</span> {item.catatan_admin}
+                    </p>
+                  )}
+
+                  {/* Baris Bawah: Info Tambahan + Tombol Aksi Sejajar Rapi */}
+                  <div className="pt-2 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      {extraCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#CD0B20] bg-red-50 border border-red-200/70 rounded-lg px-2.5 py-1">
+                          <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>+{extraCount} rekan</span>
+                        </span>
+                      )}
+                      {item.tujuan_pengajuan === 'waka_super_admin' && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-700">
+                          <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Waka</span>
+                        </span>
+                      )}
+                      {item.berkas_nama && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (item.berkas_url && onPreviewAttachment) {
+                              onPreviewAttachment({
+                                url: item.berkas_url,
+                                name: item.berkas_nama,
+                                type: item.berkas_tipe || 'application/octet-stream',
+                                subtitle: `${pemohon.nama} · ${item.perihal || 'Lampiran'}`,
+                              });
+                            } else {
+                              setDetailMonitorTarget(item);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#CD0B20] bg-red-50 border border-red-200/70 px-2.5 py-1 rounded-lg cursor-pointer"
+                        >
+                          <Paperclip className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Lampiran</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 ml-auto shrink-0">
+                      {canManageCrud && (
+                        <button
+                          type="button"
+                          onClick={() => openProcessModal(item)}
+                          className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-[13.5px] font-bold transition-colors cursor-pointer ${
+                            isPending
+                              ? 'bg-[#CD0B20] text-white hover:bg-[#A8091A]'
+                              : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
+                          }`}
+                        >
+                          {isPending ? (
+                            <FileCheck2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Pencil className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{isPending ? 'Edit & ACC' : 'Edit'}</span>
+                        </button>
+                      )}
+                      {isWakaMonitorTab && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailMonitorTarget(item)}
+                          className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-[13.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>Pantau</span>
+                        </button>
+                      )}
+                      {!canManageCrud && !isWakaMonitorTab && isPending && (
+                        <button
+                          type="button"
+                          onClick={() => openEditOwnModal(item)}
+                          className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-[13.5px] font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-50 transition-colors cursor-pointer"
+                        >
                           <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{isPending ? 'Edit & ACC' : 'Edit'}</span>
-                      </button>
-                    )}
-                    {isWakaMonitorTab && (
-                      <button
-                        type="button"
-                        onClick={() => setDetailMonitorTarget(item)}
-                        className="inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Pantau</span>
-                      </button>
-                    )}
-                    {!canManageCrud && !isWakaMonitorTab && (
-                      <button
-                        type="button"
-                        onClick={() => setDetailMonitorTarget(item)}
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Detail</span>
-                      </button>
-                    )}
-                    {!canManageCrud && !isWakaMonitorTab && isPending && (
-                      <button
-                        type="button"
-                        onClick={() => openEditOwnModal(item)}
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-50 transition-colors"
-                      >
-                        <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                    )}
-                    {canManageCrud && hasNomor && onPrintSurat && (
-                      <button
-                        type="button"
-                        onClick={() => onPrintSurat('keluar', item)}
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] transition-colors"
-                      >
-                        <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Cetak</span>
-                      </button>
-                    )}
-                    {(canManageCrud || (!isWakaMonitorTab && isPending)) && onDeleteRequest && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteRequest({ mode: 'keluar', item })}
-                        aria-label={`Hapus pengajuan ${item.perihal}`}
-                        className="w-8 h-8 rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                          <span>Edit</span>
+                        </button>
+                      )}
+                      {!canManageCrud && !isWakaMonitorTab && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailMonitorTarget(item)}
+                          className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-[13.5px] font-bold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                          <span>Detail</span>
+                        </button>
+                      )}
+                      {canManageCrud && hasNomor && onPrintSurat && (
+                        <button
+                          type="button"
+                          onClick={() => onPrintSurat('keluar', item)}
+                          className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-[13.5px] font-bold text-zinc-800 bg-white border border-zinc-200 hover:border-[#CD0B20] hover:text-[#CD0B20] transition-colors cursor-pointer"
+                        >
+                          <Printer className="w-4 h-4" aria-hidden="true" />
+                          <span>Cetak</span>
+                        </button>
+                      )}
+                      {(canManageCrud || (!isWakaMonitorTab && isPending)) && onDeleteRequest && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteRequest({ mode: 'keluar', item })}
+                          aria-label={`Hapus pengajuan ${item.perihal}`}
+                          className="w-10 h-10 rounded-xl text-zinc-500 bg-zinc-100 hover:text-[#CD0B20] hover:bg-red-50 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
@@ -3768,7 +3787,7 @@ export default function SuratKeluarPengajuanView({
           </table>
         </div>
 
-        <div className="px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+        <div className="hidden lg:flex px-5 py-3 bg-zinc-50/70 border-t border-zinc-200/80 flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
           <span className="tabular-nums">
             Menampilkan <strong className="text-zinc-800">{filteredList.length}</strong> dari{' '}
             <strong className="text-zinc-800">{scopedList.length}</strong> pengajuan surat keluar
