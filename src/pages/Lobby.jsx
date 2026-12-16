@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import { UNIT_OPTIONS } from '../firebase';
 import { ResilientImage } from '../components/ResilientImage';
 import TutorialVideoModal from '../components/TutorialVideoModal';
+import MobileLobbyApp from '../components/MobileLobbyApp';
 
 // Latar arsitektur kaca profesional merah Telkom (#CD0B20) dengan gelombang cahaya halus untuk Hero Home
 const HERO_EXECUTIVE_BG_IMG = '/src/assets/images/telkom_hero_executive_red_1796653532446.jpg';
@@ -490,9 +491,29 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
 
   return (
     <div className="min-h-screen bg-white text-[#1F2937] flex flex-col">
+      {/* TAMPILAN KHUSUS MOBILE PRO MAX (< 768px) — ARSITEKTUR SUPER-APP TERPISAH */}
+      <MobileLobbyApp
+        user={user}
+        isScrolled={isScrolled}
+        heroBgImg={HERO_EXECUTIVE_BG_IMG}
+        heroGateImg={HERO_GATE_IMG}
+        aboutHighlights={ABOUT_HIGHLIGHTS}
+        posters={STEMATEL_POSTERS}
+        facilities={SCHOOL_FACILITIES}
+        unitOptions={UNIT_OPTIONS}
+        workflowSteps={WORKFLOW_STEPS}
+        footerSocials={FOOTER_SOCIALS}
+        onPrimaryAccess={handlePrimaryAccess}
+        onGoToPublic={onGoToPublic}
+        onOpenVideo={() => setVideoModalOpen(true)}
+        onPreviewPoster={(poster) => setPreviewPoster(poster)}
+      />
+
+      {/* TAMPILAN TABLET (768px–1023px) & DESKTOP (1024px+) — TETAP UTUH & TERPISAH */}
+      <div className="hidden md:flex flex-col flex-1">
       {/* TOP HEADER ADAPTIF: TRANSPARAN ELEGAN DI ATAS HERO MERAH TELKOM, PUTIH BERSIH SAAT SCROLL */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 h-14 sm:h-16 px-4 sm:px-6 flex items-center transition-all duration-300 ${
+        className={`fixed top-0 inset-x-0 z-50 h-16 px-4 sm:px-6 flex items-center transition-all duration-300 ${
           isScrolled
             ? 'bg-white/95 backdrop-blur-xl border-b border-zinc-200/90 shadow-xs'
             : 'bg-gradient-to-b from-[#9E0718]/75 via-[#B8091C]/35 to-transparent border-b border-transparent'
@@ -605,202 +626,6 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
       </header>
 
       <main className="flex-1">
-        {/* ===================================================================== */}
-        {/* SECTION 1A: MOBILE PRO MAX HERO (< 768px) — DESAIN KHUSUS APLIKASI HP */}
-        {/* ===================================================================== */}
-        <section
-          id="beranda-mobile"
-          aria-label="Beranda Mobile SMK Telkom Purwokerto"
-          className="md:hidden relative overflow-hidden bg-[#CD0B20] pt-18 pb-10 px-4"
-        >
-          {/* Latar Merah Telkom Arsitektural + Pendaran Emas & Obsidian */}
-          <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
-          <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-            <ResilientImage
-              src={HERO_EXECUTIVE_BG_IMG}
-              alt=""
-              className="w-full h-full object-cover object-center opacity-85"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#960616]/85 via-[#CD0B20]/70 to-[#8F0515]/95" />
-            <div className="absolute -right-24 top-16 w-64 h-64 rounded-full bg-[#FFE082]/18 blur-3xl" />
-            <div className="absolute -left-20 bottom-20 w-56 h-56 rounded-full bg-black/25 blur-3xl" />
-          </div>
-
-          <div className="relative z-10 max-w-md mx-auto space-y-5">
-            {/* Pill Status Resmi */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/14 border border-white/25 backdrop-blur-md text-[11px] font-semibold text-white/95">
-                <span className="w-2 h-2 rounded-full bg-[#FFE082] shadow-[0_0_8px_#FFE082]" aria-hidden="true" />
-                <span>Tata Usaha Digital · Pro</span>
-              </span>
-              <span className="font-mono text-[10.5px] font-semibold text-[#FFE082]/95 bg-black/20 border border-white/15 px-2.5 py-1 rounded-full">
-                7 Unit · Cloud
-              </span>
-            </div>
-
-            {/* Headline Editorial Pro Max */}
-            <div className="space-y-2.5">
-              <h1 className="font-display text-[32px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white drop-shadow-[0_6px_22px_rgba(80,0,10,0.35)]">
-                Kelola Persuratan{' '}
-                <span className="bg-gradient-to-r from-[#FFF5CC] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
-                  Tertib &amp; Terintegrasi
-                </span>
-                <span className="text-white">.</span>
-              </h1>
-              <p className="text-[13.5px] leading-relaxed text-white/88">
-                Portal resmi Tata Usaha SMK Telkom Purwokerto untuk Agenda Masuk, Keluar,
-                Disposisi Pimpinan, dan Layanan Tamu real-time.
-              </p>
-            </div>
-
-            {/* Kartu Utama Visual Kampus (Framed Bersih, Tidak Terpotong!) */}
-            <div className="relative rounded-[24px] overflow-hidden border border-white/30 bg-[#111113] shadow-[0_24px_48px_-16px_rgba(35,0,5,0.65)]">
-              <div className="relative aspect-[16/9.5]">
-                <ResilientImage
-                  src={HERO_GATE_IMG}
-                  alt="Gerbang Kawasan Pendidikan Telkom Terpadu SMK Telkom Purwokerto"
-                  className="w-full h-full object-cover object-center"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0E0F12] via-[#0E0F12]/35 to-transparent" />
-
-                {/* Lencana Atas */}
-                <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-[10px] font-bold text-white">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                    <span>Sistem Aktif · Real-Time</span>
-                  </span>
-                  <span className="w-7 h-7 rounded-xl bg-[#CD0B20] text-white font-display text-[11px] font-extrabold flex items-center justify-center shadow-md ring-2 ring-white/25">
-                    TS
-                  </span>
-                </div>
-
-                {/* Strip Info Bawah Kartu */}
-                <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-white/12 backdrop-blur-xl border border-white/20 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FFE082]">
-                      Format Baku Resmi
-                    </p>
-                    <p className="font-mono text-xs font-bold text-white truncate mt-0.5">
-                      SMKTEL.001/SIS/DOY/KS.00
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handlePrimaryAccess}
-                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-[#CD0B20] text-[11px] font-extrabold shadow-sm active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <span>{user ? 'Buka' : 'Masuk'}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Bento 2x2 Akses Cepat Ala Super-App */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={onGoToPublic || handlePrimaryAccess}
-                className="group rounded-2xl bg-white p-3.5 text-left shadow-[0_14px_30px_-14px_rgba(40,0,5,0.45)] active:scale-[0.97] transition-all flex flex-col justify-between min-h-[108px] cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="w-9 h-9 rounded-xl bg-red-50 border border-red-100 text-[#CD0B20] flex items-center justify-center">
-                    <FileCheck2 className="w-4.5 h-4.5" aria-hidden="true" />
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-zinc-400" aria-hidden="true" />
-                </div>
-                <div className="mt-2.5">
-                  <p className="font-display text-[13.5px] font-extrabold text-zinc-950 leading-tight">
-                    Portal Tamu
-                  </p>
-                  <p className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
-                    Ajukan surat &amp; lacak resi
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePrimaryAccess}
-                className="group rounded-2xl bg-[#111113] border border-white/15 p-3.5 text-left shadow-[0_14px_30px_-14px_rgba(0,0,0,0.6)] active:scale-[0.97] transition-all flex flex-col justify-between min-h-[108px] cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="w-9 h-9 rounded-xl bg-[#CD0B20] text-white flex items-center justify-center">
-                    <Monitor className="w-4.5 h-4.5" aria-hidden="true" />
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-zinc-400" aria-hidden="true" />
-                </div>
-                <div className="mt-2.5">
-                  <p className="font-display text-[13.5px] font-extrabold text-white leading-tight">
-                    {user ? 'Dashboard TU' : 'Login NIP'}
-                  </p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
-                    Agenda &amp; disposisi unit
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={onGoToPublic || handlePrimaryAccess}
-                className="group rounded-2xl bg-white/14 backdrop-blur-md border border-white/25 p-3.5 text-left active:scale-[0.97] transition-all flex flex-col justify-between min-h-[104px] cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="w-9 h-9 rounded-xl bg-white/20 text-[#FFE082] flex items-center justify-center">
-                    <CalendarDays className="w-4.5 h-4.5" aria-hidden="true" />
-                  </span>
-                  <span className="font-mono text-[9.5px] font-bold text-[#FFE082] bg-black/20 px-1.5 py-0.5 rounded-md">
-                    ANTI BENTROK
-                  </span>
-                </div>
-                <div className="mt-2.5">
-                  <p className="font-display text-[13.5px] font-bold text-white leading-tight">
-                    Booking Ruang
-                  </p>
-                  <p className="text-[11px] text-white/80 mt-0.5 leading-snug">
-                    Aula, lab &amp; lapangan
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setVideoModalOpen(true)}
-                className="group rounded-2xl bg-white/14 backdrop-blur-md border border-white/25 p-3.5 text-left active:scale-[0.97] transition-all flex flex-col justify-between min-h-[104px] cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="w-9 h-9 rounded-xl bg-white text-[#CD0B20] flex items-center justify-center shadow-xs">
-                    <Play className="w-4 h-4 fill-current ml-0.5" aria-hidden="true" />
-                  </span>
-                  <span className="font-mono text-[9.5px] font-bold text-white/90 bg-white/15 px-1.5 py-0.5 rounded-md">
-                    6 LANGKAH
-                  </span>
-                </div>
-                <div className="mt-2.5">
-                  <p className="font-display text-[13.5px] font-bold text-white leading-tight">
-                    Lihat Panduan
-                  </p>
-                  <p className="text-[11px] text-white/80 mt-0.5 leading-snug">
-                    Video tutorial singkat
-                  </p>
-                </div>
-              </button>
-            </div>
-
-            {/* Tombol CTA Utama Penuh Mobile */}
-            <button
-              type="button"
-              onClick={onGoToPublic || handlePrimaryAccess}
-              className="w-full inline-flex items-center justify-between h-12 pl-5 pr-2 text-xs font-extrabold tracking-[0.06em] uppercase text-[#CD0B20] bg-white hover:bg-red-50 rounded-full shadow-[0_16px_34px_-10px_rgba(65,0,8,0.55)] active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <span>Mulai Layanan Sekarang</span>
-              <span className="w-8.5 h-8.5 rounded-full bg-[#111113] text-white flex items-center justify-center shrink-0">
-                <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-              </span>
-            </button>
-          </div>
-        </section>
-
         {/* ===================================================================== */}
         {/* SECTION 1B: TABLET EDITORIAL HERO (768px–1023px) — SPLIT 2 KOLOM RAPI */}
         {/* ===================================================================== */}
@@ -2482,6 +2307,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
           </div>
         </div>
       </footer>
+      </div>
 
       {/* Modal Video Panduan Interaktif Cara Kerja Sistem Persuratan */}
       <TutorialVideoModal
@@ -2527,51 +2353,6 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
           </div>
         </div>
       )}
-      {/* FLOATING PRO MAX MOBILE APP DOCK (< 768px) — OBISIDIAN + MERAH TELKOM */}
-      <nav
-        aria-label="Navigasi Cepat Mobile Beranda"
-        className="md:hidden fixed bottom-3 inset-x-3 z-40 pb-[env(safe-area-inset-bottom)] pointer-events-none"
-      >
-        <div className="pointer-events-auto max-w-md mx-auto rounded-full bg-[#111113]/92 backdrop-blur-xl border border-white/15 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.58)] p-1.5 flex items-center justify-between gap-1">
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex-1 h-10 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white/90 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
-          >
-            <School className="w-3.5 h-3.5 text-[#FFE082]" aria-hidden="true" />
-            <span>Beranda</span>
-          </button>
-
-          {onGoToPublic && (
-            <button
-              type="button"
-              onClick={onGoToPublic}
-              className="flex-1 h-10 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white/90 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
-            >
-              <FileCheck2 className="w-3.5 h-3.5 text-rose-300" aria-hidden="true" />
-              <span>Layanan</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setVideoModalOpen(true)}
-            className="flex-1 h-10 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white/90 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current text-white" aria-hidden="true" />
-            <span>Panduan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrimaryAccess}
-            className="h-10 px-4 rounded-full bg-[#CD0B20] hover:bg-[#B5081B] text-white text-[11px] font-extrabold tracking-wide uppercase inline-flex items-center justify-center gap-1 shadow-[0_8px_20px_-6px_rgba(205,11,32,0.7)] active:scale-95 transition-all shrink-0 cursor-pointer"
-          >
-            <span>{user ? 'Dashboard' : 'Login'}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </nav>
     </div>
   );
 }

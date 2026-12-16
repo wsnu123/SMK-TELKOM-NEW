@@ -132,13 +132,26 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
 
       {/* Panel Form Masuk */}
       <div className="lg:col-span-6 xl:col-span-5 bg-[#F7F8FA] lg:bg-white flex flex-col justify-between min-h-screen relative">
-        {/* Header Brand Mobile yang Rapi & Modern */}
-        <div className="lg:hidden relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#870514] text-white px-5 pt-5 pb-12">
-          <div className="flex items-center justify-between gap-3">
+        {/* Header Brand Mobile Pro Max — Senada dengan MobileLobbyApp */}
+        <div className="lg:hidden relative overflow-hidden bg-[#CD0B20] text-white px-5 pt-5 pb-16">
+          {!bgError && (
+            <img
+              src={HERO_EXECUTIVE_BG_IMG}
+              alt=""
+              aria-hidden="true"
+              onError={() => setBgError(true)}
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-75"
+            />
+          )}
+          <div
+            className="absolute inset-0 bg-gradient-to-b from-[#8A0514]/82 via-[#CD0B20]/70 to-[#990617]/95"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={onBackToLobby}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-semibold text-white transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs font-semibold text-white active:scale-95 transition-all cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Beranda</span>
@@ -151,20 +164,23 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
             />
           </div>
 
-          <div className="mt-6 space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFE082]">
-              Portal Internal Pegawai
-            </p>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-white">
+          <div className="relative z-10 mt-7 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="w-5 h-[2px] rounded-full bg-[#FFE082]" aria-hidden="true" />
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#FFE082]">
+                Portal Internal Pegawai
+              </p>
+            </div>
+            <h2 className="font-display text-[26px] font-extrabold tracking-tight text-white leading-tight">
               SMK Telkom Purwokerto
             </h2>
-            <p className="text-xs text-white/85 leading-relaxed">
-              Sistem Administrasi Persuratan &amp; Layanan Tata Usaha
+            <p className="text-xs text-white/85 leading-relaxed max-w-[280px]">
+              Masuk untuk mengelola agenda surat, disposisi pimpinan, dan arsip sekolah.
             </p>
           </div>
         </div>
 
-        <div className="flex-1 flex flex-col justify-between px-4 sm:px-8 lg:px-12 xl:px-16 pb-6 lg:py-6">
+        <div className="flex-1 flex flex-col justify-between px-4 sm:px-8 lg:px-12 xl:px-16 pb-8 lg:py-6 bg-[#F5F6F8] lg:bg-white rounded-t-[30px] lg:rounded-none -mt-8 lg:mt-0 relative z-10">
           {/* Navigasi Atas Desktop */}
           <header className="hidden lg:flex items-center justify-between gap-4">
             <button
@@ -178,7 +194,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           </header>
 
           {/* Kartu Form Login Utama */}
-          <main className="w-full max-w-[410px] mx-auto -mt-7 lg:my-auto relative z-10 bg-white lg:bg-transparent rounded-2xl lg:rounded-none border border-zinc-200/90 lg:border-0 shadow-lg shadow-zinc-950/5 lg:shadow-none p-5 sm:p-7 lg:p-0 lg:py-10">
+          <main className="w-full max-w-[410px] mx-auto mt-5 lg:my-auto relative z-10 bg-white lg:bg-transparent rounded-[24px] lg:rounded-none border border-zinc-200/80 lg:border-0 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.16)] lg:shadow-none p-5 sm:p-7 lg:p-0 lg:py-10">
             <div className="space-y-2 mb-6 sm:mb-8">
               <div className="hidden lg:inline-flex items-center gap-2">
                 <span className="w-5 h-[2px] bg-[#CD0B20]" aria-hidden="true" />

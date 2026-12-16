@@ -733,8 +733,8 @@ export default function PublicPortal({
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-zinc-900 flex flex-col">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 h-16 bg-white border-b border-zinc-200 px-4 sm:px-6 flex items-center">
+      {/* Top Header — Ramping Ala Aplikasi Mobile (h-14) & Desktop (h-16) */}
+      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-white/95 backdrop-blur-xl border-b border-zinc-200/85 px-4 sm:px-6 flex items-center">
         <div className="max-w-[1280px] w-full mx-auto flex items-center justify-between gap-4">
           <button
             type="button"
@@ -789,18 +789,21 @@ export default function PublicPortal({
         </div>
       </header>
 
-      {/* Hero Banner Layanan Publik Terpadu */}
-      <section className="bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8F0716] text-white">
+      {/* Hero Banner Layanan Publik Terpadu — Melengkung Halus di Mobile */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8A0514] text-white pb-8 sm:pb-0">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-5 sm:py-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6">
             <div className="space-y-1.5 sm:space-y-2.5 max-w-2xl">
-              <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-red-100/90">
-                Layanan Persuratan · SMK Telkom Purwokerto
-              </p>
-              <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white leading-tight">
-                Portal Layanan Surat &amp; Permohonan Publik
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-[2px] rounded-full bg-[#FFE082]" aria-hidden="true" />
+                <p className="text-[10.5px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#FFE082]">
+                  Layanan Persuratan · SMK Telkom Purwokerto
+                </p>
+              </div>
+              <h1 className="font-display text-[22px] sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-tight">
+                Portal Layanan Surat &amp; Tamu
               </h1>
-              <p className="text-xs sm:text-sm text-red-50/90 leading-relaxed">
+              <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
                 Ajukan surat keterangan siswa, alumni, hingga surat observasi dan riset mahasiswa
                 secara online tanpa perlu login.
               </p>
@@ -812,11 +815,11 @@ export default function PublicPortal({
             </div>
           </div>
 
-          {/* 3 Tab Kategori Pemohon & Pelacakan — Ringkas 3 Kolom di Mobile */}
+          {/* 3 Tab Segmented Control Ala Aplikasi Mobile */}
           <div
             role="tablist"
             aria-label="Kategori layanan portal publik"
-            className="mt-5 sm:mt-7 grid grid-cols-3 gap-1.5 sm:gap-2.5"
+            className="mt-5 sm:mt-7 p-1 sm:p-0 rounded-2xl sm:rounded-none bg-black/20 sm:bg-transparent grid grid-cols-3 gap-1 sm:gap-2.5"
           >
             {[
               {
@@ -849,14 +852,14 @@ export default function PublicPortal({
                     setActiveTab(id);
                     setSubmittedReceipt(null);
                   }}
-                  className={`flex flex-col sm:flex-row items-center sm:items-center justify-center sm:justify-start gap-1.5 sm:gap-3 px-2 py-2.5 sm:px-4 sm:py-3.5 rounded-xl text-center sm:text-left transition-all border ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-3 px-2 py-2.5 sm:px-4 sm:py-3.5 rounded-xl text-center sm:text-left transition-all active:scale-[0.98] border cursor-pointer ${
                     isActive
                       ? 'bg-white text-zinc-950 border-white shadow-md'
-                      : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
+                      : 'bg-transparent sm:bg-white/10 text-white/90 border-transparent sm:border-white/15 hover:bg-white/12'
                   }`}
                 >
                   <div
-                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                    className={`w-7 h-7 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${
                       isActive ? 'bg-red-50 text-[#CD0B20]' : 'bg-white/15 text-white'
                     }`}
                   >
@@ -879,8 +882,8 @@ export default function PublicPortal({
         </div>
       </section>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-9">
+      {/* Main Content — Sheet Melengkung Rapi di Mobile */}
+      <main className="relative z-10 -mt-5 sm:mt-0 rounded-t-[28px] sm:rounded-none bg-[#F5F6F8] flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 sm:py-9">
         {/* ============================================================
             TAB 1 & 2: LAYANAN SISWA & ALUMNI (6 FORM) + MAHASISWA (2 FORM)
            ============================================================ */}
