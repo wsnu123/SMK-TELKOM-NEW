@@ -92,7 +92,7 @@ export default function MobileLobbyApp({
 
     const layoutCards = () => {
       const stageWidth = orbitStageRef.current?.clientWidth || 360;
-      const spacing = Math.min(164, Math.max(142, stageWidth * 0.43));
+      const spacing = Math.min(160, Math.max(156, stageWidth * 0.4));
 
       for (let i = 0; i < total; i += 1) {
         const el = orbitCardRefs.current[i];
@@ -104,11 +104,11 @@ export default function MobileLobbyApp({
 
         const absD = Math.abs(d);
         const tx = d * spacing;
-        const rotY = -d * 13;
-        const tz = -absD * absD * 20;
-        const ty = absD * absD * 3;
-        const scale = Math.max(0.78, 1.0 - absD * 0.085);
-        const opacity = absD > 2.2 ? Math.max(0, 1 - (absD - 2.2) / 0.65) : 1;
+        const rotY = -d * 8.5;
+        const tz = -absD * absD * 14;
+        const ty = absD * absD * 2.2;
+        const scale = Math.max(0.86, 1.0 - absD * 0.045);
+        const opacity = absD > 2.3 ? Math.max(0, 1 - (absD - 2.3) / 0.6) : 1;
         const zIndex = Math.round(40 - absD * 10);
 
         el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(
@@ -189,7 +189,7 @@ export default function MobileLobbyApp({
         <button
           type="button"
           onClick={onPrimaryAccess}
-          className={`inline-flex items-center justify-center h-8.5 px-4 rounded-full text-xs font-bold tracking-wide uppercase transition-all active:scale-95 cursor-pointer ${
+          className={`inline-flex items-center justify-center h-8 px-3.5 rounded-full text-[11px] font-bold tracking-[0.04em] uppercase transition-all active:scale-95 cursor-pointer ${
             isScrolled
               ? 'bg-[#CD0B20] text-white'
               : 'bg-white text-[#CD0B20] shadow-sm'
@@ -199,10 +199,10 @@ export default function MobileLobbyApp({
         </button>
       </header>
 
-      {/* 2. HERO MERAH TELKOM ASLI (#CD0B20) + 7-CARD 3D ORBIT — JERNIH, LEGA, TANPA NABRAK */}
+      {/* 2. HERO MERAH TELKOM ASLI (#CD0B20) + 7-CARD 3D ORBIT — RAPI, RAPAT, PROPORSIONAL */}
       <section
         aria-label="Beranda Utama Mobile"
-        className="relative overflow-hidden bg-[#CD0B20] pt-20 pb-8"
+        className="relative overflow-hidden bg-[#CD0B20] pt-[74px] pb-5"
       >
         <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
         <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
@@ -211,58 +211,54 @@ export default function MobileLobbyApp({
             alt=""
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#CD0B20]/75 via-[#CD0B20]/25 to-transparent" />
-          <div className="absolute inset-0 bg-[#CD0B20]/12" />
+          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#CD0B20]/75 via-[#CD0B20]/25 to-transparent" />
+          <div className="absolute inset-0 bg-[#CD0B20]/10" />
         </div>
 
         {/* Transisi lembut ke latar putih bersih di bawah */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white via-white/80 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white via-white/80 to-transparent"
         />
 
-        {/* Judul Center Khas SMK Telkom + 2 Tombol Proporsional */}
-        <div className="relative z-10 max-w-md mx-auto px-5 text-center">
-          <h1 className="font-display text-[32px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white drop-shadow-[0_6px_22px_rgba(95,0,12,0.28)]">
+        {/* Judul & Penjelasan Ringkas Simetris + 2 Tombol Proporsional */}
+        <div className="relative z-10 max-w-[356px] mx-auto px-5 text-center">
+          <h1 className="font-display text-[28px] min-[390px]:text-[31px] font-bold tracking-[-0.025em] leading-[1.12] text-white drop-shadow-[0_2px_12px_rgba(95,0,12,0.22)]">
             Kelola Persuratan
-            <span className="block mt-1">
-              <span className="bg-gradient-to-r from-[#FFF3C4] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
-                Tertib &amp; Terintegrasi
-              </span>
-              <span className="text-white">.</span>
+            <span className="block bg-gradient-to-r from-[#FFF3C4] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
+              Tertib &amp; Terintegrasi.
             </span>
           </h1>
 
-          <p className="mt-3 text-[13.5px] leading-relaxed text-white/95 max-w-[310px] mx-auto">
-            Portal Administrasi Tata Usaha SMK Telkom Purwokerto untuk Agenda Surat, Disposisi
-            Pimpinan, dan Layanan Tamu.
+          <p className="mt-2.5 text-[13px] leading-[1.55] text-white/92 max-w-[290px] mx-auto text-balance">
+            Portal Tata Usaha untuk Agenda Surat, Disposisi Pimpinan, dan Layanan Tamu.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={onGoToPublic || onPrimaryAccess}
-              className="inline-flex items-center gap-2.5 h-11 pl-5 pr-1.5 rounded-full bg-white text-[#CD0B20] text-xs font-extrabold tracking-[0.04em] uppercase whitespace-nowrap shadow-[0_10px_24px_-8px_rgba(70,0,10,0.4)] active:scale-95 transition-transform cursor-pointer"
+              className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 rounded-full bg-white text-[#CD0B20] text-[11.5px] font-bold tracking-[0.04em] uppercase whitespace-nowrap shadow-[0_8px_20px_-6px_rgba(70,0,10,0.38)] active:scale-95 transition-transform cursor-pointer"
             >
               <span>Mulai Sekarang</span>
-              <span className="w-8 h-8 rounded-full bg-[#18181B] text-white flex items-center justify-center shrink-0">
-                <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+              <span className="w-7 h-7 rounded-full bg-[#18181B] text-white flex items-center justify-center shrink-0">
+                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
               </span>
             </button>
 
             <button
               type="button"
               onClick={onOpenVideo}
-              className="inline-flex items-center gap-1.5 h-11 px-4 rounded-full bg-white/15 backdrop-blur-sm border border-white/45 text-white text-xs font-semibold tracking-[0.03em] uppercase whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white/15 backdrop-blur-sm border border-white/45 text-white text-[11.5px] font-semibold tracking-[0.03em] uppercase whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
             >
-              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <Play className="w-3 h-3 fill-current" aria-hidden="true" />
               <span>Panduan</span>
             </button>
           </div>
         </div>
 
-        {/* 7-CARD 3D CURVED ORBITAL CAROUSEL — JARAK LEGA, TANPA NABRAK */}
-        <div className="relative z-20 w-full mt-8">
+        {/* 7-CARD 3D CURVED ORBITAL CAROUSEL — JARAK RAPAT & PRESISI */}
+        <div className="relative z-20 w-full mt-4">
           <div
             ref={orbitStageRef}
             onTouchStart={() => {
@@ -271,7 +267,7 @@ export default function MobileLobbyApp({
             onTouchEnd={() => {
               orbitPausedRef.current = false;
             }}
-            className="relative h-[232px] w-full flex items-center justify-center overflow-x-clip overflow-y-visible"
+            className="relative h-[204px] w-full flex items-start justify-center pt-1.5 overflow-x-clip overflow-y-visible"
             style={{ perspective: '960px', transformStyle: 'preserve-3d' }}
           >
             {/* Kartu 1: Grafik Batang */}
@@ -496,14 +492,14 @@ export default function MobileLobbyApp({
       {/* 3. KONTEN EDITORIAL PUTIH BERSIH — TANPA KOTAK NUMPUK, TANPA AI SLOP */}
       <main className="flex-1 bg-white">
         {/* A. PORTAL ADMINISTRASI PERSURATAN + 4 METRIK BERSIH */}
-        <section className="px-5 pt-4 pb-12 space-y-6">
-          <div className="space-y-2 text-center">
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-zinc-950 leading-tight">
+        <section className="px-5 pt-3 pb-12 space-y-5">
+          <div className="space-y-1.5 text-center">
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-zinc-950 leading-snug">
               Portal <span className="text-[#CD0B20]">Administrasi Persuratan</span>
             </h2>
-            <p className="text-[13px] leading-relaxed text-zinc-600 max-w-sm mx-auto">
-              Kelola pencatatan Agenda Masuk, Agenda Keluar, penomoran surat otomatis antar unit,
-              dan layanan tamu dalam satu ruang kerja.
+            <p className="text-[13px] leading-relaxed text-zinc-600 max-w-[310px] mx-auto text-balance">
+              Agenda Masuk, Agenda Keluar, penomoran otomatis 7 unit, dan layanan tamu dalam satu
+              ruang kerja.
             </p>
           </div>
 
