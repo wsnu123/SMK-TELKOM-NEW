@@ -16,7 +16,11 @@ import {
   Send,
 } from 'lucide-react';
 import DynamicLayananForm from './DynamicLayananForm';
-import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSchemas';
+import {
+  getSchemasByKategori,
+  KATEGORI_PEMOHON_META,
+  parseDetailIsian,
+} from '../seeds/layananSuratSchemas';
 
 function formatWaktuSingkat(value) {
   if (!value) return '-';
@@ -62,6 +66,7 @@ export default function PengajuanSuratGuruView({
   onPreviewAttachment,
   onOpenSertifikat,
   onPrintResi,
+  onPrintTicket = null,
   onOpenPublicPortal,
 }) {
   const [activeTab, setActiveTab] = useState('ajukan'); // 'ajukan' | 'riwayat'
@@ -375,9 +380,9 @@ export default function PengajuanSuratGuruView({
         {activeTab === 'ajukan' && (
           <div className="flex items-center gap-5 pb-2.5 text-xs">
             {[
-              { id: 'guru', label: 'Guru & Pegawai (5)' },
-              { id: 'siswa-alumni', label: 'Siswa & Alumni (6)' },
-              { id: 'mahasiswa', label: 'Mahasiswa (2)' },
+              { id: 'guru', label: `Guru & Pegawai (${getSchemasByKategori('guru').length})` },
+              { id: 'siswa-alumni', label: `Siswa & Alumni (${getSchemasByKategori('siswa-alumni').length})` },
+              { id: 'mahasiswa', label: `Mahasiswa (${getSchemasByKategori('mahasiswa').length})` },
             ].map((cat) => (
               <button
                 key={cat.id}
@@ -431,6 +436,7 @@ export default function PengajuanSuratGuruView({
           siswaList={siswaList}
           siswaIndividuList={siswaIndividuList}
           onSubmitTicket={handleFormSubmit}
+          onPreviewKartuIjazah={onPrintTicket}
         />
       ) : (
         <section className="bg-white rounded-xl border border-zinc-200/80 overflow-hidden">

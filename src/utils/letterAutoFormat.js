@@ -900,7 +900,7 @@ export function autoFormatFieldByName(fieldName, rawValue, fieldType = 'text') {
   if (!str.trim()) return '';
 
   const type = String(fieldType || 'text').toLowerCase();
-  if (['file', 'date', 'select', 'number', 'password', 'time'].includes(type)) {
+  if (['file', 'date', 'select', 'radio', 'number', 'password', 'time'].includes(type)) {
     return str;
   }
 
@@ -984,7 +984,8 @@ export function autoFormatFieldByName(fieldName, rawValue, fieldType = 'text') {
     key === 'nama_ortu' ||
     key === 'nama_wali' ||
     key === 'nama_orang_tua' ||
-    key === 'pemohon'
+    key === 'pemohon' ||
+    key.startsWith('petugas_')
   ) {
     return formatPersonName(str);
   }

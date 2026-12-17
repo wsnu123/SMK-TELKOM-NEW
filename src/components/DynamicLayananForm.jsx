@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Link2,
   Loader2,
   Paperclip,
+  Printer,
   RotateCcw,
   Send,
   Settings2,
@@ -26,6 +27,27 @@ import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiCl
 
 const MAX_UPLOAD_BYTES = MAX_SERVER_UPLOAD_BYTES; // 10 MB
 const TEMPLATE_STORAGE_KEY = 'smktelkom_template_surat_v1';
+
+const KARTU_IJAZAH_SECTION_META = {
+  administrasi: {
+    step: '1',
+    title: 'Administrasi',
+    badge: 'Verifikasi Administrasi',
+    desc: 'Syarat penyelesaian administrasi sekolah (Tanggal, Petugas, TTD & Stempel).',
+  },
+  perpustakaan: {
+    step: '2',
+    title: 'Perpustakaan',
+    badge: 'Bebas Perpustakaan',
+    desc: 'Syarat bebas tanggungan peminjaman buku perpustakaan (Tanggal, Petugas, TTD & Stempel).',
+  },
+  tracer_study: {
+    step: '3',
+    title: 'Tracer Study',
+    badge: 'Mengisi Link',
+    desc: 'Syarat pengisian link Tracer Study alumni / lulusan (Tanggal, Petugas, TTD & Stempel).',
+  },
+};
 
 function readStoredTemplates() {
   if (typeof window === 'undefined') return {};
@@ -55,6 +77,7 @@ function formatBytes(bytes) {
 export default function DynamicLayananForm({
   kategori,
   onSubmitTicket,
+  onPreviewKartuIjazah = null,
   defaultValues = null,
   guruList = [],
   pegawaiList = [],
@@ -84,7 +107,9 @@ export default function DynamicLayananForm({
     const next = { ...prev, nama: student.nama };
     const idCode = formatStudentNisNisn(student);
     if (idCode) next.nis_nisn = idCode;
+    if (student.nis || idCode) next.nis = student.nis || idCode;
     if (student.kelas) {
+      next.kelas = student.kelas;
       next.kelas_program = student.program_keahlian
         ? `${student.kelas} / ${student.program_keahlian}`
         : student.kelas;
@@ -178,7 +203,7 @@ export default function DynamicLayananForm({
         if (name === 'nama') {
           const matched = findStudentByName(value);
           if (matched) return applyMatchedStudent(base, matched);
-        } else if (name === 'nis_nisn') {
+        } else if (name === 'nis_nisn' || name === 'nis') {
           const matched = findStudentByNisOrNisn(value);
           if (matched) return applyMatchedStudent(base, matched);
         }
@@ -205,7 +230,7 @@ export default function DynamicLayananForm({
         if (field.name === 'nama') {
           const matched = findStudentByName(current);
           if (matched) return applyMatchedStudent(prev, matched);
-        } else if (field.name === 'nis_nisn') {
+        } else if (field.name === 'nis_nisn' || field.name === 'nis') {
           const matched = findStudentByNisOrNisn(current);
           if (matched) return applyMatchedStudent(prev, matched);
         }
@@ -439,8 +464,50 @@ export default function DynamicLayananForm({
     if (cleanValues.permintaan_surat) summaryParts.push(String(cleanValues.permintaan_surat).trim());
     if (cleanValues.judul_penelitian) summaryParts.push(`Judul: ${String(cleanValues.judul_penelitian).trim()}`);
     if (cleanValues.jadwal_penelitian) summaryParts.push(`Jadwal: ${String(cleanValues.jadwal_penelitian).trim()}`);
+    if (selectedSchema.id === 'kartu-syarat-ijazah') {
+      const doneList = [];
+      if (String(cleanValues.status_administrasi || '').toLowerCase().startsWith('sudah')) {
+        doneList.push('Administrasi ✓');
+      }
+      if (String(cleanValues.status_perpustakaan || '').toLowerCase().startsWith('sudah')) {
+        doneList.push('Perpustakaan ✓');
+      }
+      if (String(cleanValues.status_tracer_study || '').toLowerCase().startsWith('sudah')) {
+        doneList.push('Tracer Study ✓');
+      }
+      summaryParts.push(
+        doneList.length > 0
+          ? `Syarat: ${doneList.join(', ')}`
+          : 'Syarat: Administrasi, Perpustakaan, Tracer Study'
+      );
+    }
 
     const perihal = summaryParts.join(' · ').slice(0, 495);
+
+    const verifikasiKelulusan =
+      selectedSchema.id === 'kartu-syarat-ijazah'
+        ? {
+            administrasi: {
+              done: String(cleanValues.status_administrasi || '').toLowerCase().startsWith('sudah'),
+              status: String(cleanValues.status_administrasi || '').trim(),
+              tanggal: String(cleanValues.tanggal_administrasi || '').trim(),
+              petugas: String(cleanValues.petugas_administrasi || '').trim(),
+            },
+            perpustakaan: {
+              done: String(cleanValues.status_perpustakaan || '').toLowerCase().startsWith('sudah'),
+              status: String(cleanValues.status_perpustakaan || '').trim(),
+              tanggal: String(cleanValues.tanggal_perpustakaan || '').trim(),
+              petugas: String(cleanValues.petugas_perpustakaan || '').trim(),
+            },
+            tracer_study: {
+              done: String(cleanValues.status_tracer_study || '').toLowerCase().startsWith('sudah'),
+              status: String(cleanValues.status_tracer_study || '').trim(),
+              link: String(cleanValues.link_tracer_study || '').trim(),
+              tanggal: String(cleanValues.tanggal_tracer_study || '').trim(),
+              petugas: String(cleanValues.petugas_tracer_study || '').trim(),
+            },
+          }
+        : undefined;
 
     const finalAutoNomor =
       String(autoNomorSurat || '').trim() ||
@@ -476,6 +543,7 @@ export default function DynamicLayananForm({
         waktu_kegiatan: cleanValues.waktu_kegiatan ? String(cleanValues.waktu_kegiatan).trim() : null,
         tempat_kegiatan: cleanValues.penyelenggara ? String(cleanValues.penyelenggara).trim() : null,
         peserta_tambahan: cleanValues.peserta_tambahan ? String(cleanValues.peserta_tambahan).trim() : null,
+        ...(verifikasiKelulusan ? { verifikasi_kelulusan: verifikasiKelulusan } : {}),
       });
       setSelectedSchemaId(null);
       setValues({});
@@ -537,6 +605,18 @@ export default function DynamicLayananForm({
                   <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">
                     {schema.shortDesc}
                   </p>
+                  {Array.isArray(schema.highlights) && schema.highlights.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                      {schema.highlights.map((tag) => (
+                        <span
+                          key={`${schema.id}-hl-${tag}`}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-50/90 border border-red-200/80 text-[10.5px] font-semibold text-[#CD0B20]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -583,6 +663,23 @@ export default function DynamicLayananForm({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {selectedSchema.id === 'kartu-syarat-ijazah' && onPreviewKartuIjazah && (
+            <button
+              type="button"
+              onClick={() =>
+                onPreviewKartuIjazah({
+                  kode_formulir: 'kartu-syarat-ijazah',
+                  jenis_layanan: selectedSchema.title,
+                  nama_pengirim: values.nama || '',
+                  ...values,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#CD0B20] bg-red-50 hover:bg-red-100/80 border border-red-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Pratinjau &amp; Cetak Kartu</span>
+            </button>
+          )}
           <span className="text-xs font-medium text-zinc-600 bg-white border border-zinc-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
             Unit Tujuan: <strong className="text-zinc-900">{selectedSchema.unit_tujuan}</strong>
           </span>
@@ -763,78 +860,196 @@ export default function DynamicLayananForm({
             </div>
           )}
 
-          {selectedSchema.fields.map((field) => {
+          {selectedSchema.fields.map((field, idx) => {
             const inputId = `dyn-${selectedSchema.id}-${field.name}`;
             const colClass = field.fullWidth ? 'sm:col-span-2' : '';
+            const prevSection = idx > 0 ? selectedSchema.fields[idx - 1]?.section : null;
+            const sectionMeta =
+              field.section && field.section !== prevSection
+                ? KARTU_IJAZAH_SECTION_META[field.section] || null
+                : null;
+            const sectionHeaderEl = sectionMeta ? (
+              <div
+                key={`sec-${selectedSchema.id}-${field.section}`}
+                className="sm:col-span-2 mt-2 pt-4 border-t border-zinc-200/80 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-6 h-6 rounded-lg bg-[#CD0B20] text-white text-xs font-bold inline-flex items-center justify-center shrink-0">
+                    {sectionMeta.step}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-zinc-950 leading-tight">
+                      {sectionMeta.title}
+                    </h3>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">{sectionMeta.desc}</p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-semibold text-[#CD0B20] whitespace-nowrap">
+                  {sectionMeta.badge}
+                </span>
+              </div>
+            ) : null;
 
             if (field.type === 'radio') {
               return (
-                <fieldset key={field.name} className={`${colClass} space-y-2`}>
-                  <legend className="text-xs font-semibold text-zinc-800">
-                    {field.label}{' '}
-                    {field.required && <span className="text-[#CD0B20]">*</span>}
-                  </legend>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {field.options.map((option) => {
-                      const isChecked = values[field.name] === option;
-                      return (
-                        <label
-                          key={option}
-                          className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs sm:text-[13px] cursor-pointer transition-all ${
-                            isChecked
-                              ? 'bg-red-50/70 border-[#CD0B20] text-zinc-950 font-semibold ring-1 ring-[#CD0B20]/20'
-                              : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name={inputId}
-                            value={option}
-                            checked={isChecked}
-                            onChange={() => handleFieldChange(field.name, option)}
-                            className="mt-0.5 accent-[#CD0B20] shrink-0"
-                          />
-                          <span className="leading-snug">{option}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
+                <Fragment key={field.name}>
+                  {sectionHeaderEl}
+                  <fieldset className={`${colClass} space-y-2`}>
+                    <legend className="text-xs font-semibold text-zinc-800">
+                      {field.label}{' '}
+                      {field.required && <span className="text-[#CD0B20]">*</span>}
+                    </legend>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {field.options.map((option) => {
+                        const isChecked = values[field.name] === option;
+                        return (
+                          <label
+                            key={option}
+                            className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs sm:text-[13px] cursor-pointer transition-all ${
+                              isChecked
+                                ? 'bg-red-50/70 border-[#CD0B20] text-zinc-950 font-semibold ring-1 ring-[#CD0B20]/20'
+                                : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name={inputId}
+                              value={option}
+                              checked={isChecked}
+                              onChange={() => handleFieldChange(field.name, option)}
+                              className="mt-0.5 accent-[#CD0B20] shrink-0"
+                            />
+                            <span className="leading-snug">{option}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                </Fragment>
               );
             }
 
             if (field.type === 'textarea') {
               return (
-                <div key={field.name} className={colClass}>
-                  <label
-                    htmlFor={inputId}
-                    className="block text-xs font-semibold text-zinc-800 mb-1.5"
-                  >
-                    {field.label}{' '}
-                    {field.required && <span className="text-[#CD0B20]">*</span>}
-                  </label>
-                  <textarea
-                    id={inputId}
-                    rows={3}
-                    autoCapitalize="sentences"
-                    autoCorrect="on"
-                    spellCheck={true}
-                    value={values[field.name] || ''}
-                    onChange={(e) => handleFieldChange(field.name, e.target.value)}
-                    onBlur={() => handleFieldBlur(field)}
-                    placeholder={field.placeholder || ''}
-                    className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none resize-y"
-                  />
-                  {field.helper && (
-                    <p className="text-[11px] text-zinc-400 mt-1">{field.helper}</p>
-                  )}
-                </div>
+                <Fragment key={field.name}>
+                  {sectionHeaderEl}
+                  <div className={colClass}>
+                    <label
+                      htmlFor={inputId}
+                      className="block text-xs font-semibold text-zinc-800 mb-1.5"
+                    >
+                      {field.label}{' '}
+                      {field.required && <span className="text-[#CD0B20]">*</span>}
+                    </label>
+                    <textarea
+                      id={inputId}
+                      rows={3}
+                      autoCapitalize="sentences"
+                      autoCorrect="on"
+                      spellCheck={true}
+                      value={values[field.name] || ''}
+                      onChange={(e) => handleFieldChange(field.name, e.target.value)}
+                      onBlur={() => handleFieldBlur(field)}
+                      placeholder={field.placeholder || ''}
+                      className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none resize-y"
+                    />
+                    {field.helper && (
+                      <p className="text-[11px] text-zinc-400 mt-1">{field.helper}</p>
+                    )}
+                  </div>
+                </Fragment>
               );
             }
 
             if (field.type === 'file') {
               return (
-                <div key={field.name} className={colClass}>
+                <Fragment key={field.name}>
+                  {sectionHeaderEl}
+                  <div className={colClass}>
+                    <label
+                      htmlFor={inputId}
+                      className="block text-xs font-semibold text-zinc-800 mb-1.5"
+                    >
+                      {field.label}{' '}
+                      {field.required && <span className="text-[#CD0B20]">*</span>}
+                    </label>
+
+                    {uploadedFile ? (
+                      <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {field.imageOnly && uploadedFile.dataUrl ? (
+                            <img
+                              src={uploadedFile.dataUrl}
+                              alt="Pratinjau Pas Foto 4x6"
+                              className="w-12 h-16 rounded-lg object-cover border border-emerald-300 bg-white shrink-0 shadow-2xs"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                              <Paperclip className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-900 truncate">
+                              {uploadedFile.name}
+                            </p>
+                            <p className="text-[11px] text-emerald-700 font-mono">
+                              {formatBytes(uploadedFile.size)} ·{' '}
+                              {field.imageOnly ? 'Pas foto 4x6 siap dicetak di surat' : 'Siap dikirim'}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setUploadedFile(null)}
+                          aria-label="Hapus file"
+                          className="w-8 h-8 rounded-lg text-zinc-500 hover:text-[#CD0B20] hover:bg-white inline-flex items-center justify-center shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <label
+                        htmlFor={inputId}
+                        className="flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed border-zinc-300 hover:border-[#CD0B20] hover:bg-red-50/30 cursor-pointer transition-colors text-center"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-600 flex items-center justify-center">
+                          <Upload className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="text-xs sm:text-sm font-semibold text-zinc-800">
+                            {field.imageOnly
+                              ? 'Klik untuk unggah Pas Foto 4x6 (JPG / PNG / WEBP)'
+                              : 'Klik untuk unggah dokumen / file template yang sudah diisi'}
+                          </p>
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            {field.helper || 'PDF, DOC/DOCX, JPG, PNG — Maksimal 10 MB'}
+                          </p>
+                        </div>
+                        <input
+                          id={inputId}
+                          type="file"
+                          accept={field.accept || '.pdf,.jpg,.jpeg,.png,.doc,.docx'}
+                          onChange={(e) => handleFileChange(e, field)}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
+
+                    {fileError && (
+                      <p className="text-xs text-[#CD0B20] mt-1.5 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{fileError}</span>
+                      </p>
+                    )}
+                  </div>
+                </Fragment>
+              );
+            }
+
+            return (
+              <Fragment key={field.name}>
+                {sectionHeaderEl}
+                <div className={colClass}>
                   <label
                     htmlFor={inputId}
                     className="block text-xs font-semibold text-zinc-800 mb-1.5"
@@ -842,122 +1057,53 @@ export default function DynamicLayananForm({
                     {field.label}{' '}
                     {field.required && <span className="text-[#CD0B20]">*</span>}
                   </label>
-
-                  {uploadedFile ? (
-                    <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {field.imageOnly && uploadedFile.dataUrl ? (
-                          <img
-                            src={uploadedFile.dataUrl}
-                            alt="Pratinjau Pas Foto 4x6"
-                            className="w-12 h-16 rounded-lg object-cover border border-emerald-300 bg-white shrink-0 shadow-2xs"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                            <Paperclip className="w-4 h-4" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-zinc-900 truncate">
-                            {uploadedFile.name}
-                          </p>
-                          <p className="text-[11px] text-emerald-700 font-mono">
-                            {formatBytes(uploadedFile.size)} ·{' '}
-                            {field.imageOnly ? 'Pas foto 4x6 siap dicetak di surat' : 'Siap dikirim'}
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setUploadedFile(null)}
-                        aria-label="Hapus file"
-                        className="w-8 h-8 rounded-lg text-zinc-500 hover:text-[#CD0B20] hover:bg-white inline-flex items-center justify-center shrink-0"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label
-                      htmlFor={inputId}
-                      className="flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed border-zinc-300 hover:border-[#CD0B20] hover:bg-red-50/30 cursor-pointer transition-colors text-center"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-600 flex items-center justify-center">
-                        <Upload className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs sm:text-sm font-semibold text-zinc-800">
-                          {field.imageOnly
-                            ? 'Klik untuk unggah Pas Foto 4x6 (JPG / PNG / WEBP)'
-                            : 'Klik untuk unggah dokumen / file template yang sudah diisi'}
-                        </p>
-                        <p className="text-[11px] text-zinc-500 mt-0.5">
-                          {field.helper || 'PDF, DOC/DOCX, JPG, PNG — Maksimal 10 MB'}
-                        </p>
-                      </div>
-                      <input
-                        id={inputId}
-                        type="file"
-                        accept={field.accept || '.pdf,.jpg,.jpeg,.png,.doc,.docx'}
-                        onChange={(e) => handleFileChange(e, field)}
-                        className="sr-only"
-                      />
-                    </label>
-                  )}
-
-                  {fileError && (
-                    <p className="text-xs text-[#CD0B20] mt-1.5 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{fileError}</span>
-                    </p>
+                  <input
+                    id={inputId}
+                    type={field.type || 'text'}
+                    list={
+                      selectedSchema.kategori === 'siswa-alumni' && field.name === 'nama'
+                        ? `dyn-${selectedSchema.id}-siswa-nama`
+                        : selectedSchema.kategori === 'siswa-alumni' &&
+                          (field.name === 'nis_nisn' || field.name === 'nis')
+                        ? `dyn-${selectedSchema.id}-siswa-nis`
+                        : selectedSchema.kategori === 'guru' && field.name === 'nama'
+                        ? `dyn-${selectedSchema.id}-guru-nama`
+                        : selectedSchema.kategori === 'guru' && field.name === 'nip'
+                        ? `dyn-${selectedSchema.id}-guru-nip`
+                        : undefined
+                    }
+                    autoCapitalize={
+                      field.type === 'text' || !field.type
+                        ? ['nip', 'nis', 'nis_nisn', 'no_hp', 'npsn', 'link_tracer_study'].includes(
+                            field.name
+                          )
+                          ? 'none'
+                          : 'words'
+                        : undefined
+                    }
+                    autoCorrect={
+                      ['nip', 'nis', 'nis_nisn', 'no_hp', 'npsn', 'link_tracer_study'].includes(
+                        field.name
+                      )
+                        ? 'off'
+                        : 'on'
+                    }
+                    spellCheck={
+                      !['nip', 'nis', 'nis_nisn', 'no_hp', 'npsn', 'link_tracer_study'].includes(
+                        field.name
+                      )
+                    }
+                    value={values[field.name] || ''}
+                    onChange={(e) => handleFieldChange(field.name, e.target.value)}
+                    onBlur={() => handleFieldBlur(field)}
+                    placeholder={field.placeholder || ''}
+                    className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  />
+                  {field.helper && (
+                    <p className="text-[11px] text-zinc-400 mt-1">{field.helper}</p>
                   )}
                 </div>
-              );
-            }
-
-            return (
-              <div key={field.name} className={colClass}>
-                <label
-                  htmlFor={inputId}
-                  className="block text-xs font-semibold text-zinc-800 mb-1.5"
-                >
-                  {field.label}{' '}
-                  {field.required && <span className="text-[#CD0B20]">*</span>}
-                </label>
-                <input
-                  id={inputId}
-                  type={field.type || 'text'}
-                  list={
-                    selectedSchema.kategori === 'siswa-alumni' && field.name === 'nama'
-                      ? `dyn-${selectedSchema.id}-siswa-nama`
-                      : selectedSchema.kategori === 'siswa-alumni' && field.name === 'nis_nisn'
-                      ? `dyn-${selectedSchema.id}-siswa-nis`
-                      : selectedSchema.kategori === 'guru' && field.name === 'nama'
-                      ? `dyn-${selectedSchema.id}-guru-nama`
-                      : selectedSchema.kategori === 'guru' && field.name === 'nip'
-                      ? `dyn-${selectedSchema.id}-guru-nip`
-                      : undefined
-                  }
-                  autoCapitalize={
-                    field.type === 'text' || !field.type
-                      ? ['nip', 'nis_nisn', 'no_hp', 'npsn'].includes(field.name)
-                        ? 'none'
-                        : 'words'
-                      : undefined
-                  }
-                  autoCorrect={
-                    ['nip', 'nis_nisn', 'no_hp', 'npsn'].includes(field.name) ? 'off' : 'on'
-                  }
-                  spellCheck={!['nip', 'nis_nisn', 'no_hp', 'npsn'].includes(field.name)}
-                  value={values[field.name] || ''}
-                  onChange={(e) => handleFieldChange(field.name, e.target.value)}
-                  onBlur={() => handleFieldBlur(field)}
-                  placeholder={field.placeholder || ''}
-                  className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
-                />
-                {field.helper && (
-                  <p className="text-[11px] text-zinc-400 mt-1">{field.helper}</p>
-                )}
-              </div>
+              </Fragment>
             );
           })}
 
@@ -989,7 +1135,7 @@ export default function DynamicLayananForm({
           <div className="flex items-center gap-2 text-xs text-zinc-500">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
             <span>
-              Tanda <strong className="text-[#CD0B20]">*</strong> wajib diisi. Pengajuan guru otomatis masuk ke Dashboard Petugas Administrasi &amp; Rekapitulasi.
+              Tanda <strong className="text-[#CD0B20]">*</strong> wajib diisi. Pengajuan otomatis masuk ke Dashboard Petugas Administrasi &amp; Rekapitulasi.
             </span>
           </div>
 

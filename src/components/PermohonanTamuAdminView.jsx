@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Copy,
   CreditCard,
@@ -39,6 +40,7 @@ import {
 } from '../firebase';
 import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSchemas';
 import { buildDynamicPohOptions } from '../seeds/pegawaiDirectory';
+import { extractKartuSyaratIjazahData } from '../utils/exportAndPrint';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
 
 const BULAN_SHORT = [
@@ -162,6 +164,12 @@ const PERMINTAAN_LAYANAN_FILTERS = [
     Icon: ShieldCheck,
   },
   {
+    id: 'kartu-syarat-ijazah',
+    label: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
+    group: 'Siswa & Alumni',
+    Icon: ClipboardCheck,
+  },
+  {
     id: 'permintaan-surat-mahasiswa',
     label: 'Surat Mahasiswa Observasi',
     group: 'Mahasiswa',
@@ -193,6 +201,16 @@ function resolvePermintaanLayananId(item) {
     text.includes('ujian nasional')
   ) {
     return 'tidak-ada-un';
+  }
+  if (
+    kode === 'kartu-syarat-ijazah' ||
+    text.includes('kartu syarat') ||
+    text.includes('pengambilan ijazah') ||
+    text.includes('pengambilan ijasah') ||
+    text.includes('dokumen kelulusan') ||
+    text.includes('tracer study')
+  ) {
+    return 'kartu-syarat-ijazah';
   }
   if (
     kode === 'surat-skkb-alumni' ||
@@ -268,6 +286,7 @@ export default function PermohonanTamuAdminView({
   const [replyNomor, setReplyNomor] = useState('');
   const [replyNote, setReplyNote] = useState('');
   const [replySig, setReplySig] = useState(() => createDefaultPenandatangan());
+  const [replyKartuVerif, setReplyKartuVerif] = useState(null);
   const [forwardToKepsekChecked, setForwardToKepsekChecked] = useState(false);
   const [forwardTargetRole, setForwardTargetRole] = useState('kepsek');
   const [forwardWakaUnit, setForwardWakaUnit] = useState('ALL');
@@ -502,6 +521,20 @@ export default function PermohonanTamuAdminView({
     return uniquePair.nomor_surat || generateAutoNomorSurat('001', unit, today);
   };
 
+  const isKartuIjazahTicket = (ticket) => {
+    if (!ticket) return false;
+    const kode = String(ticket.kode_formulir || ticket.kode_layanan || '').trim().toLowerCase();
+    const txt = `${ticket.jenis_layanan || ''} ${ticket.perihal || ''}`.toLowerCase();
+    return (
+      kode === 'kartu-syarat-ijazah' ||
+      txt.includes('kartu syarat') ||
+      txt.includes('pengambilan ijazah') ||
+      txt.includes('pengambilan ijasah') ||
+      txt.includes('dokumen kelulusan') ||
+      txt.includes('tracer study')
+    );
+  };
+
   const openReplyModal = (ticket) => {
     setCopiedDetail(false);
     setReplyTarget(ticket);
@@ -522,6 +555,29 @@ export default function PermohonanTamuAdminView({
           (ticket.created_at ? String(ticket.created_at).slice(0, 10) : ''),
       })
     );
+    if (isKartuIjazahTicket(ticket)) {
+      const parsed = extractKartuSyaratIjazahData(ticket);
+      setReplyKartuVerif({
+        administrasi: {
+          done: parsed.administrasi.done,
+          tanggal: parsed.administrasi.tanggalIso || parsed.administrasi.tanggal || '',
+          petugas: parsed.administrasi.petugas || '',
+        },
+        perpustakaan: {
+          done: parsed.perpustakaan.done,
+          tanggal: parsed.perpustakaan.tanggalIso || parsed.perpustakaan.tanggal || '',
+          petugas: parsed.perpustakaan.petugas || '',
+        },
+        tracer_study: {
+          done: parsed.tracer_study.done,
+          tanggal: parsed.tracer_study.tanggalIso || parsed.tracer_study.tanggal || '',
+          petugas: parsed.tracer_study.petugas || '',
+          link: parsed.tracer_study.link || '',
+        },
+      });
+    } else {
+      setReplyKartuVerif(null);
+    }
     setForwardToKepsekChecked(false);
     setForwardTargetRole('kepsek');
     setForwardWakaUnit('ALL');
@@ -532,16 +588,119 @@ export default function PermohonanTamuAdminView({
     setReplyNomor(buildAutoNomorForTicket(replyTarget));
   };
 
+  const buildReplyKartuPayloadFields = () => {
+    if (!replyTarget || !replyKartuVerif || !isKartuIjazahTicket(replyTarget)) {
+      return {};
+    }
+    const verifikasiKelulusan = {
+      administrasi: {
+        done: Boolean(replyKartuVerif.administrasi?.done),
+        status: replyKartuVerif.administrasi?.done
+          ? 'Sudah Lunas / Terverifikasi Administrasi'
+          : 'Belum Diverifikasi (Menunggu Loket Administrasi)',
+        tanggal: String(replyKartuVerif.administrasi?.tanggal || '').trim(),
+        petugas: String(replyKartuVerif.administrasi?.petugas || '').trim(),
+      },
+      perpustakaan: {
+        done: Boolean(replyKartuVerif.perpustakaan?.done),
+        status: replyKartuVerif.perpustakaan?.done
+          ? 'Sudah Bebas Perpustakaan'
+          : 'Belum Diverifikasi (Menunggu Bebas Perpustakaan)',
+        tanggal: String(replyKartuVerif.perpustakaan?.tanggal || '').trim(),
+        petugas: String(replyKartuVerif.perpustakaan?.petugas || '').trim(),
+      },
+      tracer_study: {
+        done: Boolean(replyKartuVerif.tracer_study?.done),
+        status: replyKartuVerif.tracer_study?.done
+          ? 'Sudah Mengisi Link Tracer Study'
+          : 'Belum Mengisi Link Tracer Study',
+        link: String(replyKartuVerif.tracer_study?.link || '').trim(),
+        tanggal: String(replyKartuVerif.tracer_study?.tanggal || '').trim(),
+        petugas: String(replyKartuVerif.tracer_study?.petugas || '').trim(),
+      },
+    };
+
+    const existingItems = parseDetailIsian(replyTarget.detail_isian);
+    const managedKeys = new Set([
+      'status_administrasi',
+      'tanggal_administrasi',
+      'petugas_administrasi',
+      'status_perpustakaan',
+      'tanggal_perpustakaan',
+      'petugas_perpustakaan',
+      'status_tracer_study',
+      'link_tracer_study',
+      'tanggal_tracer_study',
+      'petugas_tracer_study',
+    ]);
+    const managedLabels = new Set([
+      'status administrasi',
+      'tanggal verifikasi administrasi (opsional)',
+      'tanggal verifikasi administrasi',
+      'petugas administrasi (opsional)',
+      'petugas administrasi',
+      'status bebas perpustakaan',
+      'tanggal bebas perpustakaan (opsional)',
+      'tanggal bebas perpustakaan',
+      'petugas perpustakaan (opsional)',
+      'petugas perpustakaan',
+      'status pengisian link tracer study',
+      'link / bukti pengisian tracer study (opsional)',
+      'link / bukti pengisian tracer study',
+      'tanggal verifikasi tracer study (opsional)',
+      'tanggal verifikasi tracer study',
+      'petugas tracer study (opsional)',
+      'petugas tracer study',
+    ]);
+    const baseItems = existingItems.filter(
+      (it) =>
+        !managedKeys.has(String(it?.key || '').trim().toLowerCase()) &&
+        !managedLabels.has(String(it?.label || '').trim().toLowerCase())
+    );
+    const updatedSyaratItems = [
+      { key: 'status_administrasi', label: 'Status Administrasi', value: verifikasiKelulusan.administrasi.status },
+      ...(verifikasiKelulusan.administrasi.tanggal
+        ? [{ key: 'tanggal_administrasi', label: 'Tanggal Verifikasi Administrasi', value: verifikasiKelulusan.administrasi.tanggal }]
+        : []),
+      ...(verifikasiKelulusan.administrasi.petugas
+        ? [{ key: 'petugas_administrasi', label: 'Petugas Administrasi', value: verifikasiKelulusan.administrasi.petugas }]
+        : []),
+      { key: 'status_perpustakaan', label: 'Status Bebas Perpustakaan', value: verifikasiKelulusan.perpustakaan.status },
+      ...(verifikasiKelulusan.perpustakaan.tanggal
+        ? [{ key: 'tanggal_perpustakaan', label: 'Tanggal Bebas Perpustakaan', value: verifikasiKelulusan.perpustakaan.tanggal }]
+        : []),
+      ...(verifikasiKelulusan.perpustakaan.petugas
+        ? [{ key: 'petugas_perpustakaan', label: 'Petugas Perpustakaan', value: verifikasiKelulusan.perpustakaan.petugas }]
+        : []),
+      { key: 'status_tracer_study', label: 'Status Pengisian Link Tracer Study', value: verifikasiKelulusan.tracer_study.status },
+      ...(verifikasiKelulusan.tracer_study.link
+        ? [{ key: 'link_tracer_study', label: 'Link / Bukti Pengisian Tracer Study', value: verifikasiKelulusan.tracer_study.link }]
+        : []),
+      ...(verifikasiKelulusan.tracer_study.tanggal
+        ? [{ key: 'tanggal_tracer_study', label: 'Tanggal Verifikasi Tracer Study', value: verifikasiKelulusan.tracer_study.tanggal }]
+        : []),
+      ...(verifikasiKelulusan.tracer_study.petugas
+        ? [{ key: 'petugas_tracer_study', label: 'Petugas Tracer Study', value: verifikasiKelulusan.tracer_study.petugas }]
+        : []),
+    ];
+
+    return {
+      verifikasi_kelulusan: verifikasiKelulusan,
+      detail_isian: JSON.stringify([...baseItems, ...updatedSyaratItems]).slice(0, 5950),
+    };
+  };
+
   const handleSaveReply = async (e) => {
     e.preventDefault();
     if (!replyTarget || !canCrud) return;
     setSavingReply(true);
     try {
+      const kartuPayloadFields = buildReplyKartuPayloadFields();
       const payload = {
         status_tiket: replyStatus,
         nomor_registrasi: replyNomor.trim() || null,
         catatan_admin: replyNote.trim() || null,
-        ...(!isSuratMasukMode
+        ...(!isSuratMasukMode && !isKartuIjazahTicket(replyTarget)
           ? {
               tgl_penandatanganan: replySig.tanggal_surat || undefined,
               penandatangan_tipe: replySig.penandatangan_tipe,
@@ -550,6 +709,7 @@ export default function PermohonanTamuAdminView({
               nip_penandatangan: replySig.nip_penandatangan,
             }
           : {}),
+        ...kartuPayloadFields,
         tujuan_disposisi_role: forwardTargetRole,
         tujuan_waka_units: forwardTargetRole === 'waka' ? [forwardWakaUnit || 'ALL'] : [],
       };
@@ -1469,7 +1629,152 @@ export default function PermohonanTamuAdminView({
                     />
                   </div>
 
-                  {!isSuratMasukMode && (
+                  {!isSuratMasukMode && isKartuIjazahTicket(replyTarget) && replyKartuVerif && (
+                    <div className="space-y-3 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-zinc-900">
+                          Verifikasi 3 Syarat Pengambilan Ijazah Kelulusan
+                        </p>
+                        <span className="text-[11px] font-mono text-zinc-500">
+                          {[
+                            replyKartuVerif.administrasi?.done,
+                            replyKartuVerif.perpustakaan?.done,
+                            replyKartuVerif.tracer_study?.done,
+                          ].filter(Boolean).length}
+                          /3 selesai
+                        </span>
+                      </div>
+
+                      <datalist id="reply-kartu-petugas-list">
+                        {(pegawaiList || [])
+                          .filter((p) => p?.nama)
+                          .map((p, idx) => (
+                            <option key={`kp-${p.nip || idx}`} value={p.nama} />
+                          ))}
+                      </datalist>
+
+                      {[
+                        {
+                          key: 'administrasi',
+                          label: '1. Administrasi',
+                          badge: 'Lunas / Terverifikasi',
+                        },
+                        {
+                          key: 'perpustakaan',
+                          label: '2. Perpustakaan',
+                          badge: 'Bebas Perpustakaan',
+                        },
+                        {
+                          key: 'tracer_study',
+                          label: '3. Tracer Study',
+                          badge: 'Mengisi Link',
+                        },
+                      ].map((sec) => {
+                        const secState = replyKartuVerif[sec.key] || {
+                          done: false,
+                          tanggal: '',
+                          petugas: '',
+                          link: '',
+                        };
+                        const updateSec = (patch) =>
+                          setReplyKartuVerif((prev) => ({
+                            ...prev,
+                            [sec.key]: {
+                              ...(prev?.[sec.key] || {}),
+                              ...patch,
+                            },
+                          }));
+                        return (
+                          <div
+                            key={sec.key}
+                            className={`p-3 rounded-lg border space-y-2 transition-colors ${
+                              secState.done
+                                ? 'bg-emerald-50/60 border-emerald-200'
+                                : 'bg-white border-zinc-200'
+                            }`}
+                          >
+                            <label className="flex items-center justify-between gap-2 cursor-pointer">
+                              <span className="inline-flex items-center gap-2 text-xs font-bold text-zinc-900">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(secState.done)}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    updateSec({
+                                      done: checked,
+                                      tanggal:
+                                        checked && !secState.tanggal
+                                          ? new Date().toISOString().slice(0, 10)
+                                          : secState.tanggal,
+                                    });
+                                  }}
+                                  className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                                />
+                                <span>{sec.label}</span>
+                              </span>
+                              <span
+                                className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full border ${
+                                  secState.done
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : 'bg-zinc-100 text-zinc-600 border-zinc-200'
+                                }`}
+                              >
+                                {secState.done ? `✓ ${sec.badge}` : 'Belum'}
+                              </span>
+                            </label>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-zinc-500 mb-1">
+                                  Tanggal
+                                </label>
+                                <input
+                                  type="date"
+                                  value={
+                                    /^\d{4}-\d{2}-\d{2}$/.test(secState.tanggal || '')
+                                      ? secState.tanggal
+                                      : ''
+                                  }
+                                  onChange={(e) => updateSec({ tanggal: e.target.value })}
+                                  className="w-full h-8 px-2.5 text-xs bg-white border border-zinc-300 rounded-md focus:border-[#CD0B20] outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-zinc-500 mb-1">
+                                  Petugas
+                                </label>
+                                <input
+                                  type="text"
+                                  list="reply-kartu-petugas-list"
+                                  value={secState.petugas || ''}
+                                  onChange={(e) => updateSec({ petugas: e.target.value })}
+                                  placeholder="Nama petugas..."
+                                  className="w-full h-8 px-2.5 text-xs bg-white border border-zinc-300 rounded-md focus:border-[#CD0B20] outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            {sec.key === 'tracer_study' && (
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-zinc-500 mb-1">
+                                  Link / Bukti Tracer Study
+                                </label>
+                                <input
+                                  type="text"
+                                  value={secState.link || ''}
+                                  onChange={(e) => updateSec({ link: e.target.value })}
+                                  placeholder="Link atau catatan bukti pengisian Tracer Study"
+                                  className="w-full h-8 px-2.5 text-xs bg-white border border-zinc-300 rounded-md focus:border-[#CD0B20] outline-none"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {!isSuratMasukMode && !isKartuIjazahTicket(replyTarget) && (
                     <PenandatanganFieldset
                       value={replySig}
                       onChange={setReplySig}
@@ -1559,6 +1864,7 @@ export default function PermohonanTamuAdminView({
                   onClick={() =>
                     onPrintTicket({
                       ...replyTarget,
+                      ...buildReplyKartuPayloadFields(),
                       nomor_registrasi: replyNomor.trim() || replyTarget.nomor_registrasi,
                       tgl_penandatanganan: replySig.tanggal_surat || replyTarget.tgl_penandatanganan,
                       penandatangan_tipe: replySig.penandatangan_tipe,

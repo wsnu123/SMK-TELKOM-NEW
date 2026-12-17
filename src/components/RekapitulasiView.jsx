@@ -38,6 +38,7 @@ const PERMINTAAN_LAYANAN_OPTIONS = [
   { id: 'surat-skkb-telu', label: 'Surat SKKB Tel-U' },
   { id: 'surat-skkb-utbk', label: 'Surat SKKB UTBK' },
   { id: 'surat-skkb-alumni', label: 'Surat SKKB Alumni' },
+  { id: 'kartu-syarat-ijazah', label: 'Kartu Syarat Pengambilan Ijazah Kelulusan' },
   { id: 'permintaan-surat-mahasiswa', label: 'Surat Mahasiswa Observasi' },
   { id: 'mahasiswa-penelitian', label: 'Mahasiswa Penelitian' },
 ];

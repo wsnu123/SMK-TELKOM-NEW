@@ -43,7 +43,8 @@ import {
   isValidResiCode,
   normalizeResiCode,
 } from '../utils/notificationBadges';
-import { buildBuktiResiPrintHtml, generateQrSvg } from '../utils/exportAndPrint';
+import { buildBuktiResiPrintHtml, buildSuratResmiPrintHtml, generateQrSvg } from '../utils/exportAndPrint';
+import { getSchemasByKategori } from '../seeds/layananSuratSchemas';
 import {
   fetchPublicSchedule,
   submitPublicTicket,
@@ -218,6 +219,7 @@ export default function PublicPortal({
     title: '',
     subtitle: '',
     html: '',
+    suratContext: null,
   });
   const unsubscribeTrackRef = useRef(null);
 
@@ -313,6 +315,7 @@ export default function PublicPortal({
     tgl_pemakaian = null,
     jam_mulai = null,
     jam_selesai = null,
+    verifikasi_kelulusan = null,
   }) => {
     const existingLocalTickets = readLocalTickets();
     const kodeTiket = generateGuestTicketCode(existingLocalTickets);
@@ -358,6 +361,7 @@ export default function PublicPortal({
       status_tiket: 'Diajukan',
       catatan_admin: null,
       nomor_registrasi: cleanNomor,
+      ...(verifikasi_kelulusan ? { verifikasi_kelulusan } : {}),
     };
 
     let syncedToServer = false;
@@ -525,6 +529,27 @@ export default function PublicPortal({
       title: `Bukti Resi Pelacakan — ${ticketObj.kode_tiket}`,
       subtitle: 'Dilengkapi Kop Sekolah SMK Telkom Purwokerto & QR Code Verifikasi',
       html,
+      suratContext: null,
+    });
+  };
+
+  const handlePrintKartuIjazah = (ticketOrDraft) => {
+    if (!ticketOrDraft) return;
+    const contextSurat = {
+      ...ticketOrDraft,
+      jenis_template: 'kartu_syarat_ijazah',
+      nomor_surat: ticketOrDraft.nomor_registrasi || ticketOrDraft.kode_tiket || 'Kartu-Syarat-Ijazah',
+    };
+    const html = buildSuratResmiPrintHtml({
+      surat: contextSurat,
+      mode: 'kartu_syarat_ijazah',
+    });
+    setPrintPreview({
+      open: true,
+      title: `Kartu Syarat Pengambilan Dokumen Kelulusan${contextSurat.nama || contextSurat.nama_pengirim ? ` — ${contextSurat.nama || contextSurat.nama_pengirim}` : ''}`,
+      subtitle: 'Administrasi · Perpustakaan (Bebas Perpustakaan) · Tracer Study — Siap Cetak / Unduh Word',
+      html,
+      suratContext: { surat: contextSurat, mode: 'kartu_syarat_ijazah', qrSvg: '' },
     });
   };
 
@@ -689,6 +714,16 @@ export default function PublicPortal({
                   </>
                 )}
               </button>
+              {submittedReceipt.kode_formulir === 'kartu-syarat-ijazah' && (
+                <button
+                  type="button"
+                  onClick={() => handlePrintKartuIjazah(submittedReceipt)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#CD0B20] bg-red-50 border border-red-200 hover:bg-red-100/80 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                  <span>Cetak Kartu Syarat Ijazah</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handlePrintResi(submittedReceipt)}
@@ -825,7 +860,7 @@ export default function PublicPortal({
               {
                 id: 'siswa-alumni',
                 title: 'Siswa & Alumni',
-                desc: '6 layanan surat resmi sekolah',
+                desc: `${getSchemasByKategori('siswa-alumni').length} layanan surat resmi sekolah`,
                 Icon: GraduationCap,
               },
               {
@@ -885,7 +920,7 @@ export default function PublicPortal({
       {/* Main Content — Sheet Melengkung Rapi di Mobile */}
       <main className="relative z-10 -mt-5 sm:mt-0 rounded-t-[28px] sm:rounded-none bg-[#F5F6F8] flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 sm:py-9">
         {/* ============================================================
-            TAB 1 & 2: LAYANAN SISWA & ALUMNI (6 FORM) + MAHASISWA (2 FORM)
+            TAB 1 & 2: LAYANAN SISWA & ALUMNI (7 FORM) + MAHASISWA (2 FORM)
            ============================================================ */}
         {(activeTab === 'siswa-alumni' || activeTab === 'mahasiswa') && (
           <div className="space-y-5">
@@ -896,6 +931,7 @@ export default function PublicPortal({
                 key={activeTab}
                 kategori={activeTab}
                 onSubmitTicket={handleDynamicFormSubmit}
+                onPreviewKartuIjazah={handlePrintKartuIjazah}
               />
             )}
           </div>
@@ -1910,6 +1946,7 @@ export default function PublicPortal({
         title={printPreview.title}
         subtitle={printPreview.subtitle}
         html={printPreview.html}
+        suratContext={printPreview.suratContext || null}
         onClose={() => setPrintPreview((prev) => ({ ...prev, open: false }))}
       />
 

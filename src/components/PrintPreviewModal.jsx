@@ -4,6 +4,7 @@ import {
   buildSuratResmiPrintHtml,
   DEFAULT_KOP_SURAT_TOP_CM,
   downloadHtmlAsWordDoc,
+  extractKartuSyaratIjazahData,
   printHtmlViaIframe,
   resolveJudulSurat,
 } from '../utils/exportAndPrint';
@@ -49,6 +50,9 @@ export default function PrintPreviewModal({
   const [signatory, setSignatory] = useState(() => createDefaultPenandatangan());
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
   const [kopTopCm, setKopTopCm] = useState(() => readSavedKopTopCm());
+  const [kartuBlankoMode, setKartuBlankoMode] = useState(false);
+  const [kartuCopies, setKartuCopies] = useState(1);
+  const [kartuVerif, setKartuVerif] = useState(null);
 
   const updateKopTopCm = (nextVal) => {
     const clamped = Math.min(8.0, Math.max(1.0, Math.round(Number(nextVal) * 10) / 10));
@@ -60,6 +64,11 @@ export default function PrintPreviewModal({
     }
   };
 
+  const isKartuSyaratIjazah = Boolean(
+    suratContext?.mode === 'kartu_syarat_ijazah' ||
+      suratContext?.surat?.jenis_template === 'kartu_syarat_ijazah'
+  );
+
   useEffect(() => {
     if (!open) return;
     if (suratContext?.surat) {
@@ -67,10 +76,39 @@ export default function PrintPreviewModal({
       setJudulSurat(resolveJudulSurat(suratContext.surat));
       const isWideDesktop = typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
       setShowSignatoryEditor(isWideDesktop && suratContext?.mode !== 'masuk');
+      if (
+        suratContext?.mode === 'kartu_syarat_ijazah' ||
+        suratContext?.surat?.jenis_template === 'kartu_syarat_ijazah'
+      ) {
+        const parsed = extractKartuSyaratIjazahData(suratContext.surat);
+        setKartuBlankoMode(Boolean(suratContext.surat.kartu_blanko_mode));
+        setKartuCopies(Number(suratContext.surat.kartu_copies) === 2 ? 2 : 1);
+        setKartuVerif({
+          administrasi: {
+            done: parsed.administrasi.done,
+            tanggal: parsed.administrasi.tanggalIso || parsed.administrasi.tanggal || '',
+            petugas: parsed.administrasi.petugas || '',
+          },
+          perpustakaan: {
+            done: parsed.perpustakaan.done,
+            tanggal: parsed.perpustakaan.tanggalIso || parsed.perpustakaan.tanggal || '',
+            petugas: parsed.perpustakaan.petugas || '',
+          },
+          tracer_study: {
+            done: parsed.tracer_study.done,
+            tanggal: parsed.tracer_study.tanggalIso || parsed.tracer_study.tanggal || '',
+            petugas: parsed.tracer_study.petugas || '',
+            link: parsed.tracer_study.link || '',
+          },
+        });
+      } else {
+        setKartuVerif(null);
+      }
     } else {
       setSignatory(createDefaultPenandatangan());
       setJudulSurat('SURAT TUGAS');
       setShowSignatoryEditor(false);
+      setKartuVerif(null);
     }
   }, [open, suratContext]);
 
@@ -85,6 +123,14 @@ export default function PrintPreviewModal({
 
   const effectiveSuratPayload = useMemo(() => {
     if (!suratContext?.surat) return null;
+    if (isKartuSyaratIjazah) {
+      return {
+        ...suratContext.surat,
+        kartu_blanko_mode: kartuBlankoMode,
+        kartu_copies: kartuCopies,
+        ...(kartuVerif ? { verifikasi_kelulusan: kartuVerif } : {}),
+      };
+    }
     return {
       ...suratContext.surat,
       judul_surat: judulSurat.trim() || 'SURAT TUGAS',
@@ -97,7 +143,7 @@ export default function PrintPreviewModal({
       nama_penandatangan: signatory.nama_penandatangan,
       nip_penandatangan: signatory.nip_penandatangan,
     };
-  }, [suratContext, signatory, judulSurat]);
+  }, [suratContext, signatory, judulSurat, isKartuSyaratIjazah, kartuBlankoMode, kartuCopies, kartuVerif]);
 
   const effectiveHtml = useMemo(() => {
     if (!effectiveSuratPayload) return html;
@@ -133,7 +179,8 @@ export default function PrintPreviewModal({
       suratContext?.mode === 'siswa_aktif' ||
       suratContext?.surat?.jenis_template === 'siswa_aktif' ||
       suratContext?.mode === 'pengganti_kartu_pelajar' ||
-      suratContext?.surat?.jenis_template === 'pengganti_kartu_pelajar'
+      suratContext?.surat?.jenis_template === 'pengganti_kartu_pelajar' ||
+      isKartuSyaratIjazah
   );
 
   const handlePrint = () => {
@@ -182,6 +229,26 @@ export default function PrintPreviewModal({
         }
       } catch {
         // fallback to existing URL
+      }
+    }
+
+    if (isKartuSyaratIjazah && payloadForWord && !payloadForWord.logo_data_url) {
+      try {
+        const res = await fetch('/logo-smk-telkom.png');
+        if (res.ok) {
+          const blob = await res.blob();
+          const dataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(blob);
+          });
+          if (dataUrl) {
+            payloadForWord = { ...payloadForWord, logo_data_url: dataUrl };
+          }
+        }
+      } catch {
+        // fallback to relative URL
       }
     }
 
@@ -238,7 +305,13 @@ export default function PrintPreviewModal({
                     }`}
                   >
                     <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isPengantarLombaTemplate ? 'Kop & TTD' : 'Judul & TTD'}</span>
+                    <span>
+                      {isKartuSyaratIjazah
+                        ? 'Atur Kartu'
+                        : isPengantarLombaTemplate
+                        ? 'Kop & TTD'
+                        : 'Judul & TTD'}
+                    </span>
                   </button>
                 )}
                 <button
@@ -285,7 +358,13 @@ export default function PrintPreviewModal({
                 }`}
               >
                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isPengantarLombaTemplate ? 'Kop & TTD' : 'Judul & TTD'}</span>
+                <span>
+                  {isKartuSyaratIjazah
+                    ? 'Atur Kartu'
+                    : isPengantarLombaTemplate
+                    ? 'Kop & TTD'
+                    : 'Judul & TTD'}
+                </span>
               </button>
             )}
             <button
@@ -311,93 +390,216 @@ export default function PrintPreviewModal({
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
           {canEditSignatory && showSignatoryEditor && (
             <aside className="w-full lg:w-[348px] xl:w-[376px] shrink-0 border-b lg:border-b-0 lg:border-r border-zinc-200/90 bg-[#F9FAFB] overflow-y-auto max-h-[38vh] lg:max-h-none p-4 space-y-3.5">
-              {/* Pengubah Judul Surat Live */}
-              {!isPengantarLombaTemplate && (
-                <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
-                  <label
-                    htmlFor="preview-judul-surat"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
-                  >
-                    <Type className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
-                    <span>Judul Surat</span>
-                  </label>
-                  <input
-                    id="preview-judul-surat"
-                    type="text"
-                    maxLength={120}
-                    value={judulSurat}
-                    onChange={(e) => setJudulSurat(e.target.value)}
-                    placeholder="SURAT TUGAS / SURAT REKOMENDASI"
-                    className="w-full h-9 px-3 text-xs font-semibold uppercase tracking-wide bg-zinc-50/70 focus:bg-white border border-zinc-200 focus:border-[#CD0B20] rounded-lg text-zinc-900 outline-none"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {JUDUL_SURAT_PRESETS.slice(0, 4).map((preset) => (
+              {isKartuSyaratIjazah ? (
+                <>
+                  {/* Mode Layout Kartu Kelulusan */}
+                  <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-3 shadow-2xs">
+                    <p className="text-xs font-bold text-zinc-900">
+                      Pengaturan Cetak Kartu Kelulusan
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
                       <button
-                        key={preset}
                         type="button"
-                        onClick={() => setJudulSurat(preset)}
-                        className={`px-2 py-1 text-[10px] font-semibold rounded-md border transition-colors cursor-pointer ${
-                          judulSurat.toUpperCase() === preset
+                        onClick={() => setKartuCopies(1)}
+                        className={`h-9 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                          kartuCopies === 1
                             ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
-                            : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                            : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
                         }`}
                       >
-                        {preset}
+                        1 Kartu / A4
                       </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+                      <button
+                        type="button"
+                        onClick={() => setKartuCopies(2)}
+                        className={`h-9 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                          kartuCopies === 2
+                            ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                            : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                        }`}
+                      >
+                        2 Kartu / A4
+                      </button>
+                    </div>
 
-              {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
-              <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-                    <ArrowDownToLine className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
-                    <span>Jarak Atas Kop Surat</span>
-                  </span>
-                  {kopTopCm !== DEFAULT_KOP_SURAT_TOP_CM && (
-                    <button
-                      type="button"
-                      onClick={() => updateKopTopCm(DEFAULT_KOP_SURAT_TOP_CM)}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      <span>Reset 5,0 cm</span>
-                    </button>
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-zinc-50 border border-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={kartuBlankoMode}
+                        onChange={(e) => setKartuBlankoMode(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#CD0B20] rounded cursor-pointer"
+                      />
+                      <span className="text-[11.5px] text-zinc-700 leading-snug">
+                        <strong className="text-zinc-900 block">Mode Blanko TTD Basah</strong>
+                        Kosongkan Tanggal, Petugas, &amp; centang agar diisi manual dengan stempel fisik.
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Pratinjau & Ubah Cepat 3 Syarat (Administrasi, Perpustakaan, Tracer Study) */}
+                  {kartuVerif && !kartuBlankoMode && (
+                    <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-3 shadow-2xs">
+                      <p className="text-xs font-bold text-zinc-900">
+                        Isi 3 Kolom Syarat (Live)
+                      </p>
+                      {[
+                        { key: 'administrasi', title: '1. Administrasi' },
+                        { key: 'perpustakaan', title: '2. Perpustakaan (Bebas Perpustakaan)' },
+                        { key: 'tracer_study', title: '3. Tracer Study (Mengisi Link)' },
+                      ].map((sec) => {
+                        const cur = kartuVerif[sec.key] || {
+                          done: false,
+                          tanggal: '',
+                          petugas: '',
+                          link: '',
+                        };
+                        const patchSec = (patch) =>
+                          setKartuVerif((prev) => ({
+                            ...prev,
+                            [sec.key]: { ...(prev?.[sec.key] || {}), ...patch },
+                          }));
+                        return (
+                          <div
+                            key={`pv-k-${sec.key}`}
+                            className="p-2.5 rounded-lg border border-zinc-200 bg-zinc-50/60 space-y-2"
+                          >
+                            <label className="flex items-center gap-2 text-xs font-bold text-zinc-900 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(cur.done)}
+                                onChange={(e) =>
+                                  patchSec({
+                                    done: e.target.checked,
+                                    tanggal:
+                                      e.target.checked && !cur.tanggal
+                                        ? new Date().toISOString().slice(0, 10)
+                                        : cur.tanggal,
+                                  })
+                                }
+                                className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer"
+                              />
+                              <span>{sec.title}</span>
+                            </label>
+                            <input
+                              type="date"
+                              value={/^\d{4}-\d{2}-\d{2}$/.test(cur.tanggal || '') ? cur.tanggal : ''}
+                              onChange={(e) => patchSec({ tanggal: e.target.value })}
+                              aria-label={`Tanggal ${sec.title}`}
+                              className="w-full h-8 px-2 text-xs bg-white border border-zinc-200 rounded-md focus:border-[#CD0B20] outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={cur.petugas || ''}
+                              onChange={(e) => patchSec({ petugas: e.target.value })}
+                              placeholder="Nama petugas..."
+                              className="w-full h-8 px-2 text-xs bg-white border border-zinc-200 rounded-md focus:border-[#CD0B20] outline-none"
+                            />
+                            {sec.key === 'tracer_study' && (
+                              <input
+                                type="text"
+                                value={cur.link || ''}
+                                onChange={(e) => patchSec({ link: e.target.value })}
+                                placeholder="Link / bukti Tracer Study..."
+                                className="w-full h-8 px-2 text-xs bg-white border border-zinc-200 rounded-md focus:border-[#CD0B20] outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => updateKopTopCm(kopTopCm - 0.2)}
-                    aria-label="Kurangi jarak atas kop surat"
-                    className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <div className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50/70 flex items-center justify-center text-xs font-bold text-zinc-900 tabular-nums">
-                    {kopTopCm.toFixed(1).replace('.', ',')} cm
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => updateKopTopCm(kopTopCm + 0.2)}
-                    aria-label="Tambah jarak atas kop surat"
-                    className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+                </>
+              ) : (
+                <>
+                  {/* Pengubah Judul Surat Live */}
+                  {!isPengantarLombaTemplate && (
+                    <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
+                      <label
+                        htmlFor="preview-judul-surat"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
+                      >
+                        <Type className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                        <span>Judul Surat</span>
+                      </label>
+                      <input
+                        id="preview-judul-surat"
+                        type="text"
+                        maxLength={120}
+                        value={judulSurat}
+                        onChange={(e) => setJudulSurat(e.target.value)}
+                        placeholder="SURAT TUGAS / SURAT REKOMENDASI"
+                        className="w-full h-9 px-3 text-xs font-semibold uppercase tracking-wide bg-zinc-50/70 focus:bg-white border border-zinc-200 focus:border-[#CD0B20] rounded-lg text-zinc-900 outline-none"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {JUDUL_SURAT_PRESETS.slice(0, 4).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setJudulSurat(preset)}
+                            className={`px-2 py-1 text-[10px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                              judulSurat.toUpperCase() === preset
+                                ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                                : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-              {/* Penandatangan Surat (TTD) */}
-              <PenandatanganFieldset
-                value={signatory}
-                onChange={setSignatory}
-                pegawaiList={pegawaiList}
-                compact
-                stacked
-              />
+                  {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
+                  <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                        <ArrowDownToLine className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                        <span>Jarak Atas Kop Surat</span>
+                      </span>
+                      {kopTopCm !== DEFAULT_KOP_SURAT_TOP_CM && (
+                        <button
+                          type="button"
+                          onClick={() => updateKopTopCm(DEFAULT_KOP_SURAT_TOP_CM)}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                          <span>Reset 5,0 cm</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateKopTopCm(kopTopCm - 0.2)}
+                        aria-label="Kurangi jarak atas kop surat"
+                        className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50/70 flex items-center justify-center text-xs font-bold text-zinc-900 tabular-nums">
+                        {kopTopCm.toFixed(1).replace('.', ',')} cm
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateKopTopCm(kopTopCm + 0.2)}
+                        aria-label="Tambah jarak atas kop surat"
+                        className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Penandatangan Surat (TTD) */}
+                  <PenandatanganFieldset
+                    value={signatory}
+                    onChange={setSignatory}
+                    pegawaiList={pegawaiList}
+                    compact
+                    stacked
+                  />
+                </>
+              )}
             </aside>
           )}
 

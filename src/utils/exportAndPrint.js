@@ -47,6 +47,7 @@ export const REKAP_SURAT_KELUAR_CATEGORIES = [
   'Surat SKKB Tel-U',
   'Surat SKKB UTBK',
   'Surat SKKB Alumni',
+  'Kartu Syarat Pengambilan Ijazah Kelulusan',
   'Surat Mahasiswa Observasi',
   'Mahasiswa Penelitian',
   'Surat Keluar Lainnya',
@@ -322,6 +323,16 @@ export function classifyJenisSuratKeluar(record) {
     return 'Surat Tidak Ada UN / SKHUN';
   }
   if (
+    kode === 'kartu-syarat-ijazah' ||
+    text.includes('kartu syarat') ||
+    text.includes('pengambilan ijazah') ||
+    text.includes('pengambilan ijasah') ||
+    text.includes('dokumen kelulusan') ||
+    text.includes('tracer study')
+  ) {
+    return 'Kartu Syarat Pengambilan Ijazah Kelulusan';
+  }
+  if (
     kode === 'surat-skkb-alumni' ||
     ((text.includes('skkb') || text.includes('kelakuan baik')) && text.includes('alumni'))
   ) {
@@ -398,6 +409,9 @@ export function classifyRekapCategory(record, sourceType = 'keluar') {
     text.includes('aktif mengajar') ||
     text.includes('siswa aktif') ||
     text.includes('kartu pelajar') ||
+    text.includes('kartu syarat') ||
+    text.includes('pengambilan ijazah') ||
+    text.includes('dokumen kelulusan') ||
     text.includes('skhun');
 
   if (isUmum && sourceType === 'tiket') {
@@ -424,6 +438,16 @@ export function resolvePermintaanLayananId(record) {
     text.includes('ujian nasional')
   ) {
     return 'tidak-ada-un';
+  }
+  if (
+    kode === 'kartu-syarat-ijazah' ||
+    text.includes('kartu syarat') ||
+    text.includes('pengambilan ijazah') ||
+    text.includes('pengambilan ijasah') ||
+    text.includes('dokumen kelulusan') ||
+    text.includes('tracer study')
+  ) {
+    return 'kartu-syarat-ijazah';
   }
   if (
     kode === 'surat-skkb-alumni' ||
@@ -472,6 +496,7 @@ const PERMINTAAN_LAYANAN_LABELS = {
   'surat-skkb-telu': 'Surat SKKB Tel-U',
   'surat-skkb-utbk': 'Surat SKKB UTBK',
   'surat-skkb-alumni': 'Surat SKKB Alumni',
+  'kartu-syarat-ijazah': 'Kartu Syarat Pengambilan Ijazah Kelulusan',
   'permintaan-surat-mahasiswa': 'Surat Mahasiswa Observasi',
   'mahasiswa-penelitian': 'Mahasiswa Penelitian',
 };
@@ -3662,6 +3687,500 @@ export function buildSuratSkkbAlumniPrintHtml({
 </html>`;
 }
 
+function isSyaratDoneStatus(rawStatus) {
+  const s = String(rawStatus || '').trim().toLowerCase();
+  if (!s) return false;
+  return (
+    s.startsWith('sudah') ||
+    s.includes('lunas') ||
+    s.includes('terverifikasi') ||
+    s.includes('selesai') ||
+    s === 'ya' ||
+    s === 'done'
+  );
+}
+
+function formatKartuDateValue(rawDate) {
+  const clean = String(rawDate || '').trim();
+  if (!clean) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    return formatTanggalIndonesia(clean);
+  }
+  return formatDateText(clean);
+}
+
+/**
+ * Ekstrak data identitas dan 3 syarat (Administrasi, Perpustakaan, Tracer Study)
+ * untuk Kartu Syarat Pengambilan Ijazah / Dokumen Kelulusan SMK Telkom Purwokerto.
+ */
+export function extractKartuSyaratIjazahData(surat = {}) {
+  const detailMap = extractDetailFieldMap(surat);
+  const v =
+    surat?.verifikasi_kelulusan && typeof surat.verifikasi_kelulusan === 'object'
+      ? surat.verifikasi_kelulusan
+      : {};
+
+  const rawNama = pickTicketField(
+    surat,
+    detailMap,
+    ['nama', 'nama_pengirim'],
+    ['nama lengkap', 'nama peserta didik', 'nama alumni', 'nama']
+  );
+  const rawKelas = pickTicketField(
+    surat,
+    detailMap,
+    ['kelas', 'kelas_program'],
+    ['kelas', 'kelas / program keahlian']
+  );
+  const rawNis = pickTicketField(
+    surat,
+    detailMap,
+    ['nis', 'nis_nisn'],
+    ['nis', 'nis / nisn', 'nis/nisn']
+  );
+
+  const rawStatusAdmin =
+    v.administrasi?.status ??
+    pickTicketField(surat, detailMap, ['status_administrasi'], ['status administrasi']);
+  const rawTglAdmin =
+    v.administrasi?.tanggal ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['tanggal_administrasi'],
+      ['tanggal verifikasi administrasi (opsional)', 'tanggal verifikasi administrasi', 'tanggal administrasi']
+    );
+  const rawPetugasAdmin =
+    v.administrasi?.petugas ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['petugas_administrasi'],
+      ['petugas administrasi (opsional)', 'petugas administrasi']
+    );
+  const adminDone =
+    typeof v.administrasi?.done === 'boolean'
+      ? v.administrasi.done
+      : isSyaratDoneStatus(rawStatusAdmin);
+
+  const rawStatusPerpus =
+    v.perpustakaan?.status ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['status_perpustakaan'],
+      ['status bebas perpustakaan', 'status perpustakaan']
+    );
+  const rawTglPerpus =
+    v.perpustakaan?.tanggal ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['tanggal_perpustakaan'],
+      ['tanggal bebas perpustakaan (opsional)', 'tanggal bebas perpustakaan', 'tanggal perpustakaan']
+    );
+  const rawPetugasPerpus =
+    v.perpustakaan?.petugas ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['petugas_perpustakaan'],
+      ['petugas perpustakaan (opsional)', 'petugas perpustakaan']
+    );
+  const perpusDone =
+    typeof v.perpustakaan?.done === 'boolean'
+      ? v.perpustakaan.done
+      : isSyaratDoneStatus(rawStatusPerpus);
+
+  const rawStatusTracer =
+    v.tracer_study?.status ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['status_tracer_study'],
+      ['status pengisian link tracer study', 'status tracer study']
+    );
+  const rawLinkTracer =
+    v.tracer_study?.link ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['link_tracer_study'],
+      ['link / bukti pengisian tracer study (opsional)', 'link / bukti pengisian tracer study', 'link tracer study']
+    );
+  const rawTglTracer =
+    v.tracer_study?.tanggal ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['tanggal_tracer_study'],
+      ['tanggal verifikasi tracer study (opsional)', 'tanggal verifikasi tracer study', 'tanggal tracer study']
+    );
+  const rawPetugasTracer =
+    v.tracer_study?.petugas ??
+    pickTicketField(
+      surat,
+      detailMap,
+      ['petugas_tracer_study'],
+      ['petugas tracer study (opsional)', 'petugas tracer study']
+    );
+  const tracerDone =
+    typeof v.tracer_study?.done === 'boolean'
+      ? v.tracer_study.done
+      : isSyaratDoneStatus(rawStatusTracer);
+
+  return {
+    nama: rawNama ? formatPersonName(rawNama) : '',
+    kelas: rawKelas ? formatKelas(rawKelas) : '',
+    nis: rawNis ? formatIdNumber(rawNis) : '',
+    administrasi: {
+      done: adminDone,
+      status: rawStatusAdmin || (adminDone ? 'Sudah Lunas / Terverifikasi Administrasi' : 'Belum Diverifikasi'),
+      tanggal: formatKartuDateValue(rawTglAdmin),
+      tanggalIso: /^\d{4}-\d{2}-\d{2}$/.test(String(rawTglAdmin || '').trim())
+        ? String(rawTglAdmin).trim()
+        : '',
+      petugas: rawPetugasAdmin ? formatPersonName(rawPetugasAdmin) : '',
+    },
+    perpustakaan: {
+      done: perpusDone,
+      status: rawStatusPerpus || (perpusDone ? 'Sudah Bebas Perpustakaan' : 'Belum Diverifikasi'),
+      tanggal: formatKartuDateValue(rawTglPerpus),
+      tanggalIso: /^\d{4}-\d{2}-\d{2}$/.test(String(rawTglPerpus || '').trim())
+        ? String(rawTglPerpus).trim()
+        : '',
+      petugas: rawPetugasPerpus ? formatPersonName(rawPetugasPerpus) : '',
+    },
+    tracer_study: {
+      done: tracerDone,
+      status: rawStatusTracer || (tracerDone ? 'Sudah Mengisi Link Tracer Study' : 'Belum Mengisi'),
+      link: String(rawLinkTracer || '').trim(),
+      tanggal: formatKartuDateValue(rawTglTracer),
+      tanggalIso: /^\d{4}-\d{2}-\d{2}$/.test(String(rawTglTracer || '').trim())
+        ? String(rawTglTracer).trim()
+        : '',
+      petugas: rawPetugasTracer ? formatPersonName(rawPetugasTracer) : '',
+    },
+  };
+}
+
+/**
+ * Template Resmi "Kartu Syarat Pengambilan Dokumen Kelulusan / Ijazah"
+ * Mengikuti format kartu resmi SMK Telkom Purwokerto:
+ * - Bingkai kartu tegas dengan logo SMK Telkom Purwokerto di kiri atas
+ * - Judul: KARTU SYARAT PENGAMBILAN DOKUMEN KELULUSAN
+ * - Identitas: Nama Lengkap, Kelas, NIS
+ * - 3 Kolom Verifikasi: ADMINISTRASI | PERPUSTAKAAN | TRACER STUDY
+ *   masing-masing memuat Tanggal, Petugas, serta ruang TTD & Stempel.
+ */
+export function buildKartuSyaratIjazahPrintHtml({
+  surat = {},
+  qrSvg: _qrSvg = '',
+  forWord = false,
+} = {}) {
+  const data = extractKartuSyaratIjazahData(surat);
+  const blankoMode = Boolean(surat?.kartu_blanko_mode);
+  const copies = Number(surat?.kartu_copies) === 2 ? 2 : 1;
+  const logoSrc = surat?.logo_data_url || getLogoSrc();
+
+  const renderCheckBadge = (label) =>
+    `<div class="verified-pill"><span class="verified-mark">&#10003;</span> ${escapeHtml(label)}</div>`;
+
+  const renderColumnCell = (colKey, colData, subHint, verifiedLabel) => {
+    const tglText = blankoMode ? '' : colData.tanggal;
+    const petugasText = blankoMode ? '' : colData.petugas;
+    const isVerified = !blankoMode && colData.done;
+    const extraLinkHtml =
+      colKey === 'tracer_study' && !blankoMode && colData.link
+        ? `<div class="col-link-note">Link/Bukti: ${escapeHtml(colData.link.slice(0, 72))}${colData.link.length > 72 ? '...' : ''}</div>`
+        : '';
+
+    return `
+      <td class="syarat-cell">
+        <table class="meta-mini" cellpadding="0" cellspacing="0">
+          <tr>
+            <td class="m-lbl">Tanggal</td>
+            <td class="m-sep">:</td>
+            <td class="m-val">${tglText ? escapeHtml(tglText) : '&nbsp;'}</td>
+          </tr>
+          <tr>
+            <td class="m-lbl">Petugas</td>
+            <td class="m-sep">:</td>
+            <td class="m-val">${petugasText ? escapeHtml(petugasText) : '&nbsp;'}</td>
+          </tr>
+          <tr>
+            <td class="m-ttd" colspan="3">TTD &amp; Stempel</td>
+          </tr>
+        </table>
+        <div class="stamp-space">
+          ${isVerified ? renderCheckBadge(verifiedLabel) : ''}
+          ${extraLinkHtml}
+        </div>
+        ${subHint ? `<div class="col-subhint">${escapeHtml(subHint)}</div>` : ''}
+      </td>`;
+  };
+
+  const renderSingleCard = () => `
+    <div class="kartu-frame">
+      <div class="kartu-inner">
+        <table class="kartu-header-tbl" cellpadding="0" cellspacing="0">
+          <tr>
+            <td class="hdr-logo-cell">
+              <img src="${logoSrc}" alt="SMK Telkom Purwokerto" class="kartu-logo" onerror="this.style.display='none'" />
+            </td>
+            <td class="hdr-title-cell">
+              <div class="kartu-title-line1">KARTU SYARAT PENGAMBILAN</div>
+              <div class="kartu-title-line2">DOKUMEN KELULUSAN</div>
+            </td>
+            <td class="hdr-spacer-cell">&nbsp;</td>
+          </tr>
+        </table>
+
+        <table class="id-table" cellpadding="0" cellspacing="0">
+          <tr>
+            <td class="id-lbl">Nama Lengkap</td>
+            <td class="id-sep">:</td>
+            <td class="id-val">${data.nama ? `<strong>${escapeHtml(data.nama)}</strong>` : '&nbsp;'}</td>
+          </tr>
+          <tr>
+            <td class="id-lbl">Kelas</td>
+            <td class="id-sep">:</td>
+            <td class="id-val">${data.kelas ? escapeHtml(data.kelas) : '&nbsp;'}</td>
+          </tr>
+          <tr>
+            <td class="id-lbl">NIS</td>
+            <td class="id-sep">:</td>
+            <td class="id-val">${data.nis ? escapeHtml(data.nis) : '&nbsp;'}</td>
+          </tr>
+        </table>
+
+        <table class="syarat-table" cellpadding="0" cellspacing="0">
+          <thead>
+            <tr>
+              <th style="width: 33.33%;">ADMINISTRASI</th>
+              <th style="width: 33.33%;">PERPUSTAKAAN</th>
+              <th style="width: 33.34%;">TRACER STUDY</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              ${renderColumnCell('administrasi', data.administrasi, '', 'Terverifikasi')}
+              ${renderColumnCell('perpustakaan', data.perpustakaan, 'Bebas Perpustakaan', 'Bebas Perpustakaan')}
+              ${renderColumnCell('tracer_study', data.tracer_study, 'Mengisi Link Tracer Study', 'Sudah Mengisi Link')}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+
+  const cardStackHtml =
+    copies === 2
+      ? `${renderSingleCard()}<div class="cut-divider"><span>- - - - - - - - - - &#9986; Gunting di sini - - - - - - - - - -</span></div>${renderSingleCard()}`
+      : renderSingleCard();
+
+  return `<!DOCTYPE html>
+<html lang="id" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(`Kartu Syarat Pengambilan Dokumen Kelulusan${data.nama ? ` — ${data.nama}` : ''}`)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 1.0cm 1.1cm; }
+    ${forWord ? '@page WordSection1 { size: 21cm 29.7cm; margin: 1.0cm 1.1cm; } div.WordSection1 { page: WordSection1; }' : ''}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, 'Segoe UI', Helvetica, sans-serif;
+      color: #111827;
+      background: ${forWord ? '#ffffff' : '#f4f4f5'};
+      font-size: 9.5pt;
+      line-height: 1.35;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .page-sheet {
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : 'width: 210mm; min-height: 297mm; margin: 12px auto; padding: 11mm 11mm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);'}
+      background: #ffffff;
+    }
+    .kartu-frame {
+      width: 100%;
+      border: 2.5px solid #18181b;
+      padding: 2px;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+    .kartu-inner {
+      border: 1px solid #18181b;
+      padding: 12px 15px 14px;
+      background: #ffffff;
+    }
+    .kartu-header-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+    }
+    .hdr-logo-cell {
+      width: 24%;
+      vertical-align: top;
+      text-align: left;
+      padding-top: 2px;
+    }
+    .kartu-logo {
+      height: 32px;
+      width: auto;
+      max-width: 150px;
+      object-fit: contain;
+      display: block;
+    }
+    .hdr-title-cell {
+      width: 52%;
+      vertical-align: middle;
+      text-align: center;
+      padding-top: 8px;
+    }
+    .hdr-spacer-cell {
+      width: 24%;
+    }
+    .kartu-title-line1,
+    .kartu-title-line2 {
+      font-size: 13.5pt;
+      font-weight: 800;
+      letter-spacing: 0.025em;
+      text-transform: uppercase;
+      line-height: 1.22;
+      color: #111827;
+    }
+    .id-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 4px 0 11px;
+      font-size: 9.5pt;
+    }
+    .id-table td {
+      padding: 2px 2px;
+      vertical-align: top;
+    }
+    .id-lbl {
+      width: 102px;
+      font-weight: 700;
+      color: #111827;
+    }
+    .id-sep {
+      width: 12px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .id-val {
+      color: #111827;
+    }
+    .syarat-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 1.25px solid #18181b;
+    }
+    .syarat-table th {
+      background-color: #c8ccd2;
+      color: #111827;
+      font-size: 10pt;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-align: center;
+      text-transform: uppercase;
+      padding: 7px 6px;
+      border: 1.25px solid #18181b;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .syarat-cell {
+      border: 1.25px solid #18181b;
+      vertical-align: top;
+      padding: 8px 10px 7px;
+      height: 178px;
+    }
+    .meta-mini {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.8pt;
+      line-height: 1.45;
+    }
+    .meta-mini td {
+      padding: 1px 0;
+      vertical-align: top;
+    }
+    .m-lbl {
+      width: 52px;
+      font-weight: 700;
+      color: #111827;
+    }
+    .m-sep {
+      width: 10px;
+      font-weight: 700;
+    }
+    .m-val {
+      color: #111827;
+      word-break: break-word;
+    }
+    .m-ttd {
+      font-weight: 700;
+      padding-top: 2px;
+      color: #111827;
+    }
+    .stamp-space {
+      min-height: 76px;
+      padding-top: 10px;
+      text-align: center;
+    }
+    .verified-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border: 1.2px solid #047857;
+      border-radius: 4px;
+      color: #065f46;
+      background-color: #ecfdf5;
+      font-size: 8.2pt;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .verified-mark {
+      font-weight: 900;
+    }
+    .col-link-note {
+      margin-top: 6px;
+      font-size: 7.5pt;
+      color: #3f3f46;
+      word-break: break-all;
+      text-align: left;
+      line-height: 1.3;
+    }
+    .col-subhint {
+      margin-top: 6px;
+      font-size: 7.5pt;
+      font-style: italic;
+      color: #52525b;
+      text-align: center;
+    }
+    .cut-divider {
+      text-align: center;
+      margin: 16px 0;
+      font-size: 8pt;
+      color: #71717a;
+      letter-spacing: 0.04em;
+    }
+    @media print {
+      body { background: #ffffff; }
+      .page-sheet { width: 100%; min-height: auto; margin: 0; padding: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-sheet WordSection1">
+    ${cardStackHtml}
+  </div>
+</body>
+</html>`;
+}
+
 export function buildSuratResmiPrintHtml({
   surat,
   mode = 'keluar',
@@ -3687,6 +4206,9 @@ export function buildSuratResmiPrintHtml({
   }
   if (mode === 'skkb_alumni' || surat?.jenis_template === 'skkb_alumni') {
     return buildSuratSkkbAlumniPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+  }
+  if (mode === 'kartu_syarat_ijazah' || surat?.jenis_template === 'kartu_syarat_ijazah') {
+    return buildKartuSyaratIjazahPrintHtml({ surat, qrSvg, forWord });
   }
   if (mode === 'skkb_telu' || surat?.jenis_template === 'skkb_telu') {
     return buildSuratSkkbTeluPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
@@ -4214,6 +4736,12 @@ export function buildBuktiResiPrintHtml({ ticket, qrSvg = '' }) {
  */
 export function buildTemplateSuratDocHtml(schema) {
   if (!schema) return '';
+  if (schema.id === 'kartu-syarat-ijazah') {
+    return buildKartuSyaratIjazahPrintHtml({
+      surat: { kartu_blanko_mode: true },
+      forWord: true,
+    });
+  }
   if (schema.id === 'guru-surat-tugas') {
     return buildSuratTugasPrintHtml({
       surat: {

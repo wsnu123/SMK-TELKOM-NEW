@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildAgendaCsv,
   buildBuktiResiPrintHtml,
+  buildKartuSyaratIjazahPrintHtml,
   buildLembarDisposisiPrintHtml,
   buildReportPrintHtml,
   buildSuratResmiPrintHtml,
@@ -10,9 +11,12 @@ import {
   buildTemplateSuratDocHtml,
   buildUnifiedRekapRecords,
   classifyRekapCategory,
+  classifyJenisSuratKeluar,
+  extractKartuSyaratIjazahData,
   filterRecordsByMonthAndUnit,
   generateQrSvg,
   getAvailableMonths,
+  resolvePermintaanLayananId,
 } from './exportAndPrint.js';
 
 test('filterRecordsByMonthAndUnit and getAvailableMonths filter accurately by YYYY-MM and unit', () => {
@@ -236,4 +240,82 @@ test('buildUnifiedRekapRecords separates records into Surat Masuk, Surat Keluar,
     title: 'Pengajuan Surat Tugas / Perjalanan Dinas',
   });
   assert.ok(templateHtml.includes('SURAT TUGAS'));
+});
+
+test('Kartu Syarat Pengambilan Ijazah Kelulusan classification, extraction, and official card HTML', () => {
+  const sampleTicket = {
+    kode_formulir: 'kartu-syarat-ijazah',
+    kategori_pemohon: 'siswa-alumni',
+    jenis_layanan: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
+    nama_pengirim: 'Budi Santoso',
+    detail_isian: JSON.stringify([
+      { key: 'nama', label: 'Nama Lengkap', value: 'Budi Santoso' },
+      { key: 'kelas', label: 'Kelas', value: 'XII PPLG 1' },
+      { key: 'nis', label: 'NIS', value: '541231004' },
+      {
+        key: 'status_administrasi',
+        label: 'Status Administrasi',
+        value: 'Sudah Lunas / Terverifikasi Administrasi',
+      },
+      { key: 'tanggal_administrasi', label: 'Tanggal Verifikasi Administrasi', value: '2026-05-10' },
+      { key: 'petugas_administrasi', label: 'Petugas Administrasi', value: 'Siti Aminah' },
+      {
+        key: 'status_perpustakaan',
+        label: 'Status Bebas Perpustakaan',
+        value: 'Sudah Bebas Perpustakaan',
+      },
+      { key: 'tanggal_perpustakaan', label: 'Tanggal Bebas Perpustakaan', value: '2026-05-11' },
+      { key: 'petugas_perpustakaan', label: 'Petugas Perpustakaan', value: 'Dwi Lestari' },
+      {
+        key: 'status_tracer_study',
+        label: 'Status Pengisian Link Tracer Study',
+        value: 'Sudah Mengisi Link Tracer Study',
+      },
+      {
+        key: 'link_tracer_study',
+        label: 'Link / Bukti Pengisian Tracer Study',
+        value: 'https://forms.gle/tracer-smktelkom',
+      },
+      { key: 'tanggal_tracer_study', label: 'Tanggal Verifikasi Tracer Study', value: '2026-05-12' },
+      { key: 'petugas_tracer_study', label: 'Petugas Tracer Study', value: 'Rizal <script>x</script>' },
+    ]),
+  };
+
+  assert.equal(resolvePermintaanLayananId(sampleTicket), 'kartu-syarat-ijazah');
+  assert.equal(classifyJenisSuratKeluar(sampleTicket), 'Kartu Syarat Pengambilan Ijazah Kelulusan');
+
+  const extracted = extractKartuSyaratIjazahData(sampleTicket);
+  assert.equal(extracted.nama, 'Budi Santoso');
+  assert.equal(extracted.kelas, 'XII PPLG 1');
+  assert.equal(extracted.nis, '541231004');
+  assert.equal(extracted.administrasi.done, true);
+  assert.equal(extracted.perpustakaan.done, true);
+  assert.equal(extracted.tracer_study.done, true);
+  assert.equal(extracted.tracer_study.link, 'https://forms.gle/tracer-smktelkom');
+
+  const html = buildSuratResmiPrintHtml({
+    surat: { ...sampleTicket, jenis_template: 'kartu_syarat_ijazah' },
+    mode: 'kartu_syarat_ijazah',
+  });
+  assert.ok(html.includes('KARTU SYARAT PENGAMBILAN'));
+  assert.ok(html.includes('DOKUMEN KELULUSAN'));
+  assert.ok(html.includes('ADMINISTRASI'));
+  assert.ok(html.includes('PERPUSTAKAAN'));
+  assert.ok(html.includes('TRACER STUDY'));
+  assert.ok(html.includes('Budi Santoso'));
+  assert.ok(html.includes('XII PPLG 1'));
+  assert.ok(html.includes('541231004'));
+  assert.ok(html.includes('Bebas Perpustakaan'));
+  assert.ok(html.includes('https://forms.gle/tracer-smktelkom'));
+  assert.ok(!html.includes('<script>x</script>'));
+
+  const twoCopyBlankoHtml = buildKartuSyaratIjazahPrintHtml({
+    surat: { ...sampleTicket, kartu_blanko_mode: true, kartu_copies: 2 },
+  });
+  assert.ok(twoCopyBlankoHtml.includes('Gunting di sini'));
+  assert.ok(!twoCopyBlankoHtml.includes('Siti Aminah'));
+
+  const docTemplate = buildTemplateSuratDocHtml({ id: 'kartu-syarat-ijazah' });
+  assert.ok(docTemplate.includes('KARTU SYARAT PENGAMBILAN'));
+  assert.ok(docTemplate.includes('TRACER STUDY'));
 });

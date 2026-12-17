@@ -1646,6 +1646,12 @@ export default function Dashboard({
       ...(updates.nip_penandatangan !== undefined
         ? { nip_penandatangan: updates.nip_penandatangan }
         : {}),
+      ...(updates.detail_isian !== undefined
+        ? { detail_isian: updates.detail_isian }
+        : {}),
+      ...(updates.verifikasi_kelulusan !== undefined
+        ? { verifikasi_kelulusan: updates.verifikasi_kelulusan }
+        : {}),
     };
 
     try {
@@ -2659,6 +2665,13 @@ export default function Dashboard({
       kode === 'tidak-ada-un' ||
       layananText.includes('tidak ada un') ||
       layananText.includes('skhun');
+    const isKartuSyaratIjazah =
+      kode === 'kartu-syarat-ijazah' ||
+      layananText.includes('kartu syarat') ||
+      layananText.includes('pengambilan ijazah') ||
+      layananText.includes('pengambilan ijasah') ||
+      layananText.includes('dokumen kelulusan') ||
+      layananText.includes('tracer study');
     const isSkkbAlumni =
       kode === 'surat-skkb-alumni' ||
       layananText.includes('skkb alumni') ||
@@ -2685,6 +2698,29 @@ export default function Dashboard({
       (kode === 'permintaan-surat-mahasiswa' ||
         layananText.includes('observasi') ||
         ticket?.kategori_pemohon === 'mahasiswa');
+
+    if (isKartuSyaratIjazah) {
+      const contextSurat = {
+        ...ticket,
+        jenis_template: 'kartu_syarat_ijazah',
+        nomor_surat: ticket.nomor_registrasi || ticket.nomor_surat || ticket.kode_tiket || '',
+      };
+      const payload = `SMKTEL-PWT|KARTU_SYARAT_IJAZAH|NO:${contextSurat.nomor_surat || ticket.kode_tiket || '-'}|NAMA:${ticket.nama_pengirim || '-'}`;
+      const qrSvg = await generateQrSvg(payload, 84);
+      const html = buildSuratResmiPrintHtml({
+        surat: contextSurat,
+        mode: 'kartu_syarat_ijazah',
+        qrSvg,
+      });
+      setPrintPreview({
+        open: true,
+        title: `Kartu Syarat Pengambilan Dokumen Kelulusan — ${ticket.nama_pengirim || ticket.nama || ''}`,
+        subtitle: 'Administrasi · Perpustakaan (Bebas Perpustakaan) · Tracer Study — Atur Blanko / Cetak / Unduh Word',
+        html,
+        suratContext: { surat: contextSurat, mode: 'kartu_syarat_ijazah', qrSvg },
+      });
+      return;
+    }
 
     if (isSiswaAktif) {
       const contextSurat = {
@@ -3171,6 +3207,7 @@ export default function Dashboard({
                 onSubmitTicket={handleSubmitInternalSurat}
                 onPreviewAttachment={setPreviewAttachment}
                 onPrintResi={handlePrintResi}
+                onPrintTicket={handlePrintPermintaanTicket}
                 onOpenPublicPortal={onGoToPublic}
                 onOpenSertifikat={() => handleNavigate('sertifikat-guru-tpa')}
               />
