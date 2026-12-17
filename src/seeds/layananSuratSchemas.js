@@ -188,7 +188,7 @@ export const LAYANAN_SURAT_SCHEMAS = [
     unit_tujuan: 'Kurikulum/KUR',
     title: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
     shortDesc:
-      'Kartu syarat pengambilan ijazah / dokumen kelulusan SMK Telkom Purwokerto yang memuat verifikasi Administrasi, Perpustakaan (Bebas Perpustakaan), dan Tracer Study.',
+      'Login dengan Nama Lengkap & NISN/NIS untuk mengecek status tagihan Administrasi, tagihan buku Perpustakaan, Link Tracer Study resmi, dan cetak kartu syarat kelulusan.',
     highlights: ['Administrasi', 'Perpustakaan', 'Tracer Study'],
     fields: [
       {

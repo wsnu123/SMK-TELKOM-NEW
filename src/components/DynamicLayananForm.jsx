@@ -24,6 +24,7 @@ import { downloadTemplateSuratDoc } from '../utils/exportAndPrint';
 import { buildPegawaiDirectory, buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import { autoFormatFieldByName } from '../utils/letterAutoFormat';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
+import KartuSyaratIjazahPortal from './KartuSyaratIjazahPortal';
 
 const MAX_UPLOAD_BYTES = MAX_SERVER_UPLOAD_BYTES; // 10 MB
 const TEMPLATE_STORAGE_KEY = 'smktelkom_template_surat_v1';
@@ -621,7 +622,11 @@ export default function DynamicLayananForm({
               </div>
 
               <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs font-semibold text-[#CD0B20] w-full">
-                <span>Isi Formulir Pengajuan</span>
+                <span>
+                  {schema.id === 'kartu-syarat-ijazah'
+                    ? 'Login Nama & NISN · Cek Tagihan & Link'
+                    : 'Isi Formulir Pengajuan'}
+                </span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </div>
             </button>
@@ -632,6 +637,18 @@ export default function DynamicLayananForm({
   }
 
   const currentCustomTemplate = customTemplates[selectedSchema.id] || null;
+
+  // ==================== TAMPILAN KHUSUS: KARTU SYARAT PENGAMBILAN IJAZAH (LOGIN NAMA + NISN, TANPA NOMOR URUT) ====================
+  if (selectedSchema.id === 'kartu-syarat-ijazah') {
+    return (
+      <KartuSyaratIjazahPortal
+        onBack={handleBackToGrid}
+        onPreviewKartuIjazah={onPreviewKartuIjazah}
+        onSubmitTicket={onSubmitTicket}
+        siswaIndividuList={siswaIndividuList}
+      />
+    );
+  }
 
   // ==================== TAMPILAN 2: FORMULIR DINAMIS TERPILIH ====================
   return (

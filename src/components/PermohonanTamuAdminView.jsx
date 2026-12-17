@@ -42,6 +42,7 @@ import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSc
 import { buildDynamicPohOptions } from '../seeds/pegawaiDirectory';
 import { extractKartuSyaratIjazahData } from '../utils/exportAndPrint';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
+import KelolaSyaratKelulusanPanel from './KelolaSyaratKelulusanPanel';
 
 const BULAN_SHORT = [
   'Jan',
@@ -258,6 +259,9 @@ export default function PermohonanTamuAdminView({
   suratMasukList = [],
   existingNomorList = [],
   pegawaiList = [],
+  siswaIndividuList = [],
+  syaratKelulusanList = [],
+  onSaveSyaratKelulusan = null,
   loading = false,
   onUpdateTicket,
   onDeleteTicket,
@@ -275,6 +279,7 @@ export default function PermohonanTamuAdminView({
   embedded = false,
 }) {
   const isSuratMasukMode = section === 'surat-masuk';
+  const [permintaanSubView, setPermintaanSubView] = useState('antrean'); // 'antrean' | 'kelulusan'
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [layananFilter, setLayananFilter] = useState('ALL');
@@ -698,7 +703,7 @@ export default function PermohonanTamuAdminView({
       const kartuPayloadFields = buildReplyKartuPayloadFields();
       const payload = {
         status_tiket: replyStatus,
-        nomor_registrasi: replyNomor.trim() || null,
+        nomor_registrasi: isKartuIjazahTicket(replyTarget) ? null : replyNomor.trim() || null,
         catatan_admin: replyNote.trim() || null,
         ...(!isSuratMasukMode && !isKartuIjazahTicket(replyTarget)
           ? {
@@ -894,7 +899,49 @@ export default function PermohonanTamuAdminView({
         )}
       </section>
 
-      {/* Tabel Utama — Bersih, 5 Kolom, Elevasi Halus */}
+      {/* Pemilah Sub-Tampilan Permintaan Surat vs Kelola Tagihan & Link Tracer Study */}
+      {!isSuratMasukMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center p-1 bg-white border border-zinc-200/90 rounded-xl shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setPermintaanSubView('antrean')}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                permintaanSubView === 'antrean'
+                  ? 'bg-[#CD0B20] text-white'
+                  : 'text-zinc-600 hover:text-zinc-950'
+              }`}
+            >
+              <FileText className="w-4 h-4" aria-hidden="true" />
+              <span>Antrean Permintaan Surat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPermintaanSubView('kelulusan')}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                permintaanSubView === 'kelulusan'
+                  ? 'bg-[#CD0B20] text-white'
+                  : 'text-zinc-600 hover:text-zinc-950'
+              }`}
+            >
+              <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
+              <span>Kelola Tagihan &amp; Link Tracer Study</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isSuratMasukMode && permintaanSubView === 'kelulusan' ? (
+        <KelolaSyaratKelulusanPanel
+          syaratKelulusanList={syaratKelulusanList}
+          siswaIndividuList={siswaIndividuList}
+          pegawaiList={pegawaiList}
+          canCrud={canCrud}
+          onSaveSyaratRecord={onSaveSyaratKelulusan}
+          onPrintKartu={onPrintTicket}
+        />
+      ) : (
+      /* Tabel Utama — Bersih, 5 Kolom, Elevasi Halus */
       <section className="telkom-glass-card rounded-2xl border border-zinc-200/80 shadow-[0_14px_34px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
         {/* Header Tabel */}
         <div className="px-5 py-4 border-b border-zinc-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1433,6 +1480,7 @@ export default function PermohonanTamuAdminView({
           </>
         )}
       </section>
+      )}
 
       {/* Modal Detail Lengkap & Ubah Status (untuk Tiket Layanan Tamu) */}
       {replyTarget && (
@@ -1604,30 +1652,32 @@ export default function PermohonanTamuAdminView({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="reply-nomor" className="text-xs font-semibold text-zinc-800">
-                        Nomor Registrasi Resmi (Otomatis Urut · Bisa Diedit)
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleAutoNomorTiket}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
-                      >
-                        <Sparkles className="w-3 h-3" aria-hidden="true" />
-                        <span>Urutkan Ulang</span>
-                      </button>
+                  {!isKartuIjazahTicket(replyTarget) && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="reply-nomor" className="text-xs font-semibold text-zinc-800">
+                          Nomor Registrasi Resmi (Otomatis Urut · Bisa Diedit)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleAutoNomorTiket}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                        >
+                          <Sparkles className="w-3 h-3" aria-hidden="true" />
+                          <span>Urutkan Ulang</span>
+                        </button>
+                      </div>
+                      <input
+                        id="reply-nomor"
+                        type="text"
+                        maxLength={120}
+                        value={replyNomor}
+                        onChange={(e) => setReplyNomor(e.target.value)}
+                        placeholder="Contoh: SMKTEL.015/KUR/DOY/KR.00/12/2026"
+                        className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
                     </div>
-                    <input
-                      id="reply-nomor"
-                      type="text"
-                      maxLength={120}
-                      value={replyNomor}
-                      onChange={(e) => setReplyNomor(e.target.value)}
-                      placeholder="Contoh: SMKTEL.015/KUR/DOY/KR.00/12/2026"
-                      className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
-                    />
-                  </div>
+                  )}
 
                   {!isSuratMasukMode && isKartuIjazahTicket(replyTarget) && replyKartuVerif && (
                     <div className="space-y-3 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">

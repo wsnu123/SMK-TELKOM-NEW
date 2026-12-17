@@ -33,7 +33,8 @@ export type CollectionName =
   | 'data_siswa_individu'
   | 'data_guru'
   | 'pegawai'
-  | 'rekap_arsip';
+  | 'rekap_arsip'
+  | 'syarat_kelulusan';
 
 export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
   'surat_keluar',
@@ -49,6 +50,7 @@ export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<Collecti
   'data_guru',
   'pegawai',
   'rekap_arsip',
+  'syarat_kelulusan',
 ]);
 
 export const REKAP_SOURCE_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
@@ -76,6 +78,7 @@ export const DYNAMIC_COLLECTIONS: readonly CollectionName[] = [
   'dispen_siswa',
   'sertifikat_guru',
   'rekap_arsip',
+  'syarat_kelulusan',
 ];
 
 const DIRECTORY_COLLECTION_SET: ReadonlySet<CollectionName> = new Set<CollectionName>(
@@ -219,6 +222,18 @@ function createInitialState(): DatabaseState {
       data_guru: structuredClone(INITIAL_DATA_GURU) as StoredRecord[],
       pegawai: structuredClone(mergedPegawai) as StoredRecord[],
       rekap_arsip: [],
+      syarat_kelulusan: [
+        {
+          id: 'settings-tracer-study',
+          record_type: 'config',
+          tracer_study_url: '',
+          tracer_study_label: 'Formulir Tracer Study Lulusan SMK Telkom Purwokerto',
+          tracer_study_catatan:
+            'Wajib mengisi link Tracer Study sebelum pengambilan ijazah / dokumen kelulusan di Tata Usaha.',
+          tahun_lulus_aktif: '2026',
+          updated_at: new Date().toISOString(),
+        },
+      ],
     },
   };
 }

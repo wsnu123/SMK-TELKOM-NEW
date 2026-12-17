@@ -234,6 +234,24 @@ export async function trackPublicTicketStatus(kodeTiket) {
   return data?.item || null;
 }
 
+export async function loginKelulusanSiswa({ nama, nisn }) {
+  const res = await fetch('/api/public/kelulusan/login', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ nama, nisn }),
+  });
+  return parseJsonResponse(res);
+}
+
+export async function submitKelulusanKonfirmasi(payload) {
+  const res = await fetch('/api/public/kelulusan/submit', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse(res);
+}
+
 // ==================== UPLOAD BERKAS ASLI KE SERVER (/api/uploads) ====================
 
 export const MAX_SERVER_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB

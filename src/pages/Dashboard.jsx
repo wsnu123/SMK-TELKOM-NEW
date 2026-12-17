@@ -69,6 +69,7 @@ const SWR_DYNAMIC_KEYS = [
   'dispen_siswa',
   'sertifikat_guru',
   'rekap_arsip',
+  'syarat_kelulusan',
   'data_siswa',
   'data_guru',
   'pegawai',
@@ -324,6 +325,7 @@ export default function Dashboard({
   const [pengantarLombaList, setPengantarLombaList] = useState([]);
   const [dispenSiswaList, setDispenSiswaList] = useState([]);
   const [rekapArsipList, setRekapArsipList] = useState([]);
+  const [syaratKelulusanList, setSyaratKelulusanList] = useState([]);
   const [rekapLoaded, setRekapLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -462,6 +464,14 @@ export default function Dashboard({
         case 'rekap_arsip':
           updateListIfChanged(setRekapArsipList, safeRows);
           setRekapLoaded(true);
+          break;
+        case 'syarat_kelulusan':
+          updateListIfChanged(setSyaratKelulusanList, safeRows);
+          try {
+            window.localStorage.setItem('smktelkom_syarat_kelulusan_v1', JSON.stringify(safeRows));
+          } catch {
+            // ignore storage errors
+          }
           break;
         default:
           break;
@@ -665,6 +675,7 @@ export default function Dashboard({
       disposisi: disposisiList,
       booking_fasilitas: bookingList,
       rekap_arsip: rekapArsipList,
+      syarat_kelulusan: syaratKelulusanList,
     });
   }, [
     loading,
@@ -679,6 +690,7 @@ export default function Dashboard({
     disposisiList,
     bookingList,
     rekapArsipList,
+    syaratKelulusanList,
   ]);
 
   const handleDeleteRekapArsip = useCallback(
@@ -1666,6 +1678,71 @@ export default function Dashboard({
         );
       }
 
+      // Jika tiket Kartu Syarat Pengambilan Ijazah diperbarui, sinkronkan juga ke syarat_kelulusan
+      if (
+        updates.verifikasi_kelulusan &&
+        (String(ticket.kode_formulir || '').toLowerCase() === 'kartu-syarat-ijazah' ||
+          String(ticket.jenis_layanan || '').toLowerCase().includes('kartu syarat'))
+      ) {
+        const v = updates.verifikasi_kelulusan;
+        const parsedDetails = (() => {
+          try {
+            const raw = updates.detail_isian || ticket.detail_isian;
+            return Array.isArray(raw) ? raw : JSON.parse(raw || '[]');
+          } catch {
+            return [];
+          }
+        })();
+        const findField = (k) =>
+          String(
+            parsedDetails.find((it) => String(it?.key || '').toLowerCase() === k)?.value || ''
+          ).trim();
+        const nisVal = findField('nis') || String(ticket.nis || '').trim();
+        const nisnVal = findField('nisn') || String(ticket.nisn || '').trim();
+        const kelasVal = findField('kelas') || String(ticket.kelas || '').trim();
+        const cleanIdKey = String(nisVal || nisnVal || ticket.nama_pengirim || '')
+          .replace(/[^0-9a-zA-Z]/g, '')
+          .toLowerCase();
+        if (cleanIdKey) {
+          const existingRec = syaratKelulusanList.find(
+            (r) =>
+              String(r.id) === `kelulusan-${cleanIdKey}` ||
+              (nisVal && String(r.nis || '').trim() === nisVal) ||
+              (nisnVal && String(r.nisn || '').trim() === nisnVal)
+          );
+          const syncRecord = {
+            ...(existingRec || {}),
+            id: existingRec?.id || `kelulusan-${cleanIdKey}`,
+            record_type: 'student',
+            nama: existingRec?.nama || ticket.nama_pengirim || '',
+            kelas: existingRec?.kelas || kelasVal,
+            nis: existingRec?.nis || nisVal,
+            nisn: existingRec?.nisn || nisnVal,
+            administrasi_status: v.administrasi?.done
+              ? 'lunas'
+              : existingRec?.administrasi_status === 'ada_tagihan'
+              ? 'ada_tagihan'
+              : 'belum_verifikasi',
+            tanggal_administrasi: v.administrasi?.tanggal || existingRec?.tanggal_administrasi || '',
+            petugas_administrasi: v.administrasi?.petugas || existingRec?.petugas_administrasi || '',
+            perpustakaan_status: v.perpustakaan?.done
+              ? 'bebas'
+              : existingRec?.perpustakaan_status === 'ada_tagihan'
+              ? 'ada_tagihan'
+              : 'belum_verifikasi',
+            tanggal_perpustakaan: v.perpustakaan?.tanggal || existingRec?.tanggal_perpustakaan || '',
+            petugas_perpustakaan: v.perpustakaan?.petugas || existingRec?.petugas_perpustakaan || '',
+            tracer_study_status: v.tracer_study?.done
+              ? 'selesai'
+              : existingRec?.tracer_study_status || 'belum',
+            tanggal_tracer_study: v.tracer_study?.tanggal || existingRec?.tanggal_tracer_study || '',
+            petugas_tracer_study: v.tracer_study?.petugas || existingRec?.petugas_tracer_study || '',
+            updated_at: new Date().toISOString(),
+          };
+          handleSaveSyaratKelulusan(syncRecord, { silent: true }).catch(() => {});
+        }
+      }
+
       // Jika tiket tamu ini memiliki jadwal terkait di Booking Fasilitas, sinkronkan statusnya juga
       const linkedBooking = bookingList.find(
         (b) =>
@@ -1963,6 +2040,56 @@ export default function Dashboard({
     } catch (error) {
       console.error('Gagal mengonversi tiket ke Booking Fasilitas:', error);
       showToast('error', error?.message || 'Gagal memindahkan tiket ke Booking Fasilitas.');
+    }
+  };
+
+  const handleSaveSyaratKelulusan = async (record, { silent = false } = {}) => {
+    if (!canManageCrud || !record?.id) return null;
+    try {
+      const exists = syaratKelulusanList.some((r) => String(r.id) === String(record.id));
+      let saved = null;
+      if (exists) {
+        try {
+          saved = await updateCollectionItem('syarat_kelulusan', record.id, record);
+        } catch (err) {
+          if (err?.status === 404) {
+            saved = await createCollectionItem('syarat_kelulusan', record);
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        saved = await createCollectionItem('syarat_kelulusan', record);
+      }
+      const finalRec = saved || record;
+      setSyaratKelulusanList((prev) => {
+        const idx = prev.findIndex((r) => String(r.id) === String(finalRec.id));
+        const next =
+          idx >= 0
+            ? prev.map((r, i) => (i === idx ? finalRec : r))
+            : [finalRec, ...prev];
+        try {
+          window.localStorage.setItem('smktelkom_syarat_kelulusan_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      if (!silent) {
+        showToast(
+          'success',
+          finalRec.id === 'settings-tracer-study'
+            ? 'Link Tracer Study resmi sekolah berhasil disimpan & langsung aktif untuk siswa.'
+            : `Status tagihan & syarat kelulusan ${finalRec.nama || ''} berhasil disimpan.`
+        );
+      }
+      return finalRec;
+    } catch (error) {
+      console.error('Gagal menyimpan syarat kelulusan:', error);
+      if (!silent) {
+        showToast('error', error?.message || 'Gagal menyimpan data syarat kelulusan.');
+      }
+      return null;
     }
   };
 
@@ -3436,6 +3563,9 @@ export default function Dashboard({
                 suratMasukList={suratMasukList}
                 existingNomorList={[...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList]}
                 pegawaiList={adminList}
+                siswaIndividuList={dataSiswaIndividuList}
+                syaratKelulusanList={syaratKelulusanList}
+                onSaveSyaratKelulusan={handleSaveSyaratKelulusan}
                 loading={loading}
                 onUpdateTicket={handleUpdateGuestTicket}
                 onDeleteTicket={handleDeleteGuestTicket}

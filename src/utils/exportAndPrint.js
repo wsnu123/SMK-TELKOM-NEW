@@ -3738,6 +3738,7 @@ export function extractKartuSyaratIjazahData(surat = {}) {
     ['nis', 'nis_nisn'],
     ['nis', 'nis / nisn', 'nis/nisn']
   );
+  const rawNisn = pickTicketField(surat, detailMap, ['nisn'], ['nisn']);
 
   const rawStatusAdmin =
     v.administrasi?.status ??
@@ -3829,12 +3830,23 @@ export function extractKartuSyaratIjazahData(surat = {}) {
       ? v.tracer_study.done
       : isSyaratDoneStatus(rawStatusTracer);
 
+  const formattedNis = rawNis ? formatIdNumber(rawNis) : '';
+  const formattedNisn = rawNisn ? formatIdNumber(rawNisn) : '';
+  const nisDisplay =
+    formattedNis && formattedNisn && !formattedNis.includes(formattedNisn)
+      ? `${formattedNis} / ${formattedNisn}`
+      : formattedNis || formattedNisn;
+
   return {
     nama: rawNama ? formatPersonName(rawNama) : '',
     kelas: rawKelas ? formatKelas(rawKelas) : '',
-    nis: rawNis ? formatIdNumber(rawNis) : '',
+    nis: nisDisplay,
+    nisn: formattedNisn,
     administrasi: {
       done: adminDone,
+      status_code: String(v.administrasi?.status_code || (adminDone ? 'lunas' : 'belum_verifikasi')),
+      tagihan_nominal: String(v.administrasi?.tagihan_nominal || '').trim(),
+      tagihan_rincian: String(v.administrasi?.tagihan_rincian || '').trim(),
       status: rawStatusAdmin || (adminDone ? 'Sudah Lunas / Terverifikasi Administrasi' : 'Belum Diverifikasi'),
       tanggal: formatKartuDateValue(rawTglAdmin),
       tanggalIso: /^\d{4}-\d{2}-\d{2}$/.test(String(rawTglAdmin || '').trim())
@@ -3844,6 +3856,8 @@ export function extractKartuSyaratIjazahData(surat = {}) {
     },
     perpustakaan: {
       done: perpusDone,
+      status_code: String(v.perpustakaan?.status_code || (perpusDone ? 'bebas' : 'belum_verifikasi')),
+      tagihan_rincian: String(v.perpustakaan?.tagihan_rincian || '').trim(),
       status: rawStatusPerpus || (perpusDone ? 'Sudah Bebas Perpustakaan' : 'Belum Diverifikasi'),
       tanggal: formatKartuDateValue(rawTglPerpus),
       tanggalIso: /^\d{4}-\d{2}-\d{2}$/.test(String(rawTglPerpus || '').trim())
@@ -3853,6 +3867,7 @@ export function extractKartuSyaratIjazahData(surat = {}) {
     },
     tracer_study: {
       done: tracerDone,
+      status_code: String(v.tracer_study?.status_code || (tracerDone ? 'selesai' : 'belum')),
       status: rawStatusTracer || (tracerDone ? 'Sudah Mengisi Link Tracer Study' : 'Belum Mengisi'),
       link: String(rawLinkTracer || '').trim(),
       tanggal: formatKartuDateValue(rawTglTracer),
@@ -3886,14 +3901,28 @@ export function buildKartuSyaratIjazahPrintHtml({
   const renderCheckBadge = (label) =>
     `<div class="verified-pill"><span class="verified-mark">&#10003;</span> ${escapeHtml(label)}</div>`;
 
+  const renderTagihanBadge = (label, detail) =>
+    `<div class="tagihan-pill">${escapeHtml(label)}</div>${
+      detail ? `<div class="col-link-note">${escapeHtml(detail.slice(0, 85))}${detail.length > 85 ? '...' : ''}</div>` : ''
+    }`;
+
   const renderColumnCell = (colKey, colData, subHint, verifiedLabel) => {
     const tglText = blankoMode ? '' : colData.tanggal;
     const petugasText = blankoMode ? '' : colData.petugas;
     const isVerified = !blankoMode && colData.done;
+    const hasTagihan = !blankoMode && colData.status_code === 'ada_tagihan';
     const extraLinkHtml =
       colKey === 'tracer_study' && !blankoMode && colData.link
         ? `<div class="col-link-note">Link/Bukti: ${escapeHtml(colData.link.slice(0, 72))}${colData.link.length > 72 ? '...' : ''}</div>`
         : '';
+    const tagihanHtml = hasTagihan
+      ? colKey === 'administrasi'
+        ? renderTagihanBadge(
+            `Ada Tagihan${colData.tagihan_nominal ? `: ${colData.tagihan_nominal}` : ''}`,
+            colData.tagihan_rincian
+          )
+        : renderTagihanBadge('Ada Tagihan Buku', colData.tagihan_rincian)
+      : '';
 
     return `
       <td class="syarat-cell">
@@ -3913,7 +3942,7 @@ export function buildKartuSyaratIjazahPrintHtml({
           </tr>
         </table>
         <div class="stamp-space">
-          ${isVerified ? renderCheckBadge(verifiedLabel) : ''}
+          ${isVerified ? renderCheckBadge(verifiedLabel) : tagihanHtml}
           ${extraLinkHtml}
         </div>
         ${subHint ? `<div class="col-subhint">${escapeHtml(subHint)}</div>` : ''}
@@ -4139,6 +4168,17 @@ export function buildKartuSyaratIjazahPrintHtml({
       color: #065f46;
       background-color: #ecfdf5;
       font-size: 8.2pt;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .tagihan-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border: 1.2px solid #b91c1c;
+      border-radius: 4px;
+      color: #991b1b;
+      background-color: #fef2f2;
+      font-size: 8pt;
       font-weight: 700;
       letter-spacing: 0.01em;
     }

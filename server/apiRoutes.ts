@@ -144,6 +144,13 @@ function filterCollectionForUser(
     return [];
   }
 
+  if (col === 'syarat_kelulusan') {
+    if (isServerCrudAdmin(user) || isServerKepsek(user) || isServerWakaOrKepalaTu(user)) {
+      return rows;
+    }
+    return [];
+  }
+
   if (isServerCrudAdmin(user)) {
     return rows;
   }
@@ -597,6 +604,11 @@ export function createApiRouter() {
               getCollection('sertifikat_guru')
             ),
             rekap_arsip: filterCollectionForUser(user, 'rekap_arsip', getCollection('rekap_arsip')),
+            syarat_kelulusan: filterCollectionForUser(
+              user,
+              'syarat_kelulusan',
+              getCollection('syarat_kelulusan')
+            ),
           },
         });
         return;
@@ -663,6 +675,11 @@ export function createApiRouter() {
           data_guru: getCollection('data_guru'),
           pegawai: getCollection('pegawai'),
           rekap_arsip: filterCollectionForUser(user, 'rekap_arsip', getCollection('rekap_arsip')),
+          syarat_kelulusan: filterCollectionForUser(
+            user,
+            'syarat_kelulusan',
+            getCollection('syarat_kelulusan')
+          ),
         },
       });
     })
@@ -1190,6 +1207,403 @@ export function createApiRouter() {
     }
 
     res.status(201).json({ item: ticketRecord });
+    })
+  );
+
+  // ==================== LOGIN & STATUS KELULUSAN SISWA/ALUMNI ====================
+
+  const normalizeKelulusanName = (raw: unknown): string =>
+    String(raw ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ');
+
+  const normalizeKelulusanId = (raw: unknown): string =>
+    String(raw ?? '')
+      .trim()
+      .replace(/[^0-9a-zA-Z]/g, '')
+      .toLowerCase();
+
+  const doesStudentNameMatch = (recordNameRaw: unknown, inputNameRaw: unknown): boolean => {
+    const recNorm = normalizeKelulusanName(recordNameRaw);
+    const inpNorm = normalizeKelulusanName(inputNameRaw);
+    if (!recNorm || inpNorm.length < 3) return false;
+    if (recNorm === inpNorm) return true;
+    const recWords = recNorm.split(' ').filter(Boolean);
+    const inpWords = inpNorm.split(' ').filter(Boolean);
+    if (inpWords.length === 0) return false;
+    return inpWords.every((w) => recWords.some((rw) => rw === w || (w.length >= 3 && rw.startsWith(w))));
+  };
+
+  const resolveAuthenticatedKelulusanStudent = (rawNama: unknown, rawNisn: unknown) => {
+    const inputNama = sanitizeString(rawNama, 120);
+    const inputId = normalizeKelulusanId(rawNisn);
+    if (inputNama.length < 3 || inputId.length < 4) {
+      return null;
+    }
+
+    const syaratRows = getCollection('syarat_kelulusan');
+    const siswaRows = getCollection('data_siswa_individu');
+    const ticketRows = getCollection('permohonan_tamu');
+
+    const configRow =
+      syaratRows.find((r) => String(r.id) === 'settings-tracer-study' || r.record_type === 'config') ||
+      null;
+    const tracerConfig = {
+      tracer_study_url: String(configRow?.tracer_study_url || '').trim(),
+      tracer_study_label:
+        String(configRow?.tracer_study_label || '').trim() ||
+        'Formulir Tracer Study Lulusan SMK Telkom Purwokerto',
+      tracer_study_catatan:
+        String(configRow?.tracer_study_catatan || '').trim() ||
+        'Wajib mengisi link Tracer Study sebelum pengambilan ijazah / dokumen kelulusan di Tata Usaha.',
+      tahun_lulus_aktif: String(configRow?.tahun_lulus_aktif || '2026').trim(),
+    };
+
+    const studentSyaratRows = syaratRows.filter(
+      (r) => String(r.id) !== 'settings-tracer-study' && r.record_type !== 'config'
+    );
+
+    const idMatchesRow = (row: StoredRecord) => {
+      const rNisn = normalizeKelulusanId(row.nisn);
+      const rNis = normalizeKelulusanId(row.nis);
+      return (Boolean(rNisn) && rNisn === inputId) || (Boolean(rNis) && rNis === inputId);
+    };
+
+    const matchedSyarat =
+      studentSyaratRows.find((r) => idMatchesRow(r) && doesStudentNameMatch(r.nama, inputNama)) ||
+      null;
+    const matchedSiswa =
+      siswaRows.find((r) => idMatchesRow(r) && doesStudentNameMatch(r.nama, inputNama)) || null;
+
+    if (!matchedSyarat && !matchedSiswa) {
+      return null;
+    }
+
+    const nis = String(matchedSyarat?.nis || matchedSiswa?.nis || '').trim();
+    const nisn = String(matchedSyarat?.nisn || matchedSiswa?.nisn || '').trim();
+    const nama = String(matchedSyarat?.nama || matchedSiswa?.nama || inputNama).trim();
+    const kelas = String(matchedSyarat?.kelas || matchedSiswa?.kelas || '').trim();
+    const programKeahlian = String(
+      matchedSyarat?.program_keahlian || matchedSiswa?.program_keahlian || ''
+    ).trim();
+    const noHp = String(matchedSyarat?.no_hp || matchedSiswa?.no_hp || '').trim();
+
+    // Cari apakah ada tiket kartu-syarat-ijazah terakhir milik siswa ini
+    const matchedTicket =
+      ticketRows.find((t) => {
+        if (String(t.kode_formulir || '').toLowerCase() !== 'kartu-syarat-ijazah') return false;
+        const tText = `${t.nama_pengirim || ''} ${t.perihal || ''} ${t.detail_isian || ''}`.toLowerCase();
+        const sameId =
+          (nis && tText.includes(nis.toLowerCase())) ||
+          (nisn && tText.includes(nisn.toLowerCase()));
+        return sameId && doesStudentNameMatch(t.nama_pengirim || '', nama);
+      }) || null;
+
+    const ticketVerif =
+      matchedTicket?.verifikasi_kelulusan &&
+      typeof matchedTicket.verifikasi_kelulusan === 'object'
+        ? (matchedTicket.verifikasi_kelulusan as Record<string, Record<string, unknown>>)
+        : null;
+
+    const adminStatus = String(
+      matchedSyarat?.administrasi_status ||
+        (ticketVerif?.administrasi?.done ? 'lunas' : 'belum_verifikasi')
+    );
+    const perpusStatus = String(
+      matchedSyarat?.perpustakaan_status ||
+        (ticketVerif?.perpustakaan?.done ? 'bebas' : 'belum_verifikasi')
+    );
+    const tracerStatus = String(
+      matchedSyarat?.tracer_study_status ||
+        (ticketVerif?.tracer_study?.done ? 'selesai' : 'belum')
+    );
+
+    const recordId =
+      String(matchedSyarat?.id || '').trim() ||
+      `kelulusan-${normalizeKelulusanId(nis || nisn || nama) || Date.now()}`;
+
+    const student = {
+      id: String(matchedSiswa?.id || recordId),
+      nama,
+      kelas,
+      nis,
+      nisn,
+      program_keahlian: programKeahlian,
+      no_hp: noHp,
+    };
+
+    const kelulusan = {
+      id: recordId,
+      nama,
+      kelas,
+      nis,
+      nisn,
+      program_keahlian: programKeahlian,
+      no_hp: noHp,
+      administrasi_status: adminStatus,
+      tagihan_administrasi_nominal: String(matchedSyarat?.tagihan_administrasi_nominal || '').trim(),
+      tagihan_administrasi_rincian: String(matchedSyarat?.tagihan_administrasi_rincian || '').trim(),
+      tanggal_administrasi: String(
+        matchedSyarat?.tanggal_administrasi || ticketVerif?.administrasi?.tanggal || ''
+      ).trim(),
+      petugas_administrasi: String(
+        matchedSyarat?.petugas_administrasi || ticketVerif?.administrasi?.petugas || ''
+      ).trim(),
+      perpustakaan_status: perpusStatus,
+      tagihan_perpustakaan_rincian: String(matchedSyarat?.tagihan_perpustakaan_rincian || '').trim(),
+      tanggal_perpustakaan: String(
+        matchedSyarat?.tanggal_perpustakaan || ticketVerif?.perpustakaan?.tanggal || ''
+      ).trim(),
+      petugas_perpustakaan: String(
+        matchedSyarat?.petugas_perpustakaan || ticketVerif?.perpustakaan?.petugas || ''
+      ).trim(),
+      tracer_study_status: tracerStatus,
+      tracer_study_link_override: String(matchedSyarat?.tracer_study_link_override || '').trim(),
+      tracer_study_bukti_catatan: String(
+        matchedSyarat?.tracer_study_bukti_catatan || ticketVerif?.tracer_study?.link || ''
+      ).trim(),
+      tracer_study_bukti_url: String(
+        matchedSyarat?.tracer_study_bukti_url || matchedTicket?.berkas_url || ''
+      ).trim(),
+      tracer_study_bukti_nama: String(
+        matchedSyarat?.tracer_study_bukti_nama || matchedTicket?.berkas_nama || ''
+      ).trim(),
+      tanggal_tracer_study: String(
+        matchedSyarat?.tanggal_tracer_study || ticketVerif?.tracer_study?.tanggal || ''
+      ).trim(),
+      petugas_tracer_study: String(
+        matchedSyarat?.petugas_tracer_study || ticketVerif?.tracer_study?.petugas || ''
+      ).trim(),
+      kode_tiket: matchedTicket ? String(matchedTicket.kode_tiket || '') : null,
+      status_tiket: matchedTicket ? String(matchedTicket.status_tiket || 'Diajukan') : null,
+      catatan_admin: matchedTicket?.catatan_admin ? String(matchedTicket.catatan_admin) : null,
+      updated_at: String(matchedSyarat?.updated_at || matchedTicket?.updated_at || ''),
+    };
+
+    return { student, kelulusan, tracerConfig, matchedSyarat, matchedTicket };
+  };
+
+  router.post(
+    '/public/kelulusan/login',
+    csrfProtection,
+    asyncRoute(async (req: Request, res: Response) => {
+      const raw = (req.body ?? {}) as Record<string, unknown>;
+      const nama = sanitizeString(raw.nama, 120);
+      const nisn = sanitizeString(raw.nisn, 40);
+
+      if (nama.length < 3 || normalizeKelulusanId(nisn).length < 4) {
+        res.status(400).json({
+          error: 'Masukkan Nama Lengkap (min. 3 huruf) dan NISN/NIS yang valid.',
+        });
+        return;
+      }
+
+      await syncCollectionsFromCloud(['data_siswa_individu', 'syarat_kelulusan', 'permohonan_tamu']);
+      const found = resolveAuthenticatedKelulusanStudent(nama, nisn);
+      if (!found) {
+        res.status(401).json({
+          error:
+            'Data Nama Lengkap dan NISN/NIS tidak cocok dengan database sekolah. Periksa kembali penulisan atau hubungi Tata Usaha.',
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({
+        student: found.student,
+        kelulusan: found.kelulusan,
+        tracerConfig: found.tracerConfig,
+      });
+    })
+  );
+
+  router.post(
+    '/public/kelulusan/submit',
+    csrfProtection,
+    asyncRoute(async (req: Request, res: Response) => {
+      const raw = (req.body ?? {}) as Record<string, unknown>;
+      const nama = sanitizeString(raw.nama, 120);
+      const nisn = sanitizeString(raw.nisn, 40);
+      const noHp = sanitizeString(raw.no_hp, 40);
+      const tracerSudahIsi = Boolean(raw.tracer_sudah_isi);
+      const buktiCatatan = sanitizeString(raw.tracer_bukti_catatan, 400);
+      const berkasNama = sanitizeNullableString(raw.berkas_nama, 180);
+      const berkasTipe = sanitizeNullableString(raw.berkas_tipe, 100);
+      const berkasUrl = sanitizeNullableString(raw.berkas_url, 500);
+
+      await syncCollectionsFromCloud(['data_siswa_individu', 'syarat_kelulusan', 'permohonan_tamu']);
+      const found = resolveAuthenticatedKelulusanStudent(nama, nisn);
+      if (!found) {
+        res.status(401).json({
+          error: 'Sesi verifikasi Nama & NISN/NIS tidak valid. Silakan login ulang.',
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const nextTracerStatus =
+        found.kelulusan.tracer_study_status === 'selesai'
+          ? 'selesai'
+          : tracerSudahIsi
+          ? 'menunggu_verifikasi'
+          : found.kelulusan.tracer_study_status || 'belum';
+
+      const updatedKelulusanRecord: StoredRecord = {
+        ...(found.matchedSyarat || {}),
+        id: found.kelulusan.id,
+        record_type: 'student',
+        nama: found.student.nama,
+        kelas: found.student.kelas,
+        nis: found.student.nis,
+        nisn: found.student.nisn,
+        program_keahlian: found.student.program_keahlian,
+        no_hp: noHp || found.kelulusan.no_hp || '',
+        administrasi_status: found.kelulusan.administrasi_status,
+        tagihan_administrasi_nominal: found.kelulusan.tagihan_administrasi_nominal,
+        tagihan_administrasi_rincian: found.kelulusan.tagihan_administrasi_rincian,
+        tanggal_administrasi: found.kelulusan.tanggal_administrasi,
+        petugas_administrasi: found.kelulusan.petugas_administrasi,
+        perpustakaan_status: found.kelulusan.perpustakaan_status,
+        tagihan_perpustakaan_rincian: found.kelulusan.tagihan_perpustakaan_rincian,
+        tanggal_perpustakaan: found.kelulusan.tanggal_perpustakaan,
+        petugas_perpustakaan: found.kelulusan.petugas_perpustakaan,
+        tracer_study_status: nextTracerStatus,
+        tracer_study_link_override: found.kelulusan.tracer_study_link_override,
+        tracer_study_bukti_catatan: buktiCatatan || found.kelulusan.tracer_study_bukti_catatan || '',
+        tracer_study_bukti_url: berkasUrl || found.kelulusan.tracer_study_bukti_url || '',
+        tracer_study_bukti_nama: berkasNama || found.kelulusan.tracer_study_bukti_nama || '',
+        tanggal_tracer_study: found.kelulusan.tanggal_tracer_study,
+        petugas_tracer_study: found.kelulusan.petugas_tracer_study,
+        updated_at: nowIso,
+      };
+      upsertRecord('syarat_kelulusan', updatedKelulusanRecord, { prepend: true });
+
+      const existingTickets = getCollection('permohonan_tamu');
+      const kodeTiket =
+        found.matchedTicket?.kode_tiket
+          ? String(found.matchedTicket.kode_tiket)
+          : generateServerGuestTicketCode(existingTickets);
+
+      const adminDone = found.kelulusan.administrasi_status === 'lunas';
+      const perpusDone = found.kelulusan.perpustakaan_status === 'bebas';
+      const tracerDone = nextTracerStatus === 'selesai';
+
+      const statusAdminLabel = adminDone
+        ? 'Sudah Lunas / Terverifikasi Administrasi'
+        : found.kelulusan.administrasi_status === 'ada_tagihan'
+        ? `Ada Tagihan (${found.kelulusan.tagihan_administrasi_nominal || 'Lihat Rincian'})`
+        : 'Menunggu Verifikasi Administrasi';
+      const statusPerpusLabel = perpusDone
+        ? 'Sudah Bebas Perpustakaan'
+        : found.kelulusan.perpustakaan_status === 'ada_tagihan'
+        ? `Ada Tagihan Buku (${found.kelulusan.tagihan_perpustakaan_rincian || 'Lihat Rincian'})`
+        : 'Menunggu Verifikasi Perpustakaan';
+      const statusTracerLabel = tracerDone
+        ? 'Sudah Mengisi Link Tracer Study'
+        : nextTracerStatus === 'menunggu_verifikasi'
+        ? 'Sudah Konfirmasi Mengisi (Menunggu Verifikasi TU)'
+        : 'Belum Mengisi Link Tracer Study';
+
+      const detailItems = [
+        { key: 'nama', label: 'Nama Lengkap', value: found.student.nama },
+        ...(found.student.kelas ? [{ key: 'kelas', label: 'Kelas', value: found.student.kelas }] : []),
+        ...(found.student.nis ? [{ key: 'nis', label: 'NIS', value: found.student.nis }] : []),
+        ...(found.student.nisn ? [{ key: 'nisn', label: 'NISN', value: found.student.nisn }] : []),
+        ...(noHp ? [{ key: 'no_hp', label: 'Nomor WhatsApp Aktif', value: noHp }] : []),
+        { key: 'status_administrasi', label: 'Status Administrasi', value: statusAdminLabel },
+        ...(found.kelulusan.tanggal_administrasi
+          ? [{ key: 'tanggal_administrasi', label: 'Tanggal Administrasi', value: found.kelulusan.tanggal_administrasi }]
+          : []),
+        ...(found.kelulusan.petugas_administrasi
+          ? [{ key: 'petugas_administrasi', label: 'Petugas Administrasi', value: found.kelulusan.petugas_administrasi }]
+          : []),
+        { key: 'status_perpustakaan', label: 'Status Bebas Perpustakaan', value: statusPerpusLabel },
+        ...(found.kelulusan.tanggal_perpustakaan
+          ? [{ key: 'tanggal_perpustakaan', label: 'Tanggal Perpustakaan', value: found.kelulusan.tanggal_perpustakaan }]
+          : []),
+        ...(found.kelulusan.petugas_perpustakaan
+          ? [{ key: 'petugas_perpustakaan', label: 'Petugas Perpustakaan', value: found.kelulusan.petugas_perpustakaan }]
+          : []),
+        { key: 'status_tracer_study', label: 'Status Tracer Study', value: statusTracerLabel },
+        ...(buktiCatatan
+          ? [{ key: 'link_tracer_study', label: 'Catatan / Bukti Tracer Study', value: buktiCatatan }]
+          : []),
+      ];
+
+      const ticketRecord: StoredRecord = {
+        ...(found.matchedTicket || {}),
+        id: found.matchedTicket?.id ? String(found.matchedTicket.id) : kodeTiket,
+        kode_tiket: kodeTiket,
+        kategori_pemohon: 'siswa-alumni',
+        kode_formulir: 'kartu-syarat-ijazah',
+        jenis_layanan: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
+        nama_pengirim: found.student.nama,
+        instansi: found.student.kelas
+          ? `Siswa ${found.student.kelas} · SMK Telkom`
+          : 'Siswa / Alumni · SMK Telkom',
+        kontak: noHp || found.kelulusan.no_hp || 'Konfirmasi Loket TU',
+        unit_tujuan: 'Kurikulum/KUR',
+        nomor_surat_tamu: null,
+        nomor_registrasi: null,
+        perihal: [
+          'Kartu Syarat Pengambilan Ijazah Kelulusan',
+          `a.n. ${found.student.nama}`,
+          found.student.kelas ? `Kelas ${found.student.kelas}` : '',
+          found.student.nis ? `NIS ${found.student.nis}` : '',
+          found.student.nisn ? `NISN ${found.student.nisn}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 495),
+        detail_isian: JSON.stringify(detailItems).slice(0, 5950),
+        berkas_nama: berkasNama || found.matchedTicket?.berkas_nama || null,
+        berkas_tipe: berkasTipe || found.matchedTicket?.berkas_tipe || null,
+        berkas_url: berkasUrl || found.matchedTicket?.berkas_url || null,
+        verifikasi_kelulusan: {
+          administrasi: {
+            done: adminDone,
+            status: statusAdminLabel,
+            tanggal: found.kelulusan.tanggal_administrasi,
+            petugas: found.kelulusan.petugas_administrasi,
+            tagihan_nominal: found.kelulusan.tagihan_administrasi_nominal,
+            tagihan_rincian: found.kelulusan.tagihan_administrasi_rincian,
+          },
+          perpustakaan: {
+            done: perpusDone,
+            status: statusPerpusLabel,
+            tanggal: found.kelulusan.tanggal_perpustakaan,
+            petugas: found.kelulusan.petugas_perpustakaan,
+            tagihan_rincian: found.kelulusan.tagihan_perpustakaan_rincian,
+          },
+          tracer_study: {
+            done: tracerDone,
+            status: statusTracerLabel,
+            link: buktiCatatan || found.kelulusan.tracer_study_bukti_catatan || found.tracerConfig.tracer_study_url,
+            tanggal: found.kelulusan.tanggal_tracer_study,
+            petugas: found.kelulusan.petugas_tracer_study,
+          },
+        },
+        status_tiket:
+          found.matchedTicket?.status_tiket === 'Disetujui'
+            ? 'Disetujui'
+            : 'Diajukan',
+        catatan_admin: found.matchedTicket?.catatan_admin || null,
+        created_at: String(found.matchedTicket?.created_at || nowIso),
+        updated_at: nowIso,
+      };
+      upsertRecord('permohonan_tamu', ticketRecord, { prepend: true });
+
+      await flushCollectionsToCloud(['syarat_kelulusan', 'permohonan_tamu']);
+
+      const refreshed = resolveAuthenticatedKelulusanStudent(nama, nisn);
+      res.status(201).json({
+        student: refreshed?.student || found.student,
+        kelulusan: refreshed?.kelulusan || found.kelulusan,
+        tracerConfig: refreshed?.tracerConfig || found.tracerConfig,
+        ticket: ticketRecord,
+      });
     })
   );
 

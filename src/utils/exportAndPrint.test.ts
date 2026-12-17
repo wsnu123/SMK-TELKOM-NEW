@@ -318,4 +318,35 @@ test('Kartu Syarat Pengambilan Ijazah Kelulusan classification, extraction, and 
   const docTemplate = buildTemplateSuratDocHtml({ id: 'kartu-syarat-ijazah' });
   assert.ok(docTemplate.includes('KARTU SYARAT PENGAMBILAN'));
   assert.ok(docTemplate.includes('TRACER STUDY'));
+
+  const tagihanHtml = buildKartuSyaratIjazahPrintHtml({
+    surat: {
+      nama: 'Absari Bekti Syahfitri',
+      kelas: 'XII PPLG 1',
+      nis: '541241001',
+      nisn: '0081234567',
+      verifikasi_kelulusan: {
+        administrasi: {
+          done: false,
+          status_code: 'ada_tagihan',
+          tagihan_nominal: 'Rp 450.000',
+          tagihan_rincian: 'SPP Mei-Juni 2026',
+        },
+        perpustakaan: {
+          done: false,
+          status_code: 'ada_tagihan',
+          tagihan_rincian: 'Buku Pemrograman Web XII (1 eks)',
+        },
+        tracer_study: {
+          done: false,
+          status_code: 'belum',
+          link: 'https://forms.gle/tracer-smktelkom',
+        },
+      },
+    },
+  });
+  assert.ok(tagihanHtml.includes('541241001 / 0081234567'));
+  assert.ok(tagihanHtml.includes('Ada Tagihan: Rp 450.000'));
+  assert.ok(tagihanHtml.includes('Ada Tagihan Buku'));
+  assert.ok(tagihanHtml.includes('Buku Pemrograman Web XII (1 eks)'));
 });
