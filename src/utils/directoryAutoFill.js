@@ -155,16 +155,25 @@ export function buildPegawaiDirectory(pegawaiList = [], guruList = []) {
     const lowerNip = nip.toLowerCase();
     if (lowerNip === 'wisnu' || lowerNip === '123456') continue;
 
-    const dedupeKey = lowerNip || `name:${stripAcademicTitles(nama)}`;
-    if (seenKeys.has(dedupeKey)) {
+    const baseNameKey = stripAcademicTitles(nama);
+    const dedupeKey = lowerNip || `name:${baseNameKey}`;
+    if (seenKeys.has(dedupeKey) || (baseNameKey && byBaseName.has(baseNameKey))) {
       // Lengkapi no_hp / jabatan jika entri kedua punya info tambahan
-      const existing = lowerNip ? byNip.get(cleanIdDigits(nip)) : null;
+      const existing =
+        (lowerNip ? byNip.get(cleanIdDigits(nip)) : null) ||
+        (baseNameKey ? byBaseName.get(baseNameKey) : null);
       if (existing) {
-        if (!existing.no_hp && p.no_hp) existing.no_hp = String(p.no_hp).trim();
+        if ((!existing.no_hp || existing.no_hp === '-') && p.no_hp && p.no_hp !== '-') {
+          existing.no_hp = String(p.no_hp).trim();
+        }
         if (!existing.jabatan && (p.jabatan || p.profesi)) {
           existing.jabatan = String(p.jabatan || p.profesi || '').trim();
         }
         if (!existing.unit && p.unit) existing.unit = String(p.unit).trim();
+        const extraNipClean = cleanIdDigits(nip);
+        if (extraNipClean && !byNip.has(extraNipClean)) {
+          byNip.set(extraNipClean, existing);
+        }
       }
       continue;
     }

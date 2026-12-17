@@ -16,7 +16,29 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { STATUS_KEPEGAWAIAN_OPTIONS } from '../seeds/dataGuruSeed';
+import {
+  DATA_GURU_SEED_VERSION,
+  KATEGORI_GURU_OPTIONS,
+  STATUS_KEPEGAWAIAN_OPTIONS,
+  computeIndonesianDuration,
+} from '../seeds/dataGuruSeed';
+
+function cleanDash(value) {
+  const str = String(value ?? '').trim();
+  return str === '-' || str === '—' ? '' : str;
+}
+
+function resolveMasaKerja(guru) {
+  return computeIndonesianDuration(guru?.tmt) || cleanDash(guru?.masa_kerja);
+}
+
+function resolveMasaKerjaCapeg(guru) {
+  return computeIndonesianDuration(guru?.tmt_capeg) || cleanDash(guru?.masa_kerja_capeg);
+}
+
+function resolveUsia(guru) {
+  return computeIndonesianDuration(guru?.tgl_lahir) || cleanDash(guru?.usia);
+}
 
 function escapeCsvCell(value) {
   const str = String(value ?? '');
@@ -36,12 +58,15 @@ function getStatusBadgeClass(status) {
       return 'bg-sky-50 text-sky-700 border-sky-200';
     case 'Profesional Part Time':
       return 'bg-zinc-100 text-zinc-700 border-zinc-200';
+    case 'SPK':
+      return 'bg-violet-50 text-violet-700 border-violet-200';
     default:
       return 'bg-zinc-100 text-zinc-700 border-zinc-200';
   }
 }
 
 const EMPTY_GURU_FORM = {
+  kategori: 'Guru',
   nip: '',
   nik_tg: '',
   nama: '',
@@ -52,6 +77,7 @@ const EMPTY_GURU_FORM = {
   tmt: '',
   tmt_capeg: '',
   masa_kerja: '',
+  masa_kerja_capeg: '',
   jenis_kelamin: 'L',
   tgl_lahir: '',
   tempat_lahir: '',
@@ -77,11 +103,16 @@ export default function DataGuruView({
   showToast,
 }) {
   const [search, setSearch] = useState('');
+  const [kategoriFilter, setKategoriFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sertifikasiFilter, setSertifikasiFilter] = useState('ALL');
   const [genderFilter, setGenderFilter] = useState('ALL');
 
   const [detailTarget, setDetailTarget] = useState(null);
+  const activeDetail = useMemo(() => {
+    if (!detailTarget) return null;
+    return guruList.find((g) => g.id === detailTarget.id) || detailTarget;
+  }, [detailTarget, guruList]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -95,6 +126,7 @@ export default function DataGuruView({
     const profesional = guruList.filter((g) =>
       String(g.status_kepegawaian || '').startsWith('Profesional')
     ).length;
+    const spk = guruList.filter((g) => g.status_kepegawaian === 'SPK').length;
     const tersertifikasi = guruList.filter((g) => Boolean(g.sertifikasi_pendidik?.trim())).length;
     const struktural = guruList.filter((g) => Boolean(g.posisi_struktural?.trim())).length;
     const laki = guruList.filter((g) => g.jenis_kelamin === 'L').length;
@@ -103,6 +135,7 @@ export default function DataGuruView({
       total: guruList.length,
       pegtapCapeg,
       profesional,
+      spk,
       tersertifikasi,
       struktural,
       laki,
@@ -113,6 +146,7 @@ export default function DataGuruView({
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
     return guruList.filter((g) => {
+      if (kategoriFilter !== 'ALL' && (g.kategori || 'Guru') !== kategoriFilter) return false;
       if (statusFilter !== 'ALL' && g.status_kepegawaian !== statusFilter) return false;
       if (genderFilter !== 'ALL' && g.jenis_kelamin !== genderFilter) return false;
       if (sertifikasiFilter === 'YES' && !g.sertifikasi_pendidik?.trim()) return false;
@@ -121,14 +155,16 @@ export default function DataGuruView({
       return (
         String(g.nama || '').toLowerCase().includes(q) ||
         String(g.nip || '').toLowerCase().includes(q) ||
+        String(g.nik_tg || '').toLowerCase().includes(q) ||
         String(g.nuptk || '').toLowerCase().includes(q) ||
         String(g.profesi || '').toLowerCase().includes(q) ||
+        String(g.kategori || '').toLowerCase().includes(q) ||
         String(g.posisi_struktural || '').toLowerCase().includes(q) ||
         String(g.no_hp || '').toLowerCase().includes(q) ||
         String(g.alamat || '').toLowerCase().includes(q)
       );
     });
-  }, [guruList, search, statusFilter, sertifikasiFilter, genderFilter]);
+  }, [guruList, search, kategoriFilter, statusFilter, sertifikasiFilter, genderFilter]);
 
   const openCreateModal = () => {
     setEditingItem(null);
@@ -159,7 +195,13 @@ export default function DataGuruView({
       return;
     }
 
+    const tmtVal = form.tmt.trim();
+    const tmtCapegVal = form.tmt_capeg.trim();
+    const tglLahirVal = form.tgl_lahir.trim();
+
     const payload = {
+      seed_version: editingItem?.seed_version || DATA_GURU_SEED_VERSION,
+      kategori: form.kategori || 'Guru',
       nip: form.nip.trim(),
       nik_tg: form.nik_tg.trim(),
       nama: form.nama.trim(),
@@ -167,13 +209,14 @@ export default function DataGuruView({
       profesi: form.profesi.trim(),
       alamat: form.alamat.trim(),
       no_hp: form.no_hp.trim(),
-      tmt: form.tmt.trim(),
-      tmt_capeg: form.tmt_capeg.trim(),
-      masa_kerja: form.masa_kerja.trim(),
+      tmt: tmtVal,
+      tmt_capeg: tmtCapegVal,
+      masa_kerja: form.masa_kerja.trim() || computeIndonesianDuration(tmtVal),
+      masa_kerja_capeg: form.masa_kerja_capeg.trim() || computeIndonesianDuration(tmtCapegVal),
       jenis_kelamin: form.jenis_kelamin,
-      tgl_lahir: form.tgl_lahir.trim(),
+      tgl_lahir: tglLahirVal,
       tempat_lahir: form.tempat_lahir.trim(),
-      usia: form.usia.trim(),
+      usia: form.usia.trim() || computeIndonesianDuration(tglLahirVal),
       nuptk: form.nuptk.trim(),
       s1: form.s1.trim(),
       s2: form.s2.trim(),
@@ -196,6 +239,7 @@ export default function DataGuruView({
   const handleExportCsv = () => {
     const header = [
       'No',
+      'Kategori',
       'NIP',
       'NIK_TG',
       'Nama',
@@ -206,10 +250,12 @@ export default function DataGuruView({
       'Alamat',
       'Tempat Lahir',
       'Tanggal Lahir',
+      'Usia',
       'NUPTK',
       'TMT',
       'TMT Capeg',
-      'Masa Kerja',
+      'Masa Kerja TMT',
+      'Masa Kerja Capeg',
       'Pendidikan S1',
       'Pendidikan S2',
       'Sertifikasi Pendidik',
@@ -221,20 +267,23 @@ export default function DataGuruView({
     ];
     const rows = filteredList.map((g, idx) => [
       idx + 1,
+      g.kategori || 'Guru',
       g.nip || '',
       g.nik_tg || '',
       g.nama || '',
       g.status_kepegawaian || '',
       g.profesi || '',
       g.jenis_kelamin || '',
-      g.no_hp || '',
+      cleanDash(g.no_hp),
       g.alamat || '',
       g.tempat_lahir || '',
       g.tgl_lahir || '',
+      resolveUsia(g),
       g.nuptk || '',
       g.tmt || '',
       g.tmt_capeg || '',
-      g.masa_kerja || '',
+      resolveMasaKerja(g),
+      resolveMasaKerjaCapeg(g),
       g.s1 || '',
       g.s2 || '',
       g.sertifikasi_pendidik || '',
@@ -325,7 +374,7 @@ export default function DataGuruView({
             {stats.pegtapCapeg}
           </p>
           <p className="text-xs text-zinc-500 mt-2 tabular-nums">
-            {stats.profesional} Guru Profesional
+            {stats.profesional} Profesional{stats.spk > 0 ? ` · ${stats.spk} SPK` : ''}
           </p>
         </div>
 
@@ -367,6 +416,20 @@ export default function DataGuruView({
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <select
+              value={kategoriFilter}
+              onChange={(e) => setKategoriFilter(e.target.value)}
+              aria-label="Filter Kategori Pegawai"
+              className="h-10 px-3.5 text-sm font-medium bg-white border border-zinc-200 rounded-xl text-zinc-700 focus:border-[#CD0B20] outline-none"
+            >
+              <option value="ALL">Semua Kategori</option>
+              {KATEGORI_GURU_OPTIONS.map((kat) => (
+                <option key={kat} value={kat}>
+                  {kat}
+                </option>
+              ))}
+            </select>
+
+            <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter Status Kepegawaian"
@@ -403,6 +466,7 @@ export default function DataGuruView({
             </select>
 
             {(search ||
+              kategoriFilter !== 'ALL' ||
               statusFilter !== 'ALL' ||
               sertifikasiFilter !== 'ALL' ||
               genderFilter !== 'ALL') && (
@@ -410,6 +474,7 @@ export default function DataGuruView({
                 type="button"
                 onClick={() => {
                   setSearch('');
+                  setKategoriFilter('ALL');
                   setStatusFilter('ALL');
                   setSertifikasiFilter('ALL');
                   setGenderFilter('ALL');
@@ -456,7 +521,7 @@ export default function DataGuruView({
                   {guru.posisi_struktural && (
                     <p className="text-[11px] font-semibold text-[#CD0B20]">{guru.posisi_struktural}</p>
                   )}
-                  {guru.no_hp && (
+                  {cleanDash(guru.no_hp) && (
                     <p className="font-mono text-[11px] text-zinc-500">HP: {guru.no_hp}</p>
                   )}
                 </div>
@@ -580,8 +645,8 @@ export default function DataGuruView({
                       >
                         {guru.status_kepegawaian}
                       </span>
-                      {guru.masa_kerja && (
-                        <p className="text-[10px] text-zinc-400 mt-0.5">{guru.masa_kerja}</p>
+                      {resolveMasaKerja(guru) && (
+                        <p className="text-[10px] text-zinc-400 mt-0.5">{resolveMasaKerja(guru)}</p>
                       )}
                     </td>
                     <td className="py-2.5 px-3 hidden lg:table-cell max-w-[240px]">
@@ -613,7 +678,7 @@ export default function DataGuruView({
                           {guru.posisi_fungsional || '—'}
                         </p>
                       )}
-                      {guru.no_hp && (
+                      {cleanDash(guru.no_hp) && (
                         <p className="font-mono text-[11px] text-zinc-600 mt-0.5">
                           {guru.no_hp}
                         </p>
@@ -691,7 +756,7 @@ export default function DataGuruView({
       </section>
 
       {/* Modal Detail Biodata Lengkap Guru */}
-      {detailTarget && (
+      {activeDetail && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
           role="dialog"
@@ -708,23 +773,31 @@ export default function DataGuruView({
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getStatusBadgeClass(
-                      detailTarget.status_kepegawaian
+                      activeDetail.status_kepegawaian
                     )}`}
                   >
-                    {detailTarget.status_kepegawaian}
+                    {activeDetail.status_kepegawaian}
                   </span>
-                  {detailTarget.posisi_struktural && (
+                  {activeDetail.kategori &&
+                    activeDetail.kategori !== activeDetail.posisi_struktural && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200 text-[11px] font-semibold">
+                        {activeDetail.kategori}
+                      </span>
+                    )}
+                  {activeDetail.posisi_struktural && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 text-[#CD0B20] border border-red-200 text-[11px] font-semibold">
-                      {detailTarget.posisi_struktural}
+                      {activeDetail.posisi_struktural}
                     </span>
                   )}
                 </div>
                 <h2 className="font-display text-lg font-bold text-zinc-950 mt-1.5">
-                  {detailTarget.nama}
+                  {activeDetail.nama}
                 </h2>
                 <p className="text-xs text-zinc-500">
-                  {detailTarget.profesi} · NIP {detailTarget.nip || '—'}
-                  {detailTarget.nik_tg ? ` · NIK TG ${detailTarget.nik_tg}` : ''}
+                  {activeDetail.profesi} ·{' '}
+                  {activeDetail.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki'} · NIP{' '}
+                  {activeDetail.nip || '—'}
+                  {activeDetail.nik_tg ? ` · NIK TG ${activeDetail.nik_tg}` : ''}
                 </p>
               </div>
               <button
@@ -739,20 +812,25 @@ export default function DataGuruView({
 
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <DetailCard icon={Phone} label="No. HP / WhatsApp" value={detailTarget.no_hp || '—'} mono />
+                <DetailCard
+                  icon={Phone}
+                  label="No. HP / WhatsApp"
+                  value={cleanDash(activeDetail.no_hp) || '—'}
+                  mono
+                />
                 <DetailCard
                   icon={UserCheck}
                   label="NUPTK"
-                  value={detailTarget.nuptk || '—'}
+                  value={activeDetail.nuptk || '—'}
                   mono
                 />
                 <DetailCard
                   icon={GraduationCap}
                   label="Tempat, Tanggal Lahir"
                   value={
-                    detailTarget.tempat_lahir || detailTarget.tgl_lahir
-                      ? `${detailTarget.tempat_lahir || '-'}, ${detailTarget.tgl_lahir || '-'}${
-                          detailTarget.usia ? ` (${detailTarget.usia})` : ''
+                    activeDetail.tempat_lahir || activeDetail.tgl_lahir
+                      ? `${activeDetail.tempat_lahir || '-'}, ${activeDetail.tgl_lahir || '-'}${
+                          resolveUsia(activeDetail) ? ` (${resolveUsia(activeDetail)})` : ''
                         }`
                       : '—'
                   }
@@ -761,11 +839,26 @@ export default function DataGuruView({
                   icon={Briefcase}
                   label="TMT & Masa Kerja"
                   value={
-                    detailTarget.tmt
-                      ? `TMT: ${detailTarget.tmt}${
-                          detailTarget.tmt_capeg ? ` · Capeg: ${detailTarget.tmt_capeg}` : ''
-                        }${detailTarget.masa_kerja ? ` (${detailTarget.masa_kerja})` : ''}`
-                      : '—'
+                    activeDetail.tmt ? (
+                      <span className="block space-y-0.5">
+                        <span className="block">
+                          TMT: {activeDetail.tmt}
+                          {resolveMasaKerja(activeDetail)
+                            ? ` (${resolveMasaKerja(activeDetail)})`
+                            : ''}
+                        </span>
+                        {activeDetail.tmt_capeg && (
+                          <span className="block text-[11px] text-zinc-500">
+                            Capeg: {activeDetail.tmt_capeg}
+                            {resolveMasaKerjaCapeg(activeDetail)
+                              ? ` (${resolveMasaKerjaCapeg(activeDetail)})`
+                              : ''}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      '—'
+                    )
                   }
                 />
               </div>
@@ -775,7 +868,7 @@ export default function DataGuruView({
                   <MapPin className="w-3.5 h-3.5 text-zinc-400" />
                   Alamat Domisili
                 </p>
-                <p className="text-zinc-900 leading-relaxed">{detailTarget.alamat || '—'}</p>
+                <p className="text-zinc-900 leading-relaxed">{activeDetail.alamat || '—'}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -784,10 +877,10 @@ export default function DataGuruView({
                     Pendidikan
                   </p>
                   <p className="text-zinc-900">
-                    <span className="font-semibold">S1:</span> {detailTarget.s1 || '—'}
+                    <span className="font-semibold">S1:</span> {activeDetail.s1 || '—'}
                   </p>
                   <p className="text-zinc-900">
-                    <span className="font-semibold">S2:</span> {detailTarget.s2 || '—'}
+                    <span className="font-semibold">S2:</span> {activeDetail.s2 || '—'}
                   </p>
                 </div>
 
@@ -797,17 +890,24 @@ export default function DataGuruView({
                   </p>
                   <p className="text-zinc-900">
                     <span className="font-semibold">Sertifikasi Pendidik:</span>{' '}
-                    {detailTarget.sertifikasi_pendidik || 'Belum'}
+                    {activeDetail.sertifikasi_pendidik || 'Belum'}
                   </p>
                   <p className="text-zinc-900">
                     <span className="font-semibold">Sertifikasi Produktif:</span>{' '}
-                    {detailTarget.sertifikasi_produktif || '—'}
+                    {activeDetail.sertifikasi_produktif || '—'}
                   </p>
                   <p className="text-zinc-900">
                     <span className="font-semibold">Fungsional:</span>{' '}
-                    {detailTarget.posisi_fungsional || '—'}
-                    {detailTarget.tmt_posisi ? ` · TMT Struktural: ${detailTarget.tmt_posisi}` : ''}
+                    {activeDetail.posisi_fungsional || '—'}
+                    {activeDetail.type_profesional ? ` · ${activeDetail.type_profesional}` : ''}
                   </p>
+                  {(activeDetail.posisi_struktural || activeDetail.tmt_posisi) && (
+                    <p className="text-zinc-900">
+                      <span className="font-semibold">Struktural:</span>{' '}
+                      {activeDetail.posisi_struktural || '—'}
+                      {activeDetail.tmt_posisi ? ` (TMT ${activeDetail.tmt_posisi})` : ''}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -817,7 +917,7 @@ export default function DataGuruView({
                 <button
                   type="button"
                   onClick={() => {
-                    const target = detailTarget;
+                    const target = activeDetail;
                     setDetailTarget(null);
                     openEditModal(target);
                   }}
@@ -908,6 +1008,17 @@ export default function DataGuruView({
                 </div>
 
                 <div>
+                  <label className="block font-semibold text-zinc-800 mb-1">NIK TG</label>
+                  <input
+                    type="text"
+                    value={form.nik_tg}
+                    onChange={(e) => setForm((p) => ({ ...p, nik_tg: e.target.value }))}
+                    placeholder="Contoh: 705413 (opsional)"
+                    className="w-full h-9 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <div>
                   <label className="block font-semibold text-zinc-800 mb-1">NUPTK</label>
                   <input
                     type="text"
@@ -916,6 +1027,21 @@ export default function DataGuruView({
                     placeholder="16 digit NUPTK (opsional)"
                     className="w-full h-9 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-zinc-800 mb-1">Kategori</label>
+                  <select
+                    value={form.kategori || 'Guru'}
+                    onChange={(e) => setForm((p) => ({ ...p, kategori: e.target.value }))}
+                    className="w-full h-9 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  >
+                    {KATEGORI_GURU_OPTIONS.map((kat) => (
+                      <option key={kat} value={kat}>
+                        {kat}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -1076,6 +1202,19 @@ export default function DataGuruView({
 
                 <div>
                   <label className="block font-semibold text-zinc-800 mb-1">
+                    TMT Posisi Struktural
+                  </label>
+                  <input
+                    type="text"
+                    value={form.tmt_posisi}
+                    onChange={(e) => setForm((p) => ({ ...p, tmt_posisi: e.target.value }))}
+                    placeholder="Contoh: 01 April 2026"
+                    className="w-full h-9 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-zinc-800 mb-1">
                     Posisi Fungsional
                   </label>
                   <input
@@ -1090,18 +1229,44 @@ export default function DataGuruView({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-zinc-800 mb-1">TMT Masuk</label>
+                  <label className="block font-semibold text-zinc-800 mb-1">
+                    Tipe Profesional
+                  </label>
                   <input
                     type="text"
-                    value={form.tmt}
-                    onChange={(e) => setForm((p) => ({ ...p, tmt: e.target.value }))}
-                    placeholder="Contoh: 01 July 2014"
+                    value={form.type_profesional}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, type_profesional: e.target.value }))
+                    }
+                    placeholder="Full Time / Part Time (opsional)"
                     className="w-full h-9 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-zinc-800 mb-1">Masa Kerja</label>
+                  <label className="block font-semibold text-zinc-800 mb-1">TMT Masuk</label>
+                  <input
+                    type="text"
+                    value={form.tmt}
+                    onChange={(e) => setForm((p) => ({ ...p, tmt: e.target.value }))}
+                    placeholder="Contoh: 01 Juli 2014"
+                    className="w-full h-9 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-zinc-800 mb-1">TMT Capeg</label>
+                  <input
+                    type="text"
+                    value={form.tmt_capeg}
+                    onChange={(e) => setForm((p) => ({ ...p, tmt_capeg: e.target.value }))}
+                    placeholder="Contoh: 01 Juli 2025 (opsional)"
+                    className="w-full h-9 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-zinc-800 mb-1">Masa Kerja (otomatis jika dikosongkan)</label>
                   <input
                     type="text"
                     value={form.masa_kerja}

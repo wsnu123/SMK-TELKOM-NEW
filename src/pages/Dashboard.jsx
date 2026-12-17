@@ -474,7 +474,7 @@ export default function Dashboard({
     (collectionsObj) => {
       if (!user?.nip || typeof window === 'undefined' || !collectionsObj) return;
       try {
-        const key = `smktel_dash_swr_v2_${String(user.nip).toLowerCase()}`;
+        const key = `smktel_dash_swr_v3_${String(user.nip).toLowerCase()}`;
         let prev = {};
         try {
           const raw = window.sessionStorage.getItem(key);
@@ -543,7 +543,7 @@ export default function Dashboard({
       try {
         for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
           const k = window.sessionStorage.key(i);
-          if (k && k.startsWith('smktel_dash_swr_v1_')) {
+          if (k && (k.startsWith('smktel_dash_swr_v1_') || k.startsWith('smktel_dash_swr_v2_'))) {
             window.sessionStorage.removeItem(k);
           }
         }
@@ -560,12 +560,12 @@ export default function Dashboard({
       }
     }
 
-    // Hidrasi instan 0ms dari sessionStorage v2 agar perpindahan / refresh terasa tanpa jeda
+    // Hidrasi instan 0ms dari sessionStorage v3 agar perpindahan / refresh terasa tanpa jeda
     let hydratedFromCache = false;
     if (user?.nip && typeof window !== 'undefined') {
       try {
         const raw = window.sessionStorage.getItem(
-          `smktel_dash_swr_v2_${String(user.nip).toLowerCase()}`
+          `smktel_dash_swr_v3_${String(user.nip).toLowerCase()}`
         );
         if (raw) {
           const cached = JSON.parse(raw);

@@ -16,7 +16,7 @@ import {
 } from '../src/seeds/initialAdminSeeds.js';
 import { INITIAL_DATA_SISWA } from '../src/seeds/dataSiswaSeed.js';
 import { INITIAL_SISWA_INDIVIDU } from '../src/seeds/siswaIndividuSeed.js';
-import { INITIAL_DATA_GURU } from '../src/seeds/dataGuruSeed.js';
+import { INITIAL_DATA_GURU, mergeSeedDataGuru } from '../src/seeds/dataGuruSeed.js';
 import { INITIAL_SERTIFIKAT_GURU } from '../src/seeds/sertifikatGuruSeed.js';
 import { buildUnifiedRekapRecords } from '../src/utils/exportAndPrint.js';
 
@@ -565,6 +565,14 @@ export function getDbState(): DatabaseState {
       const { list: mergedPegawai, changed } = mergeDefaultPegawai(mergedCollections.pegawai);
       mergedCollections.pegawai = mergedPegawai as StoredRecord[];
 
+      const { list: mergedGuru, changed: guruChanged } = mergeSeedDataGuru(
+        mergedCollections.data_guru
+      );
+      mergedCollections.data_guru = mergedGuru as StoredRecord[];
+      if (guruChanged) {
+        needsPersist = true;
+      }
+
       dbState = {
         version: typeof parsed.version === 'number' ? parsed.version : 1,
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
@@ -723,6 +731,7 @@ export async function syncCollectionsFromCloud(
   }
 
   let touchedRekapSource = false;
+  let guruUpgradedFromSeed = false;
   const syncedNow = Date.now();
   for (const col of toFetch) {
     cloudLastSyncAt.set(col, syncedNow);
@@ -732,12 +741,26 @@ export async function syncCollectionsFromCloud(
     if (col === 'pegawai') {
       const { list: mergedPegawai } = mergeDefaultPegawai(rows);
       state.collections.pegawai = mergedPegawai as StoredRecord[];
+    } else if (col === 'data_guru') {
+      const { list: mergedGuru, changed: guruChanged } = mergeSeedDataGuru(rows);
+      state.collections.data_guru = mergedGuru as StoredRecord[];
+      if (guruChanged) {
+        guruUpgradedFromSeed = true;
+      }
     } else {
       state.collections[col] = rows;
     }
 
     if (REKAP_SOURCE_COLLECTIONS.has(col) || col === 'rekap_arsip') {
       touchedRekapSource = true;
+    }
+  }
+
+  if (guruUpgradedFromSeed) {
+    try {
+      await flushCollectionsToCloud(['data_guru']);
+    } catch (err) {
+      console.warn('Gagal menyinkronkan upgrade data_guru ke cloud (tetap aktif di memori):', err);
     }
   }
 
