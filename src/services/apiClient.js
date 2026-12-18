@@ -234,6 +234,16 @@ export async function trackPublicTicketStatus(kodeTiket) {
   return data?.item || null;
 }
 
+export async function fetchKelulusanDirectory() {
+  const res = await fetch('/api/public/kelulusan/directory', {
+    method: 'GET',
+    cache: 'no-store',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+  });
+  const data = await parseJsonResponse(res);
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
 export async function loginKelulusanSiswa({ nama, nisn }) {
   const res = await fetch('/api/public/kelulusan/login', {
     method: 'POST',

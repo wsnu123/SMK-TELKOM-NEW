@@ -533,8 +533,14 @@ export default function PublicPortal({
     });
   };
 
+  const isKartuSyaratLengkap = (record) => {
+    const v = record?.verifikasi_kelulusan;
+    if (!v || typeof v !== 'object') return false;
+    return Boolean(v.administrasi?.done && v.perpustakaan?.done && v.tracer_study?.done);
+  };
+
   const handlePrintKartuIjazah = (ticketOrDraft) => {
-    if (!ticketOrDraft) return;
+    if (!ticketOrDraft || !isKartuSyaratLengkap(ticketOrDraft)) return;
     const contextSurat = {
       ...ticketOrDraft,
       jenis_template: 'kartu_syarat_ijazah',
@@ -714,7 +720,8 @@ export default function PublicPortal({
                   </>
                 )}
               </button>
-              {submittedReceipt.kode_formulir === 'kartu-syarat-ijazah' && (
+              {submittedReceipt.kode_formulir === 'kartu-syarat-ijazah' &&
+                isKartuSyaratLengkap(submittedReceipt) && (
                 <button
                   type="button"
                   onClick={() => handlePrintKartuIjazah(submittedReceipt)}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -13,15 +13,18 @@ import {
   GraduationCap,
   Link2,
   Loader2,
+  Lock,
   LogIn,
   LogOut,
   Printer,
   RefreshCw,
   User,
   Wallet,
+  X,
 } from 'lucide-react';
 import { INITIAL_SISWA_INDIVIDU } from '../seeds/siswaIndividuSeed';
-import { loginKelulusanSiswa } from '../services/apiClient';
+import { buildStudentDirectory } from '../utils/directoryAutoFill';
+import { fetchKelulusanDirectory, loginKelulusanSiswa } from '../services/apiClient';
 
 const LOCAL_KELULUSAN_STORAGE_KEY = 'smktelkom_syarat_kelulusan_v1';
 
@@ -38,6 +41,189 @@ function normalizeId(raw) {
     .trim()
     .replace(/[^0-9a-zA-Z]/g, '')
     .toLowerCase();
+}
+
+function extractIdCandidates(raw) {
+  const whole = normalizeId(raw);
+  const segments = String(raw || '')
+    .split(/[\/|,;\s]+/)
+    .map((seg) => normalizeId(seg))
+    .filter((seg) => seg.length >= 4);
+  return Array.from(new Set([whole, ...segments].filter((x) => x.length >= 4)));
+}
+
+function resolveLoginId(student) {
+  if (!student) return '';
+  return String(student.nisn || student.nis || '').trim();
+}
+
+function matchesStudentId(student, rawId) {
+  if (!student) return false;
+  const candidates = extractIdCandidates(rawId);
+  if (candidates.length === 0) return false;
+  const sNisn = normalizeId(student.nisn);
+  const sNis = normalizeId(student.nis);
+  return candidates.some((cand) => (sNisn && sNisn === cand) || (sNis && sNis === cand));
+}
+
+function isGraduatingTier(student) {
+  const tingkat = String(student?.tingkat || '').toUpperCase();
+  const kelas = String(student?.kelas || '').toUpperCase();
+  return (
+    tingkat === 'XII' ||
+    tingkat === 'ALUMNI' ||
+    kelas.startsWith('XII') ||
+    kelas.includes('ALUMNI')
+  );
+}
+
+function mergeStudentDirectorySources(siswaIndividuList = [], localSyarat = [], serverDirectory = []) {
+  const baseList =
+    Array.isArray(siswaIndividuList) && siswaIndividuList.length > 0
+      ? siswaIndividuList
+      : INITIAL_SISWA_INDIVIDU;
+
+  const extraLocal = (Array.isArray(localSyarat) ? localSyarat : []).filter(
+    (r) => r && r.id !== 'settings-tracer-study' && r.record_type !== 'config'
+  );
+  const extraServer = Array.isArray(serverDirectory) ? serverDirectory : [];
+
+  const merged = [];
+  const byNisn = new Map();
+  const byNis = new Map();
+  const byName = new Map();
+
+  const register = (row, preferOverride = false) => {
+    if (!row) return;
+    const nama = String(row.nama || '').trim();
+    const nis = String(row.nis || '').trim();
+    const nisn = String(row.nisn || '').trim();
+    const kelas = String(row.kelas || '').trim();
+    const tingkat = String(row.tingkat || '').trim();
+    if (!nama || (!nis && !nisn)) return;
+
+    const nisnKey = normalizeId(nisn);
+    const nisKey = normalizeId(nis);
+    const nameKey = normalizeName(nama);
+
+    const existing =
+      (nisnKey && byNisn.get(nisnKey)) ||
+      (nisKey && byNis.get(nisKey)) ||
+      (nameKey && byName.get(nameKey)) ||
+      null;
+
+    if (existing) {
+      if (nisn && (preferOverride || !existing.nisn)) existing.nisn = nisn;
+      if (nis && (preferOverride || !existing.nis)) existing.nis = nis;
+      if (kelas && (preferOverride || !existing.kelas)) existing.kelas = kelas;
+      if (tingkat && (preferOverride || !existing.tingkat)) existing.tingkat = tingkat;
+      if (nisnKey) byNisn.set(nisnKey, existing);
+      if (nisKey) byNis.set(nisKey, existing);
+      if (nameKey) byName.set(nameKey, existing);
+      return;
+    }
+
+    const entry = {
+      id: String(row.id || `siswa-${nisnKey || nisKey || merged.length}`),
+      nama,
+      kelas,
+      tingkat,
+      nis,
+      nisn,
+      program_keahlian: String(row.program_keahlian || '').trim(),
+      kode_program: String(row.kode_program || '').trim(),
+      no_hp: String(row.no_hp || '').trim(),
+    };
+    merged.push(entry);
+    if (nisnKey) byNisn.set(nisnKey, entry);
+    if (nisKey) byNis.set(nisKey, entry);
+    if (nameKey) byName.set(nameKey, entry);
+  };
+
+  for (const s of baseList) register(s, false);
+  for (const s of extraServer) register(s, true);
+  for (const r of extraLocal) register(r, true);
+
+  return merged;
+}
+
+function searchStudentsByName(allStudents, rawQuery, limit = 8) {
+  const q = normalizeName(rawQuery);
+  if (q.length < 2) return [];
+  const qWords = q.split(' ').filter(Boolean);
+  const scored = [];
+
+  for (const student of allStudents) {
+    const norm = normalizeName(student.nama);
+    if (!norm) continue;
+    let tier = -1;
+    if (norm === q) {
+      tier = 0;
+    } else if (norm.startsWith(q)) {
+      tier = 1;
+    } else {
+      const words = norm.split(' ').filter(Boolean);
+      if (qWords.every((w) => words.some((sw) => sw.startsWith(w)))) {
+        tier = 2;
+      } else if (norm.includes(q)) {
+        tier = 3;
+      } else if (qWords.every((w) => norm.includes(w))) {
+        tier = 4;
+      }
+    }
+    if (tier >= 0) {
+      scored.push({
+        student,
+        tier,
+        gradRank: isGraduatingTier(student) ? 0 : 1,
+      });
+    }
+  }
+
+  scored.sort(
+    (a, b) =>
+      a.tier - b.tier ||
+      a.gradRank - b.gradRank ||
+      a.student.nama.localeCompare(b.student.nama, 'id')
+  );
+  return scored.slice(0, limit).map((x) => x.student);
+}
+
+function searchStudentsById(allStudents, rawQuery, limit = 8) {
+  const q = normalizeId(rawQuery);
+  if (q.length < 2) return [];
+  const scored = [];
+
+  for (const student of allStudents) {
+    const nisnNorm = normalizeId(student.nisn);
+    const nisNorm = normalizeId(student.nis);
+    if (!nisnNorm && !nisNorm) continue;
+
+    let tier = -1;
+    if ((nisnNorm && nisnNorm === q) || (nisNorm && nisNorm === q)) {
+      tier = 0;
+    } else if ((nisnNorm && nisnNorm.startsWith(q)) || (nisNorm && nisNorm.startsWith(q))) {
+      tier = 1;
+    } else if ((nisnNorm && nisnNorm.includes(q)) || (nisNorm && nisNorm.includes(q))) {
+      tier = 2;
+    }
+
+    if (tier >= 0) {
+      scored.push({
+        student,
+        tier,
+        gradRank: isGraduatingTier(student) ? 0 : 1,
+      });
+    }
+  }
+
+  scored.sort(
+    (a, b) =>
+      a.tier - b.tier ||
+      a.gradRank - b.gradRank ||
+      a.student.nama.localeCompare(b.student.nama, 'id')
+  );
+  return scored.slice(0, limit).map((x) => x.student);
 }
 
 function doesNameMatch(recordName, inputName) {
@@ -78,7 +264,8 @@ function readLocalSyaratList() {
 }
 
 function fallbackLocalLogin({ nama, nisn, siswaIndividuList = [] }) {
-  const cleanId = normalizeId(nisn);
+  const idCandidates = extractIdCandidates(nisn);
+  const cleanId = idCandidates[0] || normalizeId(nisn);
   const localSyarat = readLocalSyaratList();
   const configRow =
     localSyarat.find((r) => r.id === 'settings-tracer-study' || r.record_type === 'config') || null;
@@ -100,7 +287,10 @@ function fallbackLocalLogin({ nama, nisn, siswaIndividuList = [] }) {
   const matchRow = (r) => {
     const rNisn = normalizeId(r.nisn);
     const rNis = normalizeId(r.nis);
-    return ((rNisn && rNisn === cleanId) || (rNis && rNis === cleanId)) && doesNameMatch(r.nama, nama);
+    const idOk = idCandidates.some(
+      (cand) => (rNisn && rNisn === cand) || (rNis && rNis === cand)
+    );
+    return idOk && doesNameMatch(r.nama, nama);
   };
 
   const matchedSyarat =
@@ -151,6 +341,197 @@ export default function KartuSyaratIjazahPortal({
   const [loginNisn, setLoginNisn] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [serverDirectory, setServerDirectory] = useState([]);
+  const [activeDropdown, setActiveDropdown] = useState(null); // 'nama' | 'nisn' | null
+  const [highlightIndex, setHighlightIndex] = useState(-1);
+
+  // Muat direktori terbaru dari server (agar alumni / NISN terbaru ikut auto-isi)
+  useEffect(() => {
+    let active = true;
+    fetchKelulusanDirectory()
+      .then((items) => {
+        if (active && Array.isArray(items) && items.length > 0) {
+          setServerDirectory(items);
+        }
+      })
+      .catch(() => {
+        // Fallback otomatis memakai data siswa lokal / seed
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const mergedStudentList = useMemo(
+    () =>
+      mergeStudentDirectorySources(
+        siswaIndividuList,
+        readLocalSyaratList(),
+        serverDirectory
+      ),
+    [siswaIndividuList, serverDirectory]
+  );
+
+  const { allStudents, findStudentByName, findStudentByNisOrNisn } = useMemo(
+    () => buildStudentDirectory(mergedStudentList),
+    [mergedStudentList]
+  );
+
+  const byNormalizedName = useMemo(() => {
+    const map = new Map();
+    for (const s of allStudents) {
+      const key = normalizeName(s.nama);
+      if (key && !map.has(key)) {
+        map.set(key, s);
+      }
+    }
+    return map;
+  }, [allStudents]);
+
+  const findExactStudentByName = (rawName) => {
+    const exact = findStudentByName(rawName);
+    if (exact) return exact;
+    const key = normalizeName(rawName);
+    if (!key) return null;
+    return byNormalizedName.get(key) || null;
+  };
+
+  // Jika direktori server baru datang saat user sudah mengisi salah satu kolom, lengkapi otomatis
+  useEffect(() => {
+    if (serverDirectory.length === 0) return;
+    if (loginNama.trim() && !loginNisn.trim()) {
+      const matched = findExactStudentByName(loginNama);
+      const autoId = resolveLoginId(matched);
+      if (autoId) setLoginNisn(autoId);
+    } else if (loginNisn.trim() && !loginNama.trim()) {
+      const matched = findStudentByNisOrNisn(loginNisn);
+      if (matched?.nama) setLoginNama(matched.nama);
+    }
+  }, [serverDirectory]);
+
+  const namaSuggestions = useMemo(
+    () => searchStudentsByName(allStudents, loginNama, 8),
+    [allStudents, loginNama]
+  );
+
+  const nisnSuggestions = useMemo(
+    () => searchStudentsById(allStudents, loginNisn, 8),
+    [allStudents, loginNisn]
+  );
+
+  const matchedStudent = useMemo(() => {
+    const normNama = normalizeName(loginNama);
+    if (!normNama || !loginNisn.trim()) return null;
+    const byId = findStudentByNisOrNisn(loginNisn);
+    if (byId && normalizeName(byId.nama) === normNama) return byId;
+    const byName = findExactStudentByName(loginNama);
+    if (byName && matchesStudentId(byName, loginNisn)) return byName;
+    return null;
+  }, [loginNama, loginNisn, findStudentByNisOrNisn, findStudentByName, byNormalizedName]);
+
+  const handleSelectStudent = (picked) => {
+    if (!picked) return;
+    setLoginNama(picked.nama);
+    const autoId = resolveLoginId(picked);
+    if (autoId) setLoginNisn(autoId);
+    setActiveDropdown(null);
+    setHighlightIndex(-1);
+    if (loginError) setLoginError('');
+  };
+
+  const handleNamaChange = (nextValue) => {
+    setLoginNama(nextValue);
+    if (loginError) setLoginError('');
+    setHighlightIndex(-1);
+
+    const exact = findExactStudentByName(nextValue);
+    if (exact) {
+      const autoId = resolveLoginId(exact);
+      if (autoId) setLoginNisn(autoId);
+      const nextMatches = searchStudentsByName(allStudents, nextValue, 2);
+      setActiveDropdown(nextMatches.length > 1 ? 'nama' : null);
+      return;
+    }
+
+    setActiveDropdown(normalizeName(nextValue).length >= 2 ? 'nama' : null);
+  };
+
+  const handleNamaBlur = () => {
+    const exact = findExactStudentByName(loginNama);
+    if (exact) {
+      if (loginNama !== exact.nama) setLoginNama(exact.nama);
+      const autoId = resolveLoginId(exact);
+      if (autoId && !loginNisn.trim()) setLoginNisn(autoId);
+    } else if (normalizeName(loginNama).length >= 3 && !loginNisn.trim()) {
+      const matches = searchStudentsByName(allStudents, loginNama, 2);
+      if (matches.length === 1) {
+        setLoginNama(matches[0].nama);
+        const autoId = resolveLoginId(matches[0]);
+        if (autoId) setLoginNisn(autoId);
+      }
+    }
+    setActiveDropdown((prev) => (prev === 'nama' ? null : prev));
+    setHighlightIndex(-1);
+  };
+
+  const handleNisnChange = (nextValue) => {
+    setLoginNisn(nextValue);
+    if (loginError) setLoginError('');
+    setHighlightIndex(-1);
+
+    const exact = findStudentByNisOrNisn(nextValue);
+    if (exact) {
+      if (exact.nama) setLoginNama(exact.nama);
+      const nextMatches = searchStudentsById(allStudents, nextValue, 2);
+      setActiveDropdown(nextMatches.length > 1 ? 'nisn' : null);
+      return;
+    }
+
+    setActiveDropdown(normalizeId(nextValue).length >= 2 ? 'nisn' : null);
+  };
+
+  const handleNisnBlur = () => {
+    const exact = findStudentByNisOrNisn(loginNisn);
+    if (exact) {
+      if (exact.nama && !loginNama.trim()) setLoginNama(exact.nama);
+    } else if (normalizeId(loginNisn).length >= 4 && !loginNama.trim()) {
+      const matches = searchStudentsById(allStudents, loginNisn, 2);
+      if (matches.length === 1) {
+        const autoId = resolveLoginId(matches[0]);
+        if (autoId) setLoginNisn(autoId);
+        if (matches[0].nama) setLoginNama(matches[0].nama);
+      }
+    }
+    setActiveDropdown((prev) => (prev === 'nisn' ? null : prev));
+    setHighlightIndex(-1);
+  };
+
+  const handleAutocompleteKeyDown = (e, field, suggestions) => {
+    if (activeDropdown !== field || suggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setActiveDropdown(null);
+      setHighlightIndex(-1);
+    } else if (e.key === 'Enter') {
+      if (highlightIndex >= 0 && suggestions[highlightIndex]) {
+        e.preventDefault();
+        handleSelectStudent(suggestions[highlightIndex]);
+      } else if (
+        suggestions.length === 1 &&
+        ((field === 'nama' && !loginNisn.trim()) || (field === 'nisn' && !loginNama.trim()))
+      ) {
+        e.preventDefault();
+        handleSelectStudent(suggestions[0]);
+      }
+    }
+  };
 
   // Authenticated state & halaman aktif ('menu' | 'administrasi' | 'perpustakaan' | 'tracer-study')
   const [sessionCreds, setSessionCreds] = useState(null);
@@ -171,8 +552,30 @@ export default function KartuSyaratIjazahPortal({
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
-    const cleanNama = loginNama.trim();
-    const cleanNisn = loginNisn.trim();
+    setActiveDropdown(null);
+    let cleanNama = loginNama.trim();
+    let cleanNisn = loginNisn.trim();
+
+    // Auto-lengkapi jika salah satu kolom belum sempat terisi sebelum klik Masuk
+    if (cleanNama.length >= 3 && !cleanNisn) {
+      const exact = findExactStudentByName(cleanNama);
+      const uniqueMatches = exact ? [exact] : searchStudentsByName(allStudents, cleanNama, 2);
+      if (uniqueMatches.length === 1) {
+        cleanNama = uniqueMatches[0].nama;
+        cleanNisn = resolveLoginId(uniqueMatches[0]);
+        setLoginNama(cleanNama);
+        setLoginNisn(cleanNisn);
+      }
+    } else if (normalizeId(cleanNisn).length >= 4 && !cleanNama) {
+      const exact = findStudentByNisOrNisn(cleanNisn);
+      const uniqueMatches = exact ? [exact] : searchStudentsById(allStudents, cleanNisn, 2);
+      if (uniqueMatches.length === 1) {
+        cleanNama = uniqueMatches[0].nama;
+        cleanNisn = resolveLoginId(uniqueMatches[0]) || cleanNisn;
+        setLoginNama(cleanNama);
+        setLoginNisn(cleanNisn);
+      }
+    }
 
     if (cleanNama.length < 3) {
       setLoginError('Masukkan Nama Siswa minimal 3 huruf sesuai data sekolah.');
@@ -193,7 +596,7 @@ export default function KartuSyaratIjazahPortal({
         const localRes = fallbackLocalLogin({
           nama: cleanNama,
           nisn: cleanNisn,
-          siswaIndividuList,
+          siswaIndividuList: mergedStudentList,
         });
         if (localRes) {
           hydrateSession(localRes, { nama: cleanNama, nisn: cleanNisn });
@@ -246,6 +649,10 @@ export default function KartuSyaratIjazahPortal({
 
   const buildPreviewSuratPayload = () => {
     if (!student || !kelulusan) return null;
+    const adminDone = kelulusan.administrasi_status === 'lunas';
+    const perpusDone = kelulusan.perpustakaan_status === 'bebas';
+    const tracerDone = kelulusan.tracer_study_status === 'selesai';
+    if (!adminDone || !perpusDone || !tracerDone) return null;
     const effectiveTracerUrl =
       kelulusan.tracer_study_link_override || tracerConfig?.tracer_study_url || '';
     return {
@@ -259,7 +666,7 @@ export default function KartuSyaratIjazahPortal({
       nisn: student.nisn,
       verifikasi_kelulusan: {
         administrasi: {
-          done: kelulusan.administrasi_status === 'lunas',
+          done: adminDone,
           status_code: kelulusan.administrasi_status,
           tagihan_nominal: kelulusan.tagihan_administrasi_nominal,
           tagihan_rincian: kelulusan.tagihan_administrasi_rincian,
@@ -267,14 +674,14 @@ export default function KartuSyaratIjazahPortal({
           petugas: kelulusan.petugas_administrasi,
         },
         perpustakaan: {
-          done: kelulusan.perpustakaan_status === 'bebas',
+          done: perpusDone,
           status_code: kelulusan.perpustakaan_status,
           tagihan_rincian: kelulusan.tagihan_perpustakaan_rincian,
           tanggal: kelulusan.tanggal_perpustakaan,
           petugas: kelulusan.petugas_perpustakaan,
         },
         tracer_study: {
-          done: kelulusan.tracer_study_status === 'selesai',
+          done: tracerDone,
           status_code: kelulusan.tracer_study_status,
           link: kelulusan.tracer_study_bukti_catatan || effectiveTracerUrl,
           tanggal: kelulusan.tanggal_tracer_study,
@@ -286,10 +693,13 @@ export default function KartuSyaratIjazahPortal({
 
   // ==================== HALAMAN 1: LOGIN SISWA (NAMA SISWA & NISN) ====================
   if (!student || !kelulusan) {
+    const showNamaDropdown = activeDropdown === 'nama' && namaSuggestions.length > 0;
+    const showNisnDropdown = activeDropdown === 'nisn' && nisnSuggestions.length > 0;
+
     return (
       <div className="max-w-md mx-auto py-2 sm:py-4">
-        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-sm overflow-hidden">
-          <div className="px-6 pt-6 pb-5 border-b border-zinc-100 text-center space-y-2.5 bg-gradient-to-b from-red-50/40 to-white">
+        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-sm">
+          <div className="px-6 pt-6 pb-5 border-b border-zinc-100 rounded-t-2xl text-center space-y-2.5 bg-gradient-to-b from-red-50/40 to-white">
             <img
               src="/logo-smk-telkom.png"
               alt="SMK Telkom Purwokerto"
@@ -331,15 +741,87 @@ export default function KartuSyaratIjazahPortal({
                 <input
                   id="kspi-login-nama"
                   type="text"
-                  autoComplete="name"
+                  autoComplete="off"
+                  autoCapitalize="words"
+                  role="combobox"
+                  aria-expanded={showNamaDropdown}
+                  aria-controls="kspi-nama-suggestions"
+                  aria-autocomplete="list"
                   value={loginNama}
-                  onChange={(e) => {
-                    setLoginNama(e.target.value);
-                    if (loginError) setLoginError('');
+                  onFocus={() => {
+                    if (normalizeName(loginNama).length >= 2 && !matchedStudent) {
+                      setActiveDropdown('nama');
+                    }
                   }}
-                  placeholder="Masukkan nama lengkap siswa"
-                  className="w-full h-11 pl-10 pr-3.5 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  onChange={(e) => handleNamaChange(e.target.value)}
+                  onBlur={handleNamaBlur}
+                  onKeyDown={(e) => handleAutocompleteKeyDown(e, 'nama', namaSuggestions)}
+                  placeholder="Ketik nama siswa (NISN terisi otomatis)"
+                  className="w-full h-11 pl-10 pr-9 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                 />
+                {loginNama && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setLoginNama('');
+                      setLoginNisn('');
+                      setActiveDropdown(null);
+                      setHighlightIndex(-1);
+                      setLoginError('');
+                    }}
+                    aria-label="Hapus nama siswa"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+
+                {showNamaDropdown && (
+                  <ul
+                    id="kspi-nama-suggestions"
+                    role="listbox"
+                    className="absolute left-0 right-0 top-full mt-1.5 max-h-60 overflow-y-auto bg-white rounded-xl border border-zinc-200 shadow-lg divide-y divide-zinc-100 z-30"
+                  >
+                    {namaSuggestions.map((s, idx) => {
+                      const displayId = resolveLoginId(s);
+                      const idDetail =
+                        s.nisn && s.nis
+                          ? `NISN ${s.nisn} · NIS ${s.nis}`
+                          : displayId
+                          ? `${s.nisn ? 'NISN' : 'NIS'} ${displayId}`
+                          : 'NIS/NISN belum diisi';
+                      const isActive = idx === highlightIndex;
+                      return (
+                        <li key={`nama-opt-${s.id}`} role="option" aria-selected={isActive}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleSelectStudent(s)}
+                            className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isActive ? 'bg-red-50 text-[#CD0B20]' : 'hover:bg-zinc-50 text-zinc-900'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-[13px] font-semibold truncate">
+                                {s.nama}
+                              </p>
+                              <p className="text-[11px] text-zinc-500 font-mono truncate">
+                                {idDetail}
+                              </p>
+                            </div>
+                            {s.kelas && (
+                              <span className="shrink-0 px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 text-[10.5px] font-semibold">
+                                {s.kelas}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
             </div>
 
@@ -359,22 +841,98 @@ export default function KartuSyaratIjazahPortal({
                   id="kspi-login-nisn"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
+                  role="combobox"
+                  aria-expanded={showNisnDropdown}
+                  aria-controls="kspi-nisn-suggestions"
+                  aria-autocomplete="list"
                   value={loginNisn}
-                  onChange={(e) => {
-                    setLoginNisn(e.target.value);
-                    if (loginError) setLoginError('');
+                  onFocus={() => {
+                    if (normalizeId(loginNisn).length >= 2 && !matchedStudent) {
+                      setActiveDropdown('nisn');
+                    }
                   }}
-                  placeholder="Masukkan NISN / NIS siswa"
-                  className="w-full h-11 pl-10 pr-3.5 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  onChange={(e) => handleNisnChange(e.target.value)}
+                  onBlur={handleNisnBlur}
+                  onKeyDown={(e) => handleAutocompleteKeyDown(e, 'nisn', nisnSuggestions)}
+                  placeholder="Ketik NISN / NIS (Nama terisi otomatis)"
+                  className="w-full h-11 pl-10 pr-9 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                 />
+                {loginNisn && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setLoginNisn('');
+                      setLoginNama('');
+                      setActiveDropdown(null);
+                      setHighlightIndex(-1);
+                      setLoginError('');
+                    }}
+                    aria-label="Hapus NISN siswa"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+
+                {showNisnDropdown && (
+                  <ul
+                    id="kspi-nisn-suggestions"
+                    role="listbox"
+                    className="absolute left-0 right-0 top-full mt-1.5 max-h-60 overflow-y-auto bg-white rounded-xl border border-zinc-200 shadow-lg divide-y divide-zinc-100 z-30"
+                  >
+                    {nisnSuggestions.map((s, idx) => {
+                      const displayId = resolveLoginId(s);
+                      const idHeading =
+                        s.nisn && s.nis ? `${s.nisn} · NIS ${s.nis}` : displayId;
+                      const isActive = idx === highlightIndex;
+                      return (
+                        <li key={`nisn-opt-${s.id}`} role="option" aria-selected={isActive}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleSelectStudent(s)}
+                            className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isActive ? 'bg-red-50 text-[#CD0B20]' : 'hover:bg-zinc-50 text-zinc-900'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-mono font-bold truncate">
+                                {idHeading}
+                              </p>
+                              <p className="text-[11px] text-zinc-600 truncate">{s.nama}</p>
+                            </div>
+                            {s.kelas && (
+                              <span className="shrink-0 px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 text-[10.5px] font-semibold">
+                                {s.kelas}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
               <p className="text-[11px] text-zinc-400 mt-1.5">
-                Masukkan NISN (atau NIS apabila NISN belum diisi di data sekolah).
+                Isi Nama Siswa atau NISN/NIS — kolom lainnya akan terisi otomatis.
               </p>
             </div>
+
+            {matchedStudent && (
+              <div className="px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  Terisi otomatis: <strong>{matchedStudent.nama}</strong>
+                  {matchedStudent.kelas ? ` · ${matchedStudent.kelas}` : ''}
+                </span>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -410,13 +968,29 @@ export default function KartuSyaratIjazahPortal({
     );
   }
 
-  // Status ringkas untuk badge
+  // Status ringkas untuk badge & syarat cetak kartu
   const adminStatus = kelulusan.administrasi_status || 'belum_verifikasi';
   const perpusStatus = kelulusan.perpustakaan_status || 'belum_verifikasi';
   const tracerStatus = kelulusan.tracer_study_status || 'belum';
+  const adminDone = adminStatus === 'lunas';
+  const perpusDone = perpusStatus === 'bebas';
+  const tracerDone = tracerStatus === 'selesai';
+  const completedCount = [adminDone, perpusDone, tracerDone].filter(Boolean).length;
+  const isAllComplete = adminDone && perpusDone && tracerDone;
+  const missingRequirements = [
+    !adminDone ? 'Administrasi' : null,
+    !perpusDone ? 'Perpustakaan' : null,
+    !tracerDone ? 'Tracer Study' : null,
+  ].filter(Boolean);
   const effectiveTracerUrl = normalizeHttpUrl(
     kelulusan.tracer_study_link_override || tracerConfig?.tracer_study_url || ''
   );
+
+  const handlePrintKartu = () => {
+    if (!isAllComplete || !onPreviewKartuIjazah) return;
+    const payload = buildPreviewSuratPayload();
+    if (payload) onPreviewKartuIjazah(payload);
+  };
 
   // Header Identitas Siswa (selalu tampil rapi di atas menu 3 tombol maupun 3 halaman terpisah)
   const renderStudentHeader = () => (
@@ -447,16 +1021,28 @@ export default function KartuSyaratIjazahPortal({
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span className="hidden sm:inline">Segarkan</span>
         </button>
-        {onPreviewKartuIjazah && (
-          <button
-            type="button"
-            onClick={() => onPreviewKartuIjazah(buildPreviewSuratPayload())}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Cetak Kartu</span>
-          </button>
-        )}
+        {onPreviewKartuIjazah &&
+          (isAllComplete ? (
+            <button
+              type="button"
+              onClick={handlePrintKartu}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Cetak Kartu</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              title={`Cetak Kartu aktif setelah semua syarat lengkap. Belum lengkap: ${missingRequirements.join(', ')}`}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-zinc-400 bg-zinc-100 border border-zinc-200 rounded-lg cursor-not-allowed"
+            >
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Cetak Kartu ({completedCount}/3)</span>
+            </button>
+          ))}
         <button
           type="button"
           onClick={handleLogout}
@@ -518,14 +1104,66 @@ export default function KartuSyaratIjazahPortal({
         {renderStudentHeader()}
 
         <div className="space-y-3">
-          <div>
-            <h3 className="font-display text-lg font-bold text-zinc-950">
-              Menu Syarat Pengambilan Ijazah Kelulusan
-            </h3>
-            <p className="text-xs sm:text-sm text-zinc-500 mt-0.5">
-              Pilih salah satu menu di bawah ini untuk membuka halamannya masing-masing.
-            </p>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="font-display text-lg font-bold text-zinc-950">
+                Menu Syarat Pengambilan Ijazah Kelulusan
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-500 mt-0.5">
+                Pilih salah satu menu di bawah ini untuk membuka halamannya masing-masing.
+              </p>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                isAllComplete
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-zinc-100 text-zinc-700 border-zinc-200'
+              }`}
+            >
+              {isAllComplete ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Lengkap 3/3 · Siap Cetak Kartu</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Syarat Lengkap: {completedCount}/3</span>
+                </>
+              )}
+            </span>
           </div>
+
+          {isAllComplete ? (
+            <div className="p-3.5 sm:p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" aria-hidden="true" />
+                <p className="text-xs sm:text-sm text-emerald-900 leading-relaxed">
+                  Semua syarat pengambilan ijazah (Administrasi, Perpustakaan, dan Tracer Study)
+                  sudah lengkap. Anda sekarang dapat mencetak Kartu Syarat Pengambilan Ijazah.
+                </p>
+              </div>
+              {onPreviewKartuIjazah && (
+                <button
+                  type="button"
+                  onClick={handlePrintKartu}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors shrink-0 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Cetak Kartu Sekarang</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-2.5">
+              <Lock className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" aria-hidden="true" />
+              <p className="text-xs text-amber-900 leading-relaxed">
+                Tombol <strong>Cetak Kartu</strong> hanya aktif apabila ketiga syarat sudah lengkap
+                dan terverifikasi semua. Belum lengkap:{' '}
+                <strong>{missingRequirements.join(', ')}</strong>.
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {menuItems.map(({ id, number, title, desc, Icon, badge }) => (

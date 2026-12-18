@@ -1265,10 +1265,18 @@ export function createApiRouter() {
       (r) => String(r.id) !== 'settings-tracer-study' && r.record_type !== 'config'
     );
 
+    const inputSegments = String(rawNisn ?? '')
+      .split(/[\/|,;\s]+/)
+      .map((seg) => normalizeKelulusanId(seg))
+      .filter((seg) => seg.length >= 4);
+    const idCandidates = Array.from(new Set([inputId, ...inputSegments].filter((x) => x.length >= 4)));
+
     const idMatchesRow = (row: StoredRecord) => {
       const rNisn = normalizeKelulusanId(row.nisn);
       const rNis = normalizeKelulusanId(row.nis);
-      return (Boolean(rNisn) && rNisn === inputId) || (Boolean(rNis) && rNis === inputId);
+      return idCandidates.some(
+        (cand) => (Boolean(rNisn) && rNisn === cand) || (Boolean(rNis) && rNis === cand)
+      );
     };
 
     const matchedSyarat =
@@ -1384,6 +1392,79 @@ export function createApiRouter() {
 
     return { student, kelulusan, tracerConfig, matchedSyarat, matchedTicket };
   };
+
+  router.get(
+    '/public/kelulusan/directory',
+    asyncRoute(async (_req: Request, res: Response) => {
+      await syncCollectionsFromCloud(['data_siswa_individu', 'syarat_kelulusan']);
+      const siswaRows = getCollection('data_siswa_individu');
+      const syaratRows = getCollection('syarat_kelulusan').filter(
+        (r) => String(r.id) !== 'settings-tracer-study' && r.record_type !== 'config'
+      );
+
+      type DirectoryItem = {
+        id: string;
+        nama: string;
+        kelas: string;
+        tingkat: string;
+        nis: string;
+        nisn: string;
+      };
+
+      const items: DirectoryItem[] = [];
+      const byNis = new Map<string, DirectoryItem>();
+      const byNisn = new Map<string, DirectoryItem>();
+      const byName = new Map<string, DirectoryItem>();
+
+      const register = (row: StoredRecord, fallbackTingkat: string) => {
+        const nama = sanitizeString(row.nama, 120);
+        const nis = sanitizeString(row.nis, 40);
+        const nisn = sanitizeString(row.nisn, 40);
+        const kelas = sanitizeString(row.kelas, 60);
+        const tingkat = sanitizeString(row.tingkat, 20) || fallbackTingkat;
+        if (!nama || (!nis && !nisn)) return;
+
+        const nisKey = normalizeKelulusanId(nis);
+        const nisnKey = normalizeKelulusanId(nisn);
+        const nameKey = normalizeKelulusanName(nama);
+
+        const existing =
+          (nisnKey ? byNisn.get(nisnKey) : undefined) ||
+          (nisKey ? byNis.get(nisKey) : undefined) ||
+          (nameKey ? byName.get(nameKey) : undefined);
+
+        if (existing) {
+          if (nisn && !existing.nisn) existing.nisn = nisn;
+          if (nis && !existing.nis) existing.nis = nis;
+          if (kelas && !existing.kelas) existing.kelas = kelas;
+          if (tingkat && !existing.tingkat) existing.tingkat = tingkat;
+          if (nisnKey) byNisn.set(nisnKey, existing);
+          if (nisKey) byNis.set(nisKey, existing);
+          if (nameKey) byName.set(nameKey, existing);
+          return;
+        }
+
+        const entry: DirectoryItem = {
+          id: sanitizeString(row.id, 120) || `siswa-${nisnKey || nisKey || items.length}`,
+          nama,
+          kelas,
+          tingkat,
+          nis,
+          nisn,
+        };
+        items.push(entry);
+        if (nisKey) byNis.set(nisKey, entry);
+        if (nisnKey) byNisn.set(nisnKey, entry);
+        if (nameKey) byName.set(nameKey, entry);
+      };
+
+      for (const s of siswaRows) register(s, '');
+      for (const r of syaratRows) register(r, 'ALUMNI');
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({ items });
+    })
+  );
 
   router.post(
     '/public/kelulusan/login',
