@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
@@ -12,24 +13,15 @@ import {
   GraduationCap,
   Link2,
   Loader2,
-  Lock,
+  LogIn,
   LogOut,
-  Paperclip,
   Printer,
   RefreshCw,
-  Send,
-  ShieldCheck,
-  Upload,
+  User,
   Wallet,
-  X,
 } from 'lucide-react';
 import { INITIAL_SISWA_INDIVIDU } from '../seeds/siswaIndividuSeed';
-import {
-  loginKelulusanSiswa,
-  MAX_SERVER_UPLOAD_BYTES,
-  submitKelulusanKonfirmasi,
-  uploadAttachmentFile,
-} from '../services/apiClient';
+import { loginKelulusanSiswa } from '../services/apiClient';
 
 const LOCAL_KELULUSAN_STORAGE_KEY = 'smktelkom_syarat_kelulusan_v1';
 
@@ -64,12 +56,6 @@ function normalizeHttpUrl(rawUrl) {
   if (!clean) return '';
   if (/^https?:\/\//i.test(clean)) return clean;
   return `https://${clean}`;
-}
-
-function formatBytes(bytes) {
-  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatDateShort(raw) {
@@ -148,13 +134,8 @@ function fallbackLocalLogin({ nama, nisn, siswaIndividuList = [] }) {
     tracer_study_status: String(matchedSyarat?.tracer_study_status || 'belum'),
     tracer_study_link_override: String(matchedSyarat?.tracer_study_link_override || ''),
     tracer_study_bukti_catatan: String(matchedSyarat?.tracer_study_bukti_catatan || ''),
-    tracer_study_bukti_url: String(matchedSyarat?.tracer_study_bukti_url || ''),
-    tracer_study_bukti_nama: String(matchedSyarat?.tracer_study_bukti_nama || ''),
     tanggal_tracer_study: String(matchedSyarat?.tanggal_tracer_study || ''),
     petugas_tracer_study: String(matchedSyarat?.petugas_tracer_study || ''),
-    kode_tiket: null,
-    status_tiket: null,
-    catatan_admin: null,
   };
 
   return { student, kelulusan, tracerConfig };
@@ -163,7 +144,6 @@ function fallbackLocalLogin({ nama, nisn, siswaIndividuList = [] }) {
 export default function KartuSyaratIjazahPortal({
   onBack,
   onPreviewKartuIjazah = null,
-  onSubmitTicket = null,
   siswaIndividuList = [],
 }) {
   // Login state
@@ -172,35 +152,20 @@ export default function KartuSyaratIjazahPortal({
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
-  // Authenticated state
-  const [sessionCreds, setSessionCreds] = useState(null); // { nama, nisn }
+  // Authenticated state & halaman aktif ('menu' | 'administrasi' | 'perpustakaan' | 'tracer-study')
+  const [sessionCreds, setSessionCreds] = useState(null);
   const [student, setStudent] = useState(null);
   const [kelulusan, setKelulusan] = useState(null);
   const [tracerConfig, setTracerConfig] = useState(null);
+  const [activePage, setActivePage] = useState('menu');
   const [refreshing, setRefreshing] = useState(false);
-
-  // Student confirmation form state (after login)
-  const [noHp, setNoHp] = useState('');
-  const [tracerSudahIsi, setTracerSudahIsi] = useState(false);
-  const [buktiCatatan, setBuktiCatatan] = useState('');
-  const [uploadedFile, setUploadedFile] = useState(null);
-  const [fileError, setFileError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
-  const [submitSuccess, setSubmitSuccess] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const hydrateFromResult = (res, creds) => {
+  const hydrateSession = (res, creds) => {
     setSessionCreds(creds);
     setStudent(res.student);
     setKelulusan(res.kelulusan);
     setTracerConfig(res.tracerConfig || {});
-    setNoHp((prev) => prev || res.kelulusan?.no_hp || res.student?.no_hp || '');
-    setTracerSudahIsi(
-      res.kelulusan?.tracer_study_status === 'selesai' ||
-        res.kelulusan?.tracer_study_status === 'menunggu_verifikasi'
-    );
-    setBuktiCatatan((prev) => prev || res.kelulusan?.tracer_study_bukti_catatan || '');
   };
 
   const handleLogin = async (e) => {
@@ -210,22 +175,20 @@ export default function KartuSyaratIjazahPortal({
     const cleanNisn = loginNisn.trim();
 
     if (cleanNama.length < 3) {
-      setLoginError('Masukkan Nama Lengkap minimal 3 huruf sesuai data sekolah.');
+      setLoginError('Masukkan Nama Siswa minimal 3 huruf sesuai data sekolah.');
       return;
     }
     if (normalizeId(cleanNisn).length < 4) {
-      setLoginError('Masukkan NISN atau NIS yang valid (minimal 4 angka).');
+      setLoginError('Masukkan NISN / NIS yang valid (minimal 4 angka).');
       return;
     }
 
     setLoginLoading(true);
     try {
       const res = await loginKelulusanSiswa({ nama: cleanNama, nisn: cleanNisn });
-      hydrateFromResult(res, { nama: cleanNama, nisn: cleanNisn });
-      setSubmitSuccess(null);
-      setSubmitError('');
+      hydrateSession(res, { nama: cleanNama, nisn: cleanNisn });
+      setActivePage('menu');
     } catch (err) {
-      // Hanya fallback lokal jika error jaringan (bukan 400/401 penolakan kredensial)
       if (!err?.status || err.status >= 500) {
         const localRes = fallbackLocalLogin({
           nama: cleanNama,
@@ -233,29 +196,28 @@ export default function KartuSyaratIjazahPortal({
           siswaIndividuList,
         });
         if (localRes) {
-          hydrateFromResult(localRes, { nama: cleanNama, nisn: cleanNisn });
-          setSubmitSuccess(null);
-          setSubmitError('');
+          hydrateSession(localRes, { nama: cleanNama, nisn: cleanNisn });
+          setActivePage('menu');
           return;
         }
       }
       setLoginError(
         err?.message ||
-          'Nama Lengkap dan NISN/NIS tidak cocok dengan data sekolah. Periksa kembali penulisan Anda.'
+          'Nama Siswa dan NISN/NIS tidak cocok dengan data sekolah. Periksa kembali penulisan Anda.'
       );
     } finally {
       setLoginLoading(false);
     }
   };
 
-  const handleRefreshStatus = async () => {
+  const handleRefresh = async () => {
     if (!sessionCreds) return;
     setRefreshing(true);
     try {
       const res = await loginKelulusanSiswa(sessionCreds);
-      hydrateFromResult(res, sessionCreds);
+      hydrateSession(res, sessionCreds);
     } catch {
-      // Abaikan jika gagal refresh sementara
+      // Abaikan jika refresh sementara gagal
     } finally {
       setRefreshing(false);
     }
@@ -266,179 +228,11 @@ export default function KartuSyaratIjazahPortal({
     setStudent(null);
     setKelulusan(null);
     setTracerConfig(null);
-    setNoHp('');
-    setTracerSudahIsi(false);
-    setBuktiCatatan('');
-    setUploadedFile(null);
-    setSubmitSuccess(null);
-    setSubmitError('');
+    setActivePage('menu');
     setLoginError('');
   };
 
-  const handleFileChange = async (event) => {
-    const file = event.target.files?.[0];
-    setFileError('');
-    if (!file) return;
-    if (file.size > MAX_SERVER_UPLOAD_BYTES) {
-      setFileError('Ukuran berkas melebihi batas maksimal 10 MB.');
-      event.target.value = '';
-      return;
-    }
-    try {
-      const uploaded = await uploadAttachmentFile(file);
-      setUploadedFile({
-        name: uploaded.name || file.name.slice(0, 180),
-        type: (uploaded.type || file.type || 'application/octet-stream').slice(0, 80),
-        size: uploaded.size || file.size,
-        url: uploaded.url,
-      });
-    } catch (err) {
-      setFileError(err?.message || 'Gagal mengunggah berkas bukti. Gunakan PDF/JPG/PNG.');
-    } finally {
-      event.target.value = '';
-    }
-  };
-
-  const buildPreviewSuratPayload = () => {
-    if (!student || !kelulusan) return null;
-    const effectiveTracerUrl =
-      kelulusan.tracer_study_link_override || tracerConfig?.tracer_study_url || '';
-    const adminDone = kelulusan.administrasi_status === 'lunas';
-    const perpusDone = kelulusan.perpustakaan_status === 'bebas';
-    const tracerDone = kelulusan.tracer_study_status === 'selesai';
-
-    return {
-      kode_formulir: 'kartu-syarat-ijazah',
-      jenis_template: 'kartu_syarat_ijazah',
-      jenis_layanan: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
-      nama: student.nama,
-      nama_pengirim: student.nama,
-      kelas: student.kelas,
-      nis: student.nis,
-      nisn: student.nisn,
-      verifikasi_kelulusan: {
-        administrasi: {
-          done: adminDone,
-          status:
-            kelulusan.administrasi_status === 'lunas'
-              ? 'Sudah Lunas / Terverifikasi Administrasi'
-              : kelulusan.administrasi_status === 'ada_tagihan'
-              ? `Ada Tagihan${kelulusan.tagihan_administrasi_nominal ? `: ${kelulusan.tagihan_administrasi_nominal}` : ''}`
-              : 'Menunggu Verifikasi Administrasi',
-          status_code: kelulusan.administrasi_status,
-          tagihan_nominal: kelulusan.tagihan_administrasi_nominal,
-          tagihan_rincian: kelulusan.tagihan_administrasi_rincian,
-          tanggal: kelulusan.tanggal_administrasi,
-          petugas: kelulusan.petugas_administrasi,
-        },
-        perpustakaan: {
-          done: perpusDone,
-          status:
-            kelulusan.perpustakaan_status === 'bebas'
-              ? 'Sudah Bebas Perpustakaan'
-              : kelulusan.perpustakaan_status === 'ada_tagihan'
-              ? 'Ada Tagihan Buku Perpustakaan'
-              : 'Menunggu Verifikasi Perpustakaan',
-          status_code: kelulusan.perpustakaan_status,
-          tagihan_rincian: kelulusan.tagihan_perpustakaan_rincian,
-          tanggal: kelulusan.tanggal_perpustakaan,
-          petugas: kelulusan.petugas_perpustakaan,
-        },
-        tracer_study: {
-          done: tracerDone,
-          status:
-            kelulusan.tracer_study_status === 'selesai'
-              ? 'Sudah Mengisi Link Tracer Study'
-              : kelulusan.tracer_study_status === 'menunggu_verifikasi'
-              ? 'Menunggu Verifikasi TU'
-              : 'Belum Mengisi Link Tracer Study',
-          status_code: kelulusan.tracer_study_status,
-          link: buktiCatatan.trim() || kelulusan.tracer_study_bukti_catatan || effectiveTracerUrl,
-          tanggal: kelulusan.tanggal_tracer_study,
-          petugas: kelulusan.petugas_tracer_study,
-        },
-      },
-    };
-  };
-
-  const handleConfirmSubmit = async (e) => {
-    e.preventDefault();
-    if (!sessionCreds || !student || !kelulusan) return;
-    setSubmitError('');
-
-    const cleanHp = noHp.trim();
-    if (cleanHp.length < 8) {
-      setSubmitError('Masukkan Nomor WhatsApp aktif (minimal 8 digit) untuk konfirmasi Tata Usaha.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await submitKelulusanKonfirmasi({
-        nama: sessionCreds.nama,
-        nisn: sessionCreds.nisn,
-        no_hp: cleanHp,
-        tracer_sudah_isi: tracerSudahIsi,
-        tracer_bukti_catatan: buktiCatatan.trim(),
-        berkas_nama: uploadedFile?.name || null,
-        berkas_tipe: uploadedFile?.type || null,
-        berkas_url: uploadedFile?.url || null,
-      });
-      if (res?.student && res?.kelulusan) {
-        hydrateFromResult(res, sessionCreds);
-      }
-      setSubmitSuccess({
-        kode_tiket: res?.ticket?.kode_tiket || res?.kelulusan?.kode_tiket || null,
-        message: 'Konfirmasi syarat kelulusan Anda berhasil dikirim ke Tata Usaha.',
-      });
-    } catch (err) {
-      // Fallback ke submit tiket standar jika endpoint offline
-      if ((!err?.status || err.status >= 500) && onSubmitTicket) {
-        try {
-          const previewPayload = buildPreviewSuratPayload();
-          await onSubmitTicket({
-            kategori_pemohon: 'siswa-alumni',
-            kode_formulir: 'kartu-syarat-ijazah',
-            jenis_layanan: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
-            nama_pengirim: student.nama,
-            instansi: student.kelas
-              ? `Siswa ${student.kelas} · SMK Telkom`
-              : 'Siswa / Alumni · SMK Telkom',
-            kontak: cleanHp,
-            unit_tujuan: 'Kurikulum/KUR',
-            nomor_surat_tamu: '',
-            perihal: `Kartu Syarat Pengambilan Ijazah Kelulusan · a.n. ${student.nama}${student.kelas ? ` · Kelas ${student.kelas}` : ''}${student.nis ? ` · NIS ${student.nis}` : ''}`,
-            detail_isian: JSON.stringify([
-              { key: 'nama', label: 'Nama Lengkap', value: student.nama },
-              ...(student.kelas ? [{ key: 'kelas', label: 'Kelas', value: student.kelas }] : []),
-              ...(student.nis ? [{ key: 'nis', label: 'NIS', value: student.nis }] : []),
-              ...(student.nisn ? [{ key: 'nisn', label: 'NISN', value: student.nisn }] : []),
-              { key: 'no_hp', label: 'Nomor WhatsApp Aktif', value: cleanHp },
-              ...(buktiCatatan.trim()
-                ? [{ key: 'link_tracer_study', label: 'Catatan / Bukti Tracer Study', value: buktiCatatan.trim() }]
-                : []),
-            ]),
-            berkas_nama: uploadedFile?.name || null,
-            berkas_tipe: uploadedFile?.type || null,
-            berkas_url: uploadedFile?.url || null,
-            verifikasi_kelulusan: previewPayload?.verifikasi_kelulusan,
-          });
-          setSubmitSuccess({
-            kode_tiket: null,
-            message: 'Konfirmasi berhasil dikirim ke Tata Usaha.',
-          });
-          return;
-        } catch {
-          // lanjut tampilkan error
-        }
-      }
-      setSubmitError(err?.message || 'Gagal mengirim konfirmasi. Silakan coba lagi.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleCopyTracerLink = async (url) => {
+  const handleCopyLink = async (url) => {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
@@ -450,75 +244,92 @@ export default function KartuSyaratIjazahPortal({
     }
   };
 
-  // ==================== TAMPILAN 1: LOGIN WAJIB NAMA + NISN ====================
+  const buildPreviewSuratPayload = () => {
+    if (!student || !kelulusan) return null;
+    const effectiveTracerUrl =
+      kelulusan.tracer_study_link_override || tracerConfig?.tracer_study_url || '';
+    return {
+      kode_formulir: 'kartu-syarat-ijazah',
+      jenis_template: 'kartu_syarat_ijazah',
+      jenis_layanan: 'Kartu Syarat Pengambilan Ijazah Kelulusan',
+      nama: student.nama,
+      nama_pengirim: student.nama,
+      kelas: student.kelas,
+      nis: student.nis,
+      nisn: student.nisn,
+      verifikasi_kelulusan: {
+        administrasi: {
+          done: kelulusan.administrasi_status === 'lunas',
+          status_code: kelulusan.administrasi_status,
+          tagihan_nominal: kelulusan.tagihan_administrasi_nominal,
+          tagihan_rincian: kelulusan.tagihan_administrasi_rincian,
+          tanggal: kelulusan.tanggal_administrasi,
+          petugas: kelulusan.petugas_administrasi,
+        },
+        perpustakaan: {
+          done: kelulusan.perpustakaan_status === 'bebas',
+          status_code: kelulusan.perpustakaan_status,
+          tagihan_rincian: kelulusan.tagihan_perpustakaan_rincian,
+          tanggal: kelulusan.tanggal_perpustakaan,
+          petugas: kelulusan.petugas_perpustakaan,
+        },
+        tracer_study: {
+          done: kelulusan.tracer_study_status === 'selesai',
+          status_code: kelulusan.tracer_study_status,
+          link: kelulusan.tracer_study_bukti_catatan || effectiveTracerUrl,
+          tanggal: kelulusan.tanggal_tracer_study,
+          petugas: kelulusan.petugas_tracer_study,
+        },
+      },
+    };
+  };
+
+  // ==================== HALAMAN 1: LOGIN SISWA (NAMA SISWA & NISN) ====================
   if (!student || !kelulusan) {
     return (
-      <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Kembali pilih layanan Siswa &amp; Alumni</span>
-              </button>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-bold text-[#CD0B20] bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
-                KSPI
-              </span>
-              <h2 className="font-display text-lg font-bold text-zinc-950">
-                Kartu Syarat Pengambilan Ijazah Kelulusan
+      <div className="max-w-md mx-auto py-2 sm:py-4">
+        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-sm overflow-hidden">
+          <div className="px-6 pt-6 pb-5 border-b border-zinc-100 text-center space-y-2.5 bg-gradient-to-b from-red-50/40 to-white">
+            <img
+              src="/logo-smk-telkom.png"
+              alt="SMK Telkom Purwokerto"
+              className="h-9 w-auto object-contain mx-auto"
+            />
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950">
+                Login Siswa &amp; Alumni
               </h2>
+              <p className="text-xs text-zinc-500 mt-1">
+                Kartu Syarat Pengambilan Ijazah Kelulusan
+              </p>
             </div>
-            <p className="text-xs text-zinc-500">
-              Cek tagihan Administrasi, tagihan buku Perpustakaan, dan Link Tracer Study resmi sekolah.
-            </p>
           </div>
-        </div>
 
-        <div className="p-5 sm:p-8 max-w-xl mx-auto">
-          <form onSubmit={handleLogin} noValidate className="space-y-5">
-            <div className="flex items-start gap-3.5 p-4 rounded-xl bg-red-50/60 border border-red-200/80">
-              <div className="w-10 h-10 rounded-xl bg-[#CD0B20] text-white flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="space-y-1 min-w-0">
-                <h3 className="text-sm font-bold text-zinc-950">
-                  Login Siswa / Alumni Terlebih Dahulu
-                </h3>
-                <p className="text-xs text-zinc-600 leading-relaxed">
-                  Masukkan <strong>Nama Lengkap</strong> dan <strong>NISN / NIS</strong> Anda untuk
-                  mengetahui apakah masih ada <strong>tagihan Administrasi</strong>,{' '}
-                  <strong>tagihan buku Perpustakaan</strong>, serta mendapatkan{' '}
-                  <strong>Link Tracer Study</strong>.
-                </p>
-              </div>
-            </div>
-
+          <form onSubmit={handleLogin} noValidate className="p-6 space-y-4">
             {loginError && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-[#CD0B20] flex items-start gap-2"
+                className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#CD0B20] flex items-start gap-2"
               >
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
                 <span>{loginError}</span>
               </div>
             )}
 
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="kelulusan-login-nama"
-                  className="block text-xs font-semibold text-zinc-800 mb-1.5"
-                >
-                  Nama Lengkap Siswa / Alumni <span className="text-[#CD0B20]">*</span>
-                </label>
+            <div>
+              <label
+                htmlFor="kspi-login-nama"
+                className="block text-xs font-semibold text-zinc-800 mb-1.5"
+              >
+                Nama Siswa <span className="text-[#CD0B20]">*</span>
+              </label>
+              <div className="relative">
+                <User
+                  className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
                 <input
-                  id="kelulusan-login-nama"
+                  id="kspi-login-nama"
                   type="text"
                   autoComplete="name"
                   value={loginNama}
@@ -526,20 +337,26 @@ export default function KartuSyaratIjazahPortal({
                     setLoginNama(e.target.value);
                     if (loginError) setLoginError('');
                   }}
-                  placeholder="Contoh: ABSARI BEKTI SYAHFITRI"
-                  className="w-full h-11 px-3.5 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  placeholder="Masukkan nama lengkap siswa"
+                  className="w-full h-11 pl-10 pr-3.5 text-sm bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                 />
               </div>
+            </div>
 
-              <div>
-                <label
-                  htmlFor="kelulusan-login-nisn"
-                  className="block text-xs font-semibold text-zinc-800 mb-1.5"
-                >
-                  NISN / NIS <span className="text-[#CD0B20]">*</span>
-                </label>
+            <div>
+              <label
+                htmlFor="kspi-login-nisn"
+                className="block text-xs font-semibold text-zinc-800 mb-1.5"
+              >
+                NISN <span className="text-[#CD0B20]">*</span>
+              </label>
+              <div className="relative">
+                <GraduationCap
+                  className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
                 <input
-                  id="kelulusan-login-nisn"
+                  id="kspi-login-nisn"
                   type="text"
                   inputMode="numeric"
                   autoCapitalize="none"
@@ -550,653 +367,517 @@ export default function KartuSyaratIjazahPortal({
                     setLoginNisn(e.target.value);
                     if (loginError) setLoginError('');
                   }}
-                  placeholder="Masukkan NISN atau NIS Anda (contoh: 541241001)"
-                  className="w-full h-11 px-3.5 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                  placeholder="Masukkan NISN / NIS siswa"
+                  className="w-full h-11 pl-10 pr-3.5 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
                 />
-                <p className="text-[11px] text-zinc-500 mt-1.5">
-                  Gunakan NISN atau NIS resmi SMK Telkom Purwokerto yang terdaftar pada data siswa.
-                </p>
               </div>
+              <p className="text-[11px] text-zinc-400 mt-1.5">
+                Masukkan NISN (atau NIS apabila NISN belum diisi di data sekolah).
+              </p>
             </div>
 
-            <div className="pt-1 flex flex-wrap items-center gap-2.5">
-              {onBack && (
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="h-11 px-4 text-xs sm:text-sm font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer"
-                >
-                  Kembali
-                </button>
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {loginLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Memeriksa Data...</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>Masuk</span>
+                </>
               )}
+            </button>
+
+            {onBack && (
               <button
-                type="submit"
-                disabled={loginLoading}
-                className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
+                type="button"
+                onClick={onBack}
+                className="w-full inline-flex items-center justify-center gap-1.5 h-10 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
               >
-                {loginLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Memeriksa Data Siswa...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                    <span>Masuk &amp; Cek Status Kelulusan</span>
-                  </>
-                )}
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Kembali ke Menu Siswa &amp; Alumni</span>
               </button>
-            </div>
+            )}
           </form>
         </div>
       </div>
     );
   }
 
-  // ==================== TAMPILAN 2: DASHBOARD STATUS TAGIHAN & LINK TRACER STUDY ====================
+  // Status ringkas untuk badge
   const adminStatus = kelulusan.administrasi_status || 'belum_verifikasi';
   const perpusStatus = kelulusan.perpustakaan_status || 'belum_verifikasi';
   const tracerStatus = kelulusan.tracer_study_status || 'belum';
-
-  const adminDone = adminStatus === 'lunas';
-  const perpusDone = perpusStatus === 'bebas';
-  const tracerDone = tracerStatus === 'selesai';
-  const completedCount = [adminDone, perpusDone, tracerDone].filter(Boolean).length;
-  const hasAnyTagihan = adminStatus === 'ada_tagihan' || perpusStatus === 'ada_tagihan';
-
   const effectiveTracerUrl = normalizeHttpUrl(
     kelulusan.tracer_study_link_override || tracerConfig?.tracer_study_url || ''
   );
 
-  return (
-    <div className="space-y-5">
-      {/* Header Identitas Siswa Terverifikasi */}
-      <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 text-[#CD0B20] flex items-center justify-center shrink-0">
-              <GraduationCap className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 truncate">
-                  {student.nama}
-                </h2>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                    completedCount === 3
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : hasAnyTagihan
-                      ? 'bg-red-50 text-[#CD0B20] border-red-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                  }`}
-                >
-                  {completedCount === 3
-                    ? '3/3 Syarat Lengkap · Siap Ambil Ijazah'
-                    : hasAnyTagihan
-                    ? `Ada Tagihan · ${completedCount}/3 Syarat Selesai`
-                    : `${completedCount}/3 Syarat Terverifikasi`}
-                </span>
-              </div>
-              <p className="text-xs text-zinc-600 mt-0.5">
-                {student.kelas ? `Kelas ${student.kelas}` : 'Siswa / Alumni'}
-                {student.nis ? ` · NIS ${student.nis}` : ''}
-                {student.nisn ? ` · NISN ${student.nisn}` : ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRefreshStatus}
-              disabled={refreshing}
-              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-lg transition-colors cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-              <span>Segarkan</span>
-            </button>
-            {onPreviewKartuIjazah && (
-              <button
-                type="button"
-                onClick={() => onPreviewKartuIjazah(buildPreviewSuratPayload())}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Cetak Kartu</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-zinc-600 hover:text-[#CD0B20] bg-white hover:bg-red-50 border border-zinc-200 rounded-lg transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Keluar</span>
-            </button>
-          </div>
+  // Header Identitas Siswa (selalu tampil rapi di atas menu 3 tombol maupun 3 halaman terpisah)
+  const renderStudentHeader = () => (
+    <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-[#CD0B20] flex items-center justify-center shrink-0">
+          <GraduationCap className="w-5 h-5" aria-hidden="true" />
         </div>
-
-        {/* 3 Kartu Status Utama: Administrasi, Perpustakaan, Tracer Study */}
-        <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* KARTU 1: ADMINISTRASI */}
-          <div
-            className={`rounded-xl border p-4 sm:p-5 flex flex-col justify-between gap-3.5 ${
-              adminStatus === 'ada_tagihan'
-                ? 'bg-red-50/60 border-red-300'
-                : adminDone
-                ? 'bg-emerald-50/50 border-emerald-300'
-                : 'bg-zinc-50/70 border-zinc-200'
-            }`}
-          >
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      adminStatus === 'ada_tagihan'
-                        ? 'bg-[#CD0B20] text-white'
-                        : adminDone
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-zinc-800 text-white'
-                    }`}
-                  >
-                    <Wallet className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-mono font-bold text-zinc-500 uppercase">Syarat 1</p>
-                    <h3 className="font-display text-sm font-bold text-zinc-950">ADMINISTRASI</h3>
-                  </div>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap ${
-                    adminStatus === 'ada_tagihan'
-                      ? 'bg-red-100 text-[#CD0B20] border-red-300'
-                      : adminDone
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                      : 'bg-white text-zinc-700 border-zinc-300'
-                  }`}
-                >
-                  {adminStatus === 'ada_tagihan' ? (
-                    <>
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Ada Tagihan</span>
-                    </>
-                  ) : adminDone ? (
-                    <>
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Lunas</span>
-                    </>
-                  ) : (
-                    <>
-                      <Clock className="w-3 h-3" />
-                      <span>Belum Verif</span>
-                    </>
-                  )}
-                </span>
-              </div>
-
-              {adminStatus === 'ada_tagihan' ? (
-                <div className="space-y-2">
-                  {kelulusan.tagihan_administrasi_nominal && (
-                    <div className="p-3 rounded-lg bg-white border border-red-200">
-                      <p className="text-[10.5px] uppercase font-semibold text-zinc-500">
-                        Total Tagihan Administrasi
-                      </p>
-                      <p className="font-mono text-lg font-extrabold text-[#CD0B20] mt-0.5">
-                        {kelulusan.tagihan_administrasi_nominal}
-                      </p>
-                    </div>
-                  )}
-                  <p className="text-xs text-zinc-800 leading-relaxed">
-                    {kelulusan.tagihan_administrasi_rincian ||
-                      'Masih terdapat tagihan administrasi sekolah. Silakan selesaikan pembayaran di loket Administrasi / Keuangan.'}
-                  </p>
-                </div>
-              ) : adminDone ? (
-                <div className="space-y-1.5 text-xs text-emerald-900">
-                  <p className="font-semibold">Tidak ada tagihan administrasi. Sudah terverifikasi lunas.</p>
-                  {(kelulusan.tanggal_administrasi || kelulusan.petugas_administrasi) && (
-                    <p className="text-[11px] text-emerald-800/90">
-                      {kelulusan.tanggal_administrasi ? `Tanggal: ${formatDateShort(kelulusan.tanggal_administrasi)}` : ''}
-                      {kelulusan.tanggal_administrasi && kelulusan.petugas_administrasi ? ' · ' : ''}
-                      {kelulusan.petugas_administrasi ? `Petugas: ${kelulusan.petugas_administrasi}` : ''}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-zinc-600 leading-relaxed">
-                  Tidak ada catatan tunggakan pada sistem saat ini. Silakan konfirmasi di loket{' '}
-                  <strong>Administrasi / Keuangan</strong> untuk verifikasi &amp; TTD Stempel.
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2.5 border-t border-black/5 text-[11px] text-zinc-500">
-              Syarat: Bebas Tagihan Keuangan &amp; Administrasi
-            </div>
-          </div>
-
-          {/* KARTU 2: PERPUSTAKAAN */}
-          <div
-            className={`rounded-xl border p-4 sm:p-5 flex flex-col justify-between gap-3.5 ${
-              perpusStatus === 'ada_tagihan'
-                ? 'bg-red-50/60 border-red-300'
-                : perpusDone
-                ? 'bg-emerald-50/50 border-emerald-300'
-                : 'bg-zinc-50/70 border-zinc-200'
-            }`}
-          >
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      perpusStatus === 'ada_tagihan'
-                        ? 'bg-[#CD0B20] text-white'
-                        : perpusDone
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-zinc-800 text-white'
-                    }`}
-                  >
-                    <BookOpen className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-mono font-bold text-zinc-500 uppercase">Syarat 2</p>
-                    <h3 className="font-display text-sm font-bold text-zinc-950">PERPUSTAKAAN</h3>
-                  </div>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap ${
-                    perpusStatus === 'ada_tagihan'
-                      ? 'bg-red-100 text-[#CD0B20] border-red-300'
-                      : perpusDone
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                      : 'bg-white text-zinc-700 border-zinc-300'
-                  }`}
-                >
-                  {perpusStatus === 'ada_tagihan' ? (
-                    <>
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Ada Tagihan Buku</span>
-                    </>
-                  ) : perpusDone ? (
-                    <>
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Bebas Perpus</span>
-                    </>
-                  ) : (
-                    <>
-                      <Clock className="w-3 h-3" />
-                      <span>Belum Verif</span>
-                    </>
-                  )}
-                </span>
-              </div>
-
-              {perpusStatus === 'ada_tagihan' ? (
-                <div className="space-y-2">
-                  <div className="p-3 rounded-lg bg-white border border-red-200">
-                    <p className="text-[10.5px] uppercase font-semibold text-zinc-500">
-                      Tanggungan Buku / Denda Perpustakaan
-                    </p>
-                    <p className="text-xs font-semibold text-[#CD0B20] mt-1 leading-relaxed">
-                      {kelulusan.tagihan_perpustakaan_rincian ||
-                        'Masih ada buku perpustakaan yang belum dikembalikan / denda keterlambatan.'}
-                    </p>
-                  </div>
-                  <p className="text-xs text-zinc-700">
-                    Kembalikan buku atau selesaikan tanggungan di <strong>Perpustakaan</strong> untuk
-                    mendapatkan cap Bebas Perpustakaan.
-                  </p>
-                </div>
-              ) : perpusDone ? (
-                <div className="space-y-1.5 text-xs text-emerald-900">
-                  <p className="font-semibold">
-                    Tidak ada tanggungan buku. Status <strong>Bebas Perpustakaan</strong> aktif.
-                  </p>
-                  {(kelulusan.tanggal_perpustakaan || kelulusan.petugas_perpustakaan) && (
-                    <p className="text-[11px] text-emerald-800/90">
-                      {kelulusan.tanggal_perpustakaan ? `Tanggal: ${formatDateShort(kelulusan.tanggal_perpustakaan)}` : ''}
-                      {kelulusan.tanggal_perpustakaan && kelulusan.petugas_perpustakaan ? ' · ' : ''}
-                      {kelulusan.petugas_perpustakaan ? `Petugas: ${kelulusan.petugas_perpustakaan}` : ''}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-zinc-600 leading-relaxed">
-                  Tidak ada catatan pinjaman buku pada sistem saat ini. Silakan konfirmasi ke petugas{' '}
-                  <strong>Perpustakaan</strong> untuk mendapatkan cap <strong>Bebas Perpustakaan</strong>.
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2.5 border-t border-black/5 text-[11px] text-zinc-500">
-              Syarat: Bebas Perpustakaan (Pengembalian Buku)
-            </div>
-          </div>
-
-          {/* KARTU 3: TRACER STUDY */}
-          <div
-            className={`rounded-xl border p-4 sm:p-5 flex flex-col justify-between gap-3.5 ${
-              tracerDone
-                ? 'bg-emerald-50/50 border-emerald-300'
-                : tracerStatus === 'menunggu_verifikasi'
-                ? 'bg-amber-50/60 border-amber-300'
-                : 'bg-sky-50/40 border-sky-200'
-            }`}
-          >
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      tracerDone
-                        ? 'bg-emerald-600 text-white'
-                        : tracerStatus === 'menunggu_verifikasi'
-                        ? 'bg-amber-600 text-white'
-                        : 'bg-[#CD0B20] text-white'
-                    }`}
-                  >
-                    <Link2 className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-mono font-bold text-zinc-500 uppercase">Syarat 3</p>
-                    <h3 className="font-display text-sm font-bold text-zinc-950">TRACER STUDY</h3>
-                  </div>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap ${
-                    tracerDone
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                      : tracerStatus === 'menunggu_verifikasi'
-                      ? 'bg-amber-100 text-amber-900 border-amber-300'
-                      : 'bg-white text-[#CD0B20] border-red-200'
-                  }`}
-                >
-                  {tracerDone ? (
-                    <>
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Terverifikasi</span>
-                    </>
-                  ) : tracerStatus === 'menunggu_verifikasi' ? (
-                    <>
-                      <Clock className="w-3 h-3" />
-                      <span>Dicek TU</span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertCircle className="w-3 h-3" />
-                      <span>Belum Mengisi</span>
-                    </>
-                  )}
-                </span>
-              </div>
-
-              {effectiveTracerUrl ? (
-                <div className="space-y-2">
-                  <p className="text-xs text-zinc-700 leading-relaxed">
-                    {tracerConfig?.tracer_study_catatan ||
-                      'Silakan buka dan isi formulir Tracer Study lulusan melalui link resmi di bawah ini.'}
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <a
-                      href={effectiveTracerUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Buka Link Tracer Study</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyTracerLink(effectiveTracerUrl)}
-                      title="Salin link Tracer Study"
-                      className="h-9 px-2.5 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-50 text-zinc-700 inline-flex items-center justify-center cursor-pointer shrink-0"
-                    >
-                      {copiedLink ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                  <p className="text-[10.5px] font-mono text-zinc-500 break-all">
-                    {effectiveTracerUrl}
-                  </p>
-                </div>
-              ) : (
-                <div className="p-3 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-600 leading-relaxed">
-                  Link Tracer Study resmi belum diatur oleh Petugas Administrasi. Silakan hubungi Tata
-                  Usaha / BKK untuk mendapatkan tautan pengisian Tracer Study.
-                </div>
-              )}
-
-              {tracerDone && (kelulusan.tanggal_tracer_study || kelulusan.petugas_tracer_study) && (
-                <p className="text-[11px] text-emerald-800/90">
-                  {kelulusan.tanggal_tracer_study ? `Tanggal: ${formatDateShort(kelulusan.tanggal_tracer_study)}` : ''}
-                  {kelulusan.tanggal_tracer_study && kelulusan.petugas_tracer_study ? ' · ' : ''}
-                  {kelulusan.petugas_tracer_study ? `Petugas: ${kelulusan.petugas_tracer_study}` : ''}
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2.5 border-t border-black/5 text-[11px] text-zinc-500">
-              Syarat: Mengisi Link Tracer Study Lulusan
-            </div>
-          </div>
+        <div className="min-w-0">
+          <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 truncate">
+            {student.nama}
+          </h2>
+          <p className="text-xs text-zinc-500 truncate">
+            {student.kelas ? `Kelas ${student.kelas}` : 'Siswa / Alumni'}
+            {student.nis ? ` · NIS ${student.nis}` : ''}
+            {student.nisn ? ` · NISN ${student.nisn}` : ''}
+          </p>
         </div>
+      </div>
 
-        {kelulusan.catatan_admin && (
-          <div className="mx-4 sm:mx-6 mb-5 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950">
-            <strong>Catatan Petugas Administrasi:</strong> {kelulusan.catatan_admin}
-          </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-lg transition-colors cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <span className="hidden sm:inline">Segarkan</span>
+        </button>
+        {onPreviewKartuIjazah && (
+          <button
+            type="button"
+            onClick={() => onPreviewKartuIjazah(buildPreviewSuratPayload())}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Cetak Kartu</span>
+          </button>
         )}
-      </section>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-zinc-600 hover:text-[#CD0B20] bg-white hover:bg-red-50 border border-zinc-200 rounded-lg transition-colors cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Keluar</span>
+        </button>
+      </div>
+    </div>
+  );
 
-      {/* Form Konfirmasi Pengisian Tracer Study & Cetak Kartu (Tanpa Nomor Urut) */}
-      <form
-        onSubmit={handleConfirmSubmit}
-        noValidate
-        className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden"
-      >
-        <div className="px-4 sm:px-6 py-3.5 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-2">
+  // ==================== HALAMAN 2: MENU 3 TOMBOL (ADMINISTRASI | PERPUSTAKAAN | TRACER STUDY) ====================
+  if (activePage === 'menu') {
+    const menuItems = [
+      {
+        id: 'administrasi',
+        number: '01',
+        title: 'Administrasi',
+        desc: 'Cek status tagihan administrasi / keuangan sekolah untuk syarat pengambilan ijazah.',
+        Icon: Wallet,
+        badge:
+          adminStatus === 'lunas'
+            ? { label: 'Lunas', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+            : adminStatus === 'ada_tagihan'
+            ? { label: 'Ada Tagihan', cls: 'bg-red-50 text-[#CD0B20] border-red-200' }
+            : { label: 'Cek Status', cls: 'bg-zinc-100 text-zinc-600 border-zinc-200' },
+      },
+      {
+        id: 'perpustakaan',
+        number: '02',
+        title: 'Perpustakaan',
+        desc: 'Cek status tagihan buku perpustakaan dan bebas perpustakaan.',
+        Icon: BookOpen,
+        badge:
+          perpusStatus === 'bebas'
+            ? { label: 'Bebas Perpustakaan', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+            : perpusStatus === 'ada_tagihan'
+            ? { label: 'Ada Tagihan Buku', cls: 'bg-red-50 text-[#CD0B20] border-red-200' }
+            : { label: 'Cek Status', cls: 'bg-zinc-100 text-zinc-600 border-zinc-200' },
+      },
+      {
+        id: 'tracer-study',
+        number: '03',
+        title: 'Tracer Study',
+        desc: 'Akses link pengisian Tracer Study lulusan SMK Telkom Purwokerto.',
+        Icon: Link2,
+        badge:
+          tracerStatus === 'selesai'
+            ? { label: 'Sudah Mengisi', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+            : tracerStatus === 'menunggu_verifikasi'
+            ? { label: 'Menunggu Verifikasi', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+            : { label: 'Buka Link', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+      },
+    ];
+
+    return (
+      <div className="space-y-5">
+        {renderStudentHeader()}
+
+        <div className="space-y-3">
           <div>
-            <h3 className="font-display text-sm sm:text-base font-bold text-zinc-950">
-              Konfirmasi &amp; Pengajuan Verifikasi Kartu Kelulusan
+            <h3 className="font-display text-lg font-bold text-zinc-950">
+              Menu Syarat Pengambilan Ijazah Kelulusan
             </h3>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              Kirim konfirmasi setelah mengisi link Tracer Study atau langsung cetak kartu untuk dibawa
-              ke loket TTD &amp; Stempel.
+            <p className="text-xs sm:text-sm text-zinc-500 mt-0.5">
+              Pilih salah satu menu di bawah ini untuk membuka halamannya masing-masing.
             </p>
           </div>
-          {kelulusan.kode_tiket && (
-            <span className="font-mono text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 px-2.5 py-1 rounded-lg">
-              Tiket: {kelulusan.kode_tiket}
-            </span>
-          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {menuItems.map(({ id, number, title, desc, Icon, badge }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActivePage(id)}
+                className="group w-full text-left cursor-pointer bg-white rounded-2xl border border-zinc-200 hover:border-[#CD0B20] hover:bg-red-50/20 hover:shadow-sm p-5 sm:p-6 flex flex-col justify-between gap-5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CD0B20]"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-100 text-[#CD0B20] group-hover:bg-[#CD0B20] group-hover:text-white flex items-center justify-center transition-colors">
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.cls}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
+
+                  <div>
+                    <p className="font-mono text-[11px] font-bold text-zinc-400">MENU {number}</p>
+                    <h4 className="font-display text-lg font-bold text-zinc-950 group-hover:text-[#CD0B20] transition-colors mt-0.5">
+                      {title}
+                    </h4>
+                    <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">{desc}</p>
+                  </div>
+                </div>
+
+                <div className="pt-3.5 border-t border-zinc-100 flex items-center justify-between text-xs font-bold text-[#CD0B20]">
+                  <span>Buka Halaman {title}</span>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
+      </div>
+    );
+  }
 
-        <div className="p-4 sm:p-6 space-y-4">
-          {submitSuccess && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
-                <div>
-                  <p className="font-bold">{submitSuccess.message}</p>
-                  {submitSuccess.kode_tiket && (
-                    <p className="text-xs text-emerald-800 mt-0.5">
-                      Kode pelacakan Anda:{' '}
-                      <strong className="font-mono">{submitSuccess.kode_tiket}</strong>
-                    </p>
-                  )}
-                </div>
-              </div>
-              {onPreviewKartuIjazah && (
-                <button
-                  type="button"
-                  onClick={() => onPreviewKartuIjazah(buildPreviewSuratPayload())}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Cetak Kartu Sekarang</span>
-                </button>
-              )}
-            </div>
-          )}
+  // ==================== HALAMAN 3A: HALAMAN ADMINISTRASI ====================
+  if (activePage === 'administrasi') {
+    return (
+      <div className="space-y-5">
+        {renderStudentHeader()}
 
-          {submitError && (
-            <div
-              role="alert"
-              className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs sm:text-sm text-[#CD0B20] flex items-start gap-2"
-            >
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{submitError}</span>
-            </div>
-          )}
-
-          <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={tracerSudahIsi}
-              onChange={(e) => setTracerSudahIsi(e.target.checked)}
-              className="mt-0.5 w-4 h-4 accent-[#CD0B20] rounded cursor-pointer"
-            />
-            <span className="text-xs sm:text-[13px] text-zinc-800 leading-snug">
-              <strong className="text-zinc-950 block">Saya sudah mengisi Link Tracer Study</strong>
-              Centang apabila Anda telah selesai mengisi formulir Tracer Study lulusan agar segera
-              diverifikasi Petugas Administrasi.
-            </span>
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="kelulusan-no-hp"
-                className="block text-xs font-semibold text-zinc-800 mb-1.5"
-              >
-                Nomor WhatsApp Aktif <span className="text-[#CD0B20]">*</span>
-              </label>
-              <input
-                id="kelulusan-no-hp"
-                type="text"
-                inputMode="tel"
-                value={noHp}
-                onChange={(e) => setNoHp(e.target.value)}
-                placeholder="Contoh: 0812xxxxxxxx"
-                className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="kelulusan-bukti-catatan"
-                className="block text-xs font-semibold text-zinc-800 mb-1.5"
-              >
-                Catatan / Keterangan Pengisian Tracer Study (Opsional)
-              </label>
-              <input
-                id="kelulusan-bukti-catatan"
-                type="text"
-                value={buktiCatatan}
-                onChange={(e) => setBuktiCatatan(e.target.value)}
-                placeholder="Contoh: Sudah mengisi Tracer Study pada 17 Des 2026"
-                className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Upload Bukti Opsional */}
-          <div>
-            <label
-              htmlFor="kelulusan-upload-bukti"
-              className="block text-xs font-semibold text-zinc-800 mb-1.5"
-            >
-              Unggah Screenshot Bukti Tracer Study / Bebas Perpustakaan / Kwitansi (Opsional)
-            </label>
-            {uploadedFile ? (
-              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <Paperclip className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-zinc-900 truncate">{uploadedFile.name}</p>
-                    <p className="text-[11px] text-emerald-700 font-mono">
-                      {formatBytes(uploadedFile.size)} · Siap dikirim
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setUploadedFile(null)}
-                  aria-label="Hapus berkas"
-                  className="w-8 h-8 rounded-lg text-zinc-500 hover:text-[#CD0B20] hover:bg-white inline-flex items-center justify-center shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <label
-                htmlFor="kelulusan-upload-bukti"
-                className="flex items-center justify-center gap-2.5 p-4 rounded-xl border-2 border-dashed border-zinc-300 hover:border-[#CD0B20] hover:bg-red-50/20 cursor-pointer transition-colors text-center"
-              >
-                <Upload className="w-4 h-4 text-zinc-500 shrink-0" />
-                <span className="text-xs font-semibold text-zinc-700">
-                  Klik untuk unggah gambar / PDF bukti pendukung (Maks. 10 MB)
-                </span>
-                <input
-                  id="kelulusan-upload-bukti"
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.webp"
-                  onChange={handleFileChange}
-                  className="sr-only"
-                />
-              </label>
-            )}
-            {fileError && (
-              <p className="text-xs text-[#CD0B20] mt-1.5 flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{fileError}</span>
-              </p>
-            )}
-          </div>
-
-          <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2.5">
-            {onPreviewKartuIjazah ? (
+        <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => onPreviewKartuIjazah(buildPreviewSuratPayload())}
-                className="inline-flex items-center gap-1.5 h-10 px-4 text-xs sm:text-sm font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer"
+                onClick={() => setActivePage('menu')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
               >
-                <Printer className="w-4 h-4 text-[#CD0B20]" aria-hidden="true" />
-                <span>Pratinjau &amp; Cetak Kartu</span>
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Kembali ke Menu 3 Syarat</span>
               </button>
-            ) : (
-              <span />
-            )}
+              <div className="flex items-center gap-2.5">
+                <Wallet className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-bold text-zinc-950">
+                  Halaman Administrasi
+                </h3>
+              </div>
+            </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors disabled:opacity-60 cursor-pointer"
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                adminStatus === 'ada_tagihan'
+                  ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                  : adminStatus === 'lunas'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-zinc-100 text-zinc-700 border-zinc-200'
+              }`}
             >
-              {submitting ? (
+              {adminStatus === 'ada_tagihan' ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Mengirim...</span>
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Ada Tagihan</span>
+                </>
+              ) : adminStatus === 'lunas' ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Lunas / Bebas Tagihan</span>
                 </>
               ) : (
                 <>
-                  <Send className="w-4 h-4" aria-hidden="true" />
-                  <span>Kirim Konfirmasi ke Tata Usaha</span>
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Menunggu Verifikasi</span>
                 </>
               )}
-            </button>
+            </span>
           </div>
+
+          <div className="p-5 sm:p-6 space-y-4">
+            {adminStatus === 'ada_tagihan' ? (
+              <div className="p-4 sm:p-5 rounded-xl bg-red-50/60 border border-red-200 space-y-2.5">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#CD0B20]">
+                  Informasi Tagihan Administrasi
+                </p>
+                {kelulusan.tagihan_administrasi_nominal && (
+                  <p className="font-mono text-2xl font-extrabold text-[#CD0B20]">
+                    {kelulusan.tagihan_administrasi_nominal}
+                  </p>
+                )}
+                <p className="text-sm text-zinc-800 leading-relaxed">
+                  {kelulusan.tagihan_administrasi_rincian ||
+                    'Terdapat tanggungan administrasi sekolah. Silakan selesaikan pembayaran di loket Administrasi / Keuangan.'}
+                </p>
+              </div>
+            ) : adminStatus === 'lunas' ? (
+              <div className="p-4 sm:p-5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-1.5">
+                <p className="text-sm font-bold text-emerald-900">
+                  Tidak ada tagihan administrasi. Status Anda sudah terverifikasi Lunas.
+                </p>
+                {(kelulusan.tanggal_administrasi || kelulusan.petugas_administrasi) && (
+                  <p className="text-xs text-emerald-800">
+                    {kelulusan.tanggal_administrasi
+                      ? `Tanggal: ${formatDateShort(kelulusan.tanggal_administrasi)}`
+                      : ''}
+                    {kelulusan.tanggal_administrasi && kelulusan.petugas_administrasi ? ' · ' : ''}
+                    {kelulusan.petugas_administrasi
+                      ? `Petugas: ${kelulusan.petugas_administrasi}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="p-4 sm:p-5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-zinc-700 leading-relaxed">
+                Belum ada catatan tagihan administrasi untuk <strong>{student.nama}</strong>.
+                Silakan cek kembali secara berkala atau konfirmasi di loket Administrasi / Keuangan
+                sekolah.
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // ==================== HALAMAN 3B: HALAMAN PERPUSTAKAAN ====================
+  if (activePage === 'perpustakaan') {
+    return (
+      <div className="space-y-5">
+        {renderStudentHeader()}
+
+        <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setActivePage('menu')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Kembali ke Menu 3 Syarat</span>
+              </button>
+              <div className="flex items-center gap-2.5">
+                <BookOpen className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-bold text-zinc-950">
+                  Halaman Perpustakaan
+                </h3>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                perpusStatus === 'ada_tagihan'
+                  ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                  : perpusStatus === 'bebas'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-zinc-100 text-zinc-700 border-zinc-200'
+              }`}
+            >
+              {perpusStatus === 'ada_tagihan' ? (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Ada Tagihan Buku</span>
+                </>
+              ) : perpusStatus === 'bebas' ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Bebas Perpustakaan</span>
+                </>
+              ) : (
+                <>
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Menunggu Verifikasi</span>
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-4">
+            {perpusStatus === 'ada_tagihan' ? (
+              <div className="p-4 sm:p-5 rounded-xl bg-red-50/60 border border-red-200 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#CD0B20]">
+                  Informasi Tagihan Buku Perpustakaan
+                </p>
+                <p className="text-sm font-semibold text-zinc-900 leading-relaxed">
+                  {kelulusan.tagihan_perpustakaan_rincian ||
+                    'Terdapat pinjaman buku atau denda perpustakaan yang belum diselesaikan.'}
+                </p>
+                <p className="text-xs text-zinc-600">
+                  Silakan kembalikan buku atau selesaikan tanggungan di Perpustakaan SMK Telkom
+                  Purwokerto untuk mendapatkan status Bebas Perpustakaan.
+                </p>
+              </div>
+            ) : perpusStatus === 'bebas' ? (
+              <div className="p-4 sm:p-5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-1.5">
+                <p className="text-sm font-bold text-emerald-900">
+                  Tidak ada tanggungan buku. Status Anda sudah Bebas Perpustakaan.
+                </p>
+                {(kelulusan.tanggal_perpustakaan || kelulusan.petugas_perpustakaan) && (
+                  <p className="text-xs text-emerald-800">
+                    {kelulusan.tanggal_perpustakaan
+                      ? `Tanggal: ${formatDateShort(kelulusan.tanggal_perpustakaan)}`
+                      : ''}
+                    {kelulusan.tanggal_perpustakaan && kelulusan.petugas_perpustakaan ? ' · ' : ''}
+                    {kelulusan.petugas_perpustakaan
+                      ? `Petugas: ${kelulusan.petugas_perpustakaan}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="p-4 sm:p-5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-zinc-700 leading-relaxed">
+                Belum ada catatan tagihan buku perpustakaan untuk <strong>{student.nama}</strong>.
+                Silakan konfirmasi ke petugas Perpustakaan untuk verifikasi Bebas Perpustakaan.
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // ==================== HALAMAN 3C: HALAMAN TRACER STUDY ====================
+  return (
+    <div className="space-y-5">
+      {renderStudentHeader()}
+
+      <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setActivePage('menu')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Kembali ke Menu 3 Syarat</span>
+            </button>
+            <div className="flex items-center gap-2.5">
+              <Link2 className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
+              <h3 className="font-display text-lg font-bold text-zinc-950">
+                Halaman Tracer Study
+              </h3>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+              tracerStatus === 'selesai'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : tracerStatus === 'menunggu_verifikasi'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-sky-50 text-sky-700 border-sky-200'
+            }`}
+          >
+            {tracerStatus === 'selesai' ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Sudah Mengisi &amp; Terverifikasi</span>
+              </>
+            ) : tracerStatus === 'menunggu_verifikasi' ? (
+              <>
+                <Clock className="w-3.5 h-3.5" />
+                <span>Menunggu Verifikasi</span>
+              </>
+            ) : (
+              <>
+                <AlertCircle className="w-3.5 h-3.5" />
+                <span>Belum Mengisi</span>
+              </>
+            )}
+          </span>
         </div>
-      </form>
+
+        <div className="p-5 sm:p-6 space-y-4">
+          {effectiveTracerUrl ? (
+            <div className="p-4 sm:p-5 rounded-xl bg-sky-50/50 border border-sky-200 space-y-3">
+              <p className="text-sm font-semibold text-zinc-900">
+                {tracerConfig?.tracer_study_label ||
+                  'Formulir Tracer Study Lulusan SMK Telkom Purwokerto'}
+              </p>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                {tracerConfig?.tracer_study_catatan ||
+                  'Silakan buka dan isi link Tracer Study resmi di bawah ini sebagai syarat pengambilan ijazah.'}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <a
+                  href={effectiveTracerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                  <span>Buka Link Tracer Study</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleCopyLink(effectiveTracerUrl)}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-300 rounded-xl transition-colors cursor-pointer"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600" />
+                      <span>Link Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Salin Link</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-[11px] font-mono text-zinc-500 break-all">{effectiveTracerUrl}</p>
+            </div>
+          ) : (
+            <div className="p-4 sm:p-5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-zinc-700 leading-relaxed">
+              Link Tracer Study resmi belum diisi oleh Petugas Administrasi. Nantinya link dan
+              panduan pengisian Tracer Study akan tampil langsung di halaman ini.
+            </div>
+          )}
+
+          {tracerStatus === 'selesai' &&
+            (kelulusan.tanggal_tracer_study || kelulusan.petugas_tracer_study) && (
+              <p className="text-xs text-emerald-800">
+                {kelulusan.tanggal_tracer_study
+                  ? `Tanggal Verifikasi: ${formatDateShort(kelulusan.tanggal_tracer_study)}`
+                  : ''}
+                {kelulusan.tanggal_tracer_study && kelulusan.petugas_tracer_study ? ' · ' : ''}
+                {kelulusan.petugas_tracer_study
+                  ? `Petugas: ${kelulusan.petugas_tracer_study}`
+                  : ''}
+              </p>
+            )}
+        </div>
+      </section>
     </div>
   );
 }
