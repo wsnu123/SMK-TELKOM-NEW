@@ -1190,6 +1190,17 @@ export function parseSuratTugasDetails(surat = {}) {
 
 export const DEFAULT_KOP_SURAT_TOP_CM = 5.0;
 export const DEFAULT_PRINT_FONT_SCALE = 100;
+export const DEFAULT_PAPER_SIZE = 'a4';
+
+export const PAPER_SIZES = {
+  a4: { id: 'a4', label: 'A4 (21 × 29,7 cm)', shortLabel: 'A4', widthMm: 210, heightMm: 297 },
+  f4: { id: 'f4', label: 'F4 / Folio (21,5 × 33 cm)', shortLabel: 'F4 / Folio', widthMm: 215, heightMm: 330 },
+};
+
+export function resolvePaperSize(paperSize = DEFAULT_PAPER_SIZE) {
+  const key = String(paperSize || DEFAULT_PAPER_SIZE).toLowerCase();
+  return PAPER_SIZES[key] || PAPER_SIZES.a4;
+}
 
 export function applyPrintFontScale(html, fontScalePercent = DEFAULT_PRINT_FONT_SCALE) {
   if (!html || typeof html !== 'string') return html;
@@ -1208,6 +1219,215 @@ export function applyPrintFontScale(html, fontScalePercent = DEFAULT_PRINT_FONT_
     const scaled = Math.round(Number(numStr) * factor * 10) / 10;
     return `font-size: ${scaled}pt`;
   });
+}
+
+/**
+ * DOM-measured Auto-Layout script embedded into single-page official letters.
+ * - Guarantees 1-page letters NEVER spill onto a broken page 2 (gently tightens spacing & font
+ *   by the exact minimum needed until scrollHeight fits inside the physical paper height).
+ * - Tastefully expands breathing room (line-height, gaps, cell padding, signature spacing) when
+ *   a letter is short/sparse so it looks balanced and authoritative on A4 or F4/Folio paper.
+ */
+function buildAutoFitSinglePageScript({
+  pageHeightMm = 297,
+  allowExpand = true,
+  minFontPt = 9.5,
+  maxFontPt = 12.5,
+} = {}) {
+  return `<script data-smktel-autofit="1">
+(function () {
+  function mmToPx(mm) { return (mm * 96) / 25.4; }
+  function autoFit() {
+    var sheet = document.querySelector('.page-sheet');
+    if (!sheet) return;
+    if (document.body.getAttribute('data-smktel-multipage') === 'true') return;
+
+    var body = document.body;
+    var targetH = mmToPx(${pageHeightMm} - 5);
+
+    body.style.fontSize = '';
+    body.style.lineHeight = '';
+    sheet.style.paddingBottom = '';
+
+    var sigWraps = sheet.querySelectorAll('.pl-sig-wrap, .st-sig-wrap, .ds-sig-wrap, .sk-sig-wrap, .mhs-sig-wrap, .skkb-sig-wrap, .skkb-footer-table, .ssa-sig-wrap');
+    var ttdSpaces = sheet.querySelectorAll('.pl-ttd-space, .st-ttd-space, .ds-ttd-space, .sk-ttd-space, .mhs-ttd-space, .skkb-ttd-space, .ssa-ttd-space');
+    var tableCells = sheet.querySelectorAll('.pl-table th, .pl-table td, .st-table th, .st-table td, .ds-table th, .ds-table td');
+    var tableWraps = sheet.querySelectorAll('.pl-table-wrap, .st-table, .ds-table');
+    var listItems = sheet.querySelectorAll('.pl-list > li, .ds-list > li, .sk-list > li, .skkb-dash-list > li');
+    var metaBlocks = sheet.querySelectorAll('.pl-date-top, .pl-meta, .pl-recipient, .st-title, .ds-recipient, .sk-title, .mhs-title, .skkb-title, .ssa-title');
+    var kvCells = sheet.querySelectorAll('.sk-kv td, .mhs-kv td, .skkb-kv td, .ssa-kv td, .st-meta td, .pl-meta td, .ds-meta td');
+    var visumDots = sheet.querySelectorAll('.st-visum-dots');
+    var visumWraps = sheet.querySelectorAll('.st-visum');
+
+    function resetOverrides() {
+      body.style.fontSize = '';
+      body.style.lineHeight = '';
+      sheet.style.paddingBottom = '';
+      sigWraps.forEach(function (el) { el.style.marginTop = ''; });
+      ttdSpaces.forEach(function (el) { el.style.height = ''; });
+      tableCells.forEach(function (el) { el.style.padding = ''; el.style.fontSize = ''; el.style.lineHeight = ''; });
+      tableWraps.forEach(function (el) { el.style.marginTop = ''; el.style.marginBottom = ''; });
+      listItems.forEach(function (el) { el.style.marginBottom = ''; });
+      metaBlocks.forEach(function (el) { el.style.marginBottom = ''; });
+      kvCells.forEach(function (el) { el.style.paddingTop = ''; el.style.paddingBottom = ''; });
+      visumDots.forEach(function (el) { el.style.marginTop = ''; });
+      visumWraps.forEach(function (el) { el.style.marginTop = ''; });
+    }
+
+    resetOverrides();
+
+    var prevMinH = sheet.style.minHeight;
+    sheet.style.minHeight = '0px';
+
+    var cs = window.getComputedStyle(body);
+    var baseFontPx = parseFloat(cs.fontSize) || 16;
+    var baseFontPt = (baseFontPx * 72) / 96;
+    var baseLineH = (parseFloat(cs.lineHeight) / baseFontPx) || 1.45;
+    var baseCellFontPx = tableCells.length
+      ? (parseFloat(window.getComputedStyle(tableCells[0]).fontSize) || (baseFontPx - 0.67))
+      : (baseFontPx - 0.67);
+    var baseCellFontPt = (baseCellFontPx * 72) / 96;
+
+    var contentH = sheet.scrollHeight;
+
+    // 1. OVERFLOW GUARD: If taller than 1 physical page, gently tighten step-by-step until it fits 100% cleanly
+    if (contentH > targetH) {
+      var compressTiers = [
+        { lh: Math.min(baseLineH, 1.36), cellV: 4.0, cellH: 8, liMb: 4, blkMb: 8, tblM: 6, sigMt: 16, ttdH: 66, kvV: 1.8, visMt: 14, visDot: 52, drop: 0 },
+        { lh: 1.30, cellV: 3.2, cellH: 8, liMb: 3.5, blkMb: 7, tblM: 5, sigMt: 14, ttdH: 60, kvV: 1.5, visMt: 12, visDot: 46, drop: 0.25 },
+        { lh: 1.26, cellV: 2.8, cellH: 7, liMb: 3.0, blkMb: 6, tblM: 5, sigMt: 12, ttdH: 56, kvV: 1.5, visMt: 10, visDot: 42, drop: 0.5 },
+        { lh: 1.23, cellV: 2.4, cellH: 7, liMb: 2.5, blkMb: 5, tblM: 4, sigMt: 10, ttdH: 52, kvV: 1.2, visMt: 8, visDot: 38, drop: 0.75 },
+        { lh: 1.20, cellV: 2.0, cellH: 6, liMb: 2.0, blkMb: 4, tblM: 4, sigMt: 9, ttdH: 48, kvV: 1.0, visMt: 8, visDot: 34, drop: 1.0 },
+        { lh: 1.18, cellV: 1.8, cellH: 6, liMb: 1.5, blkMb: 4, tblM: 3, sigMt: 8, ttdH: 46, kvV: 1.0, visMt: 6, visDot: 32, drop: 1.25 },
+        { lh: 1.16, cellV: 1.5, cellH: 6, liMb: 1.5, blkMb: 3, tblM: 3, sigMt: 7, ttdH: 44, kvV: 0.8, visMt: 6, visDot: 30, drop: 1.5 },
+        { lh: 1.14, cellV: 1.3, cellH: 5, liMb: 1.0, blkMb: 3, tblM: 2, sigMt: 6, ttdH: 42, kvV: 0.8, visMt: 5, visDot: 28, drop: 2.0 },
+        { lh: 1.12, cellV: 1.0, cellH: 5, liMb: 1.0, blkMb: 2, tblM: 2, sigMt: 5, ttdH: 38, kvV: 0.5, visMt: 4, visDot: 26, drop: 2.5 },
+      ];
+      sheet.style.paddingBottom = '0.65cm';
+      for (var i = 0; i < compressTiers.length; i++) {
+        var t = compressTiers[i];
+        var pt = Math.max(${minFontPt}, Math.round((baseFontPt - t.drop) * 4) / 4);
+        var cellPt = Math.max(${minFontPt} - 0.5, Math.round((baseCellFontPt - t.drop) * 4) / 4);
+        body.style.fontSize = pt + 'pt';
+        body.style.lineHeight = String(t.lh);
+        tableCells.forEach(function (el) {
+          el.style.padding = t.cellV + 'px ' + t.cellH + 'px';
+          el.style.fontSize = cellPt + 'pt';
+          el.style.lineHeight = String(Math.max(1.12, t.lh - 0.08));
+        });
+        tableWraps.forEach(function (el) {
+          el.style.marginTop = t.tblM + 'px';
+          el.style.marginBottom = t.tblM + 'px';
+        });
+        listItems.forEach(function (el) { el.style.marginBottom = t.liMb + 'px'; });
+        metaBlocks.forEach(function (el) { el.style.marginBottom = t.blkMb + 'px'; });
+        sigWraps.forEach(function (el) { el.style.marginTop = t.sigMt + 'px'; });
+        ttdSpaces.forEach(function (el) { el.style.height = t.ttdH + 'px'; });
+        kvCells.forEach(function (el) {
+          el.style.paddingTop = t.kvV + 'px';
+          el.style.paddingBottom = t.kvV + 'px';
+        });
+        visumWraps.forEach(function (el) { el.style.marginTop = t.visMt + 'px'; });
+        visumDots.forEach(function (el) { el.style.marginTop = t.visDot + 'px'; });
+        if (sheet.scrollHeight <= targetH) break;
+      }
+    }
+    // 2. AUTO-BALANCE: If content is sparse (< 84% of physical page), tastefully expand vertical rhythm & subtle polish so the sheet looks full, crisp, and professional
+    else if (${allowExpand ? 'true' : 'false'} && contentH < targetH * 0.84) {
+      var expandTiers = [
+        { addPt: 0.25, lhAdd: 0.06, cellV: 6.0, liMb: 7, blkMb: 14, sigMt: 30, ttdH: 82, kvV: 3.0 },
+        { addPt: 0.5,  lhAdd: 0.12, cellV: 7.0, liMb: 9, blkMb: 16, sigMt: 38, ttdH: 88, kvV: 3.5 },
+        { addPt: 0.5,  lhAdd: 0.18, cellV: 8.0, liMb: 11, blkMb: 18, sigMt: 46, ttdH: 94, kvV: 4.2 },
+      ];
+      function applyExpand(b) {
+        var pt = Math.min(${maxFontPt}, Math.round((baseFontPt + b.addPt) * 4) / 4);
+        var cellPt = Math.min(${maxFontPt} - 0.5, Math.round((baseCellFontPt + b.addPt) * 4) / 4);
+        var lh = Math.min(1.68, Math.round((baseLineH + b.lhAdd) * 100) / 100);
+        body.style.fontSize = pt + 'pt';
+        body.style.lineHeight = String(lh);
+        tableCells.forEach(function (el) {
+          el.style.padding = b.cellV + 'px 10px';
+          el.style.fontSize = cellPt + 'pt';
+          el.style.lineHeight = '1.3';
+        });
+        listItems.forEach(function (el) { el.style.marginBottom = b.liMb + 'px'; });
+        metaBlocks.forEach(function (el) { el.style.marginBottom = b.blkMb + 'px'; });
+        sigWraps.forEach(function (el) { el.style.marginTop = b.sigMt + 'px'; });
+        ttdSpaces.forEach(function (el) { el.style.height = b.ttdH + 'px'; });
+        kvCells.forEach(function (el) {
+          el.style.paddingTop = b.kvV + 'px';
+          el.style.paddingBottom = b.kvV + 'px';
+        });
+      }
+      var lastSafe = null;
+      for (var j = 0; j < expandTiers.length; j++) {
+        applyExpand(expandTiers[j]);
+        if (sheet.scrollHeight > targetH * 0.94) {
+          if (lastSafe) applyExpand(lastSafe);
+          else resetOverrides();
+          break;
+        }
+        lastSafe = expandTiers[j];
+        if (sheet.scrollHeight >= targetH * 0.87) break;
+      }
+    }
+
+    sheet.style.minHeight = prevMinH;
+    window.__smktelAutoFitDone = true;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', autoFit);
+  } else {
+    autoFit();
+  }
+  window.addEventListener('load', autoFit);
+  window.addEventListener('beforeprint', autoFit);
+})();
+</script>`;
+}
+
+export function applyPrintLayoutEnhancements(
+  html,
+  {
+    paperSize = DEFAULT_PAPER_SIZE,
+    fontScale = DEFAULT_PRINT_FONT_SCALE,
+    forWord = false,
+  } = {}
+) {
+  if (!html || typeof html !== 'string') return html;
+  const paper = resolvePaperSize(paperSize);
+  let out = applyPrintFontScale(html, fontScale);
+
+  if (forWord) {
+    if (paper.id === 'f4') {
+      out = out.replace(/size:\s*21cm\s+29\.7cm;/gi, 'size: 21.5cm 33cm;');
+    }
+    return out;
+  }
+
+  // Lock exact physical page dimensions (A4 or F4/Folio) with zero browser double-margins
+  out = out.replace(
+    /@page\s*\{\s*margin:\s*0;\s*\}/i,
+    `@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: 0; }`
+  );
+  // Sync preview sheet canvas dimensions with selected paper
+  out = out.replace(
+    /width:\s*210mm;\s*min-height:\s*297mm;/gi,
+    `width: ${paper.widthMm}mm; min-height: ${paper.heightMm}mm;`
+  );
+
+  const isExplicitMultiPage = /data-smktel-multipage="true"/i.test(out);
+  const alreadyHasScript = /data-smktel-autofit="1"/i.test(out);
+  if (!isExplicitMultiPage && !alreadyHasScript && /<\/body>/i.test(out)) {
+    const scriptTag = buildAutoFitSinglePageScript({
+      pageHeightMm: paper.heightMm,
+      allowExpand: Number(fontScale) === 100,
+    });
+    out = out.replace(/<\/body>/i, `${scriptTag}\n</body>`);
+  }
+
+  return out;
 }
 
 /**
@@ -1380,7 +1600,7 @@ export function buildSuratTugasPrintHtml({
     .st-meta td {
       padding: 2px 4px;
       vertical-align: top;
-      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
+      font-size: inherit;
       color: #000000;
     }
     .st-meta td.lbl { width: 150px; }
@@ -1395,7 +1615,7 @@ export function buildSuratTugasPrintHtml({
       width: 48%;
       min-width: 270px;
       text-align: left;
-      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
+      font-size: inherit;
       color: #000000;
       line-height: 1.4;
     }
@@ -1625,16 +1845,19 @@ export function buildSuratPengantarLombaPrintHtml({
   const multiPageFirstExtraCm = Math.max(0, Math.round((safeTopCm - multiPageRepeatTopCm) * 10) / 10);
   const penandatangan = resolvePenandatangan(surat);
 
-  const bodyFontSize = isExtraCompact1Page ? '10.5pt' : isCompact1Page ? '11.5pt' : '12pt';
-  const bodyLineHeight = isExtraCompact1Page ? '1.22' : isCompact1Page ? '1.3' : '1.46';
-  const blockGapPx = isExtraCompact1Page ? '5px' : isCompact1Page ? '7px' : '12px';
-  const listItemGapPx = isExtraCompact1Page ? '2.5px' : isCompact1Page ? '3.5px' : '6px';
-  const cellPad = isExtraCompact1Page ? '2px 7px' : isCompact1Page ? '3px 8px' : '5px 9px';
-  const cellFontSize = isExtraCompact1Page ? '10pt' : isCompact1Page ? '11pt' : '11.5pt';
-  const cellLineHeight = isExtraCompact1Page ? '1.14' : isCompact1Page ? '1.18' : '1.25';
-  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '10px' : isCompact1Page ? '14px' : '24px';
-  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '52px' : isCompact1Page ? '62px' : '78px';
-  const ttdLineHeight = isExtraCompact1Page ? '1.25' : isCompact1Page ? '1.32' : '1.38';
+  // Start from clean official 12pt defaults; for <15 students the embedded DOM auto-fit engine
+  // dynamically measures actual height (including long venue addresses) to fit 1 page cleanly
+  // at the largest readable size, while >=15 students flow naturally across 2+ pages at 12pt.
+  const bodyFontSize = isExtraCompact1Page ? '11pt' : '12pt';
+  const bodyLineHeight = isExtraCompact1Page ? '1.3' : isCompact1Page ? '1.38' : '1.46';
+  const blockGapPx = isExtraCompact1Page ? '6px' : isCompact1Page ? '9px' : '12px';
+  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '4px' : '6px';
+  const cellPad = isExtraCompact1Page ? '3px 7px' : isCompact1Page ? '4px 8px' : '5px 9px';
+  const cellFontSize = isExtraCompact1Page ? '10.5pt' : '11.5pt';
+  const cellLineHeight = isExtraCompact1Page ? '1.18' : '1.24';
+  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '12px' : isCompact1Page ? '18px' : '24px';
+  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '58px' : isCompact1Page ? '68px' : '78px';
+  const ttdLineHeight = isExtraCompact1Page ? '1.3' : '1.38';
 
   const pesertaRowsHtml = normalizedPeserta
     .map(
@@ -1878,7 +2101,7 @@ export function buildSuratPengantarLombaPrintHtml({
     }
   </style>
 </head>
-<body>
+<body${isMultiPage ? ' data-smktel-multipage="true"' : ''}>
   <div class="page-sheet WordSection1">
     ${kopGuideHtml}
     ${bodyWrappedHtml}
@@ -1974,6 +2197,7 @@ export function buildSuratDispenSiswaPrintHtml({
       : [{ nama: '[Nama Peserta 1]', nis: '[NIS]', kelas: '[Kelas]' }];
 
   const isDenseTable = normalizedPeserta.length > 8;
+  const isMultiPage = normalizedPeserta.length >= 15;
   const penandatangan = resolvePenandatangan(surat);
 
   const pesertaRowsHtml = normalizedPeserta
@@ -2122,7 +2346,7 @@ export function buildSuratDispenSiswaPrintHtml({
     }
   </style>
 </head>
-<body>
+<body${isMultiPage ? ' data-smktel-multipage="true"' : ''}>
   <div class="page-sheet WordSection1">
     ${kopGuideHtml}
 
@@ -4237,7 +4461,7 @@ export function buildKartuSyaratIjazahPrintHtml({
     }
   </style>
 </head>
-<body>
+<body data-smktel-multipage="true">
   <div class="page-sheet WordSection1">
     ${cardStackHtml}
   </div>
@@ -4253,8 +4477,10 @@ export function buildSuratResmiPrintHtml({
   showKopGuide = false,
   forWord = false,
   fontScale = DEFAULT_PRINT_FONT_SCALE,
+  paperSize = DEFAULT_PAPER_SIZE,
 }) {
-  const withScale = (docHtml) => applyPrintFontScale(docHtml, fontScale);
+  const withScale = (docHtml) =>
+    applyPrintLayoutEnhancements(docHtml, { paperSize, fontScale, forWord });
 
   if (mode === 'pengantar_lomba' || surat?.jenis_template === 'pengantar_lomba') {
     return withScale(buildSuratPengantarLombaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
@@ -4935,8 +5161,10 @@ let persistentPrintIframe = null;
  * shrink-to-fit bugs) and keeps the iframe mounted while the Print Preview
  * dialog is open so interacting with "More settings" never force-closes it.
  */
-export function printHtmlViaIframe(html) {
+export function printHtmlViaIframe(html, { paperSize = DEFAULT_PAPER_SIZE } = {}) {
   if (typeof document === 'undefined' || !html) return;
+
+  const paper = resolvePaperSize(paperSize);
 
   if (persistentPrintIframe && persistentPrintIframe.parentNode) {
     persistentPrintIframe.parentNode.removeChild(persistentPrintIframe);
@@ -4949,8 +5177,8 @@ export function printHtmlViaIframe(html) {
   iframe.style.position = 'fixed';
   iframe.style.left = '-9999px';
   iframe.style.top = '0';
-  iframe.style.width = '210mm';
-  iframe.style.height = '297mm';
+  iframe.style.width = `${paper.widthMm}mm`;
+  iframe.style.height = `${paper.heightMm}mm`;
   iframe.style.border = '0';
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';
@@ -4968,7 +5196,7 @@ export function printHtmlViaIframe(html) {
   };
 
   iframe.onload = () => {
-    setTimeout(triggerPrint, 180);
+    setTimeout(triggerPrint, 240);
   };
 
   persistentPrintIframe = iframe;

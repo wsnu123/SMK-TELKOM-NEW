@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, FileDown, Minus, Plus, Printer, RotateCcw, Type, UserCheck, X } from 'lucide-react';
+import { ArrowDownToLine, FileDown, FileText, Minus, Plus, Printer, RotateCcw, Type, UserCheck, X } from 'lucide-react';
 import {
-  applyPrintFontScale,
+  applyPrintLayoutEnhancements,
   buildSuratResmiPrintHtml,
   DEFAULT_KOP_SURAT_TOP_CM,
+  DEFAULT_PAPER_SIZE,
   DEFAULT_PRINT_FONT_SCALE,
   downloadHtmlAsWordDoc,
   extractKartuSyaratIjazahData,
+  PAPER_SIZES,
   printHtmlViaIframe,
   resolveJudulSurat,
 } from '../utils/exportAndPrint';
@@ -16,6 +18,7 @@ import PenandatanganFieldset, {
 
 const KOP_TOP_STORAGE_KEY = 'smktel_kop_surat_top_cm';
 const PRINT_FONT_SCALE_STORAGE_KEY = 'smktel_print_font_scale';
+const PRINT_PAPER_SIZE_STORAGE_KEY = 'smktel_print_paper_size';
 
 const JUDUL_SURAT_PRESETS = [
   'SURAT TUGAS',
@@ -53,6 +56,16 @@ function readSavedPrintFontScale() {
   return DEFAULT_PRINT_FONT_SCALE;
 }
 
+function readSavedPaperSize() {
+  try {
+    const raw = window.localStorage.getItem(PRINT_PAPER_SIZE_STORAGE_KEY);
+    if (raw === 'a4' || raw === 'f4') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_PAPER_SIZE;
+}
+
 export default function PrintPreviewModal({
   open,
   title = 'Pratinjau Dokumen Siap Cetak',
@@ -68,6 +81,7 @@ export default function PrintPreviewModal({
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
   const [kopTopCm, setKopTopCm] = useState(() => readSavedKopTopCm());
   const [fontScale, setFontScale] = useState(() => readSavedPrintFontScale());
+  const [paperSize, setPaperSize] = useState(() => readSavedPaperSize());
   const [kartuBlankoMode, setKartuBlankoMode] = useState(false);
   const [kartuCopies, setKartuCopies] = useState(1);
   const [kartuVerif, setKartuVerif] = useState(null);
@@ -87,6 +101,16 @@ export default function PrintPreviewModal({
     setFontScale(clamped);
     try {
       window.localStorage.setItem(PRINT_FONT_SCALE_STORAGE_KEY, String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const updatePaperSize = (nextSize) => {
+    const valid = nextSize === 'f4' ? 'f4' : 'a4';
+    setPaperSize(valid);
+    try {
+      window.localStorage.setItem(PRINT_PAPER_SIZE_STORAGE_KEY, valid);
     } catch {
       // ignore storage errors
     }
@@ -174,7 +198,9 @@ export default function PrintPreviewModal({
   }, [suratContext, signatory, judulSurat, isKartuSyaratIjazah, kartuBlankoMode, kartuCopies, kartuVerif]);
 
   const effectiveHtml = useMemo(() => {
-    if (!effectiveSuratPayload) return applyPrintFontScale(html, fontScale);
+    if (!effectiveSuratPayload) {
+      return applyPrintLayoutEnhancements(html, { paperSize, fontScale, forWord: false });
+    }
     return buildSuratResmiPrintHtml({
       surat: effectiveSuratPayload,
       mode: suratContext.mode || 'keluar',
@@ -182,11 +208,14 @@ export default function PrintPreviewModal({
       kopTopCm,
       showKopGuide: true,
       fontScale,
+      paperSize,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale]);
+  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale, paperSize]);
 
   const printReadyHtml = useMemo(() => {
-    if (!effectiveSuratPayload) return applyPrintFontScale(html, fontScale);
+    if (!effectiveSuratPayload) {
+      return applyPrintLayoutEnhancements(html, { paperSize, fontScale, forWord: false });
+    }
     return buildSuratResmiPrintHtml({
       surat: effectiveSuratPayload,
       mode: suratContext.mode || 'keluar',
@@ -194,8 +223,9 @@ export default function PrintPreviewModal({
       kopTopCm,
       showKopGuide: false,
       fontScale,
+      paperSize,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale]);
+  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale, paperSize]);
 
   if (!open) return null;
 
@@ -225,7 +255,7 @@ export default function PrintPreviewModal({
   );
 
   const handlePrint = () => {
-    printHtmlViaIframe(printReadyHtml);
+    printHtmlViaIframe(printReadyHtml, { paperSize });
   };
 
   const handleDownloadWord = async () => {
@@ -292,6 +322,7 @@ export default function PrintPreviewModal({
           showKopGuide: false,
           forWord: true,
           fontScale,
+          paperSize,
         })
       : printReadyHtml;
     downloadHtmlAsWordDoc(wordHtml, `${safeName}.doc`);
@@ -580,6 +611,35 @@ export default function PrintPreviewModal({
                       </div>
                     </div>
                   )}
+
+                  {/* Pengatur Ukuran Kertas Cetak (A4 / F4 Folio) + Auto-Rapi */}
+                  <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                        <FileText className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                        <span>Ukuran Kertas (Auto-Rapi)</span>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {Object.values(PAPER_SIZES).map((paper) => (
+                        <button
+                          key={paper.id}
+                          type="button"
+                          onClick={() => updatePaperSize(paper.id)}
+                          className={`h-9 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            paperSize === paper.id
+                              ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                          }`}
+                        >
+                          {paper.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10.5px] text-zinc-500 leading-snug">
+                      Tata letak otomatis menyesuaikan tinggi kertas {PAPER_SIZES[paperSize]?.label} agar pas &amp; rapi.
+                    </p>
+                  </div>
 
                   {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
                   <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
