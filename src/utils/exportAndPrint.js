@@ -962,7 +962,7 @@ const SHARED_PRINT_CSS = `
     font-family: 'Times New Roman', Georgia, serif;
     color: #18181b;
     background: #ffffff;
-    font-size: 11.5pt;
+    font-size: 12pt;
     line-height: 1.5;
   }
   .page-sheet {
@@ -987,8 +987,8 @@ const SHARED_PRINT_CSS = `
   .kop-addr { font-size: 8.8pt; color: #3f3f46; line-height: 1.35; }
   .kop-divider { border-top: 3px solid #18181b; border-bottom: 1px solid #CD0B20; height: 5px; margin-bottom: 18px; }
   .doc-title { text-align: center; margin-bottom: 16px; }
-  .doc-title h1 { font-size: 13.5pt; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; text-decoration: underline; }
-  .doc-title p { font-size: 11pt; margin: 3px 0 0; color: #18181b; }
+  .doc-title h1 { font-size: 14pt; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; text-decoration: underline; }
+  .doc-title p { font-size: 11.5pt; margin: 3px 0 0; color: #18181b; }
   .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
   .meta-table td { padding: 3px 4px; vertical-align: top; }
   .meta-table td.lbl { width: 135px; font-weight: 600; }
@@ -997,10 +997,10 @@ const SHARED_PRINT_CSS = `
   .box-table th, .box-table td { border: 1px solid #18181b; padding: 6px 9px; vertical-align: top; text-align: left; }
   .box-table th { background: #f4f4f5; font-weight: 700; font-size: 10pt; text-align: center; }
   .tugas-table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
-  .tugas-table th, .tugas-table td { border: 1px solid #18181b; padding: 5px 10px; font-size: 11pt; }
+  .tugas-table th, .tugas-table td { border: 1px solid #18181b; padding: 5px 10px; font-size: 11.5pt; }
   .tugas-table th { font-weight: 700; text-align: center; background: #fafafa; }
   .visum-table { width: 100%; border-collapse: collapse; margin-top: 22px; page-break-inside: avoid; }
-  .visum-table td { border: 1px solid #18181b; padding: 5px 10px; vertical-align: top; width: 50%; font-size: 10.5pt; }
+  .visum-table td { border: 1px solid #18181b; padding: 5px 10px; vertical-align: top; width: 50%; font-size: 11pt; }
   .sig-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 24px; gap: 24px; page-break-inside: avoid; }
   .qr-box { display: flex; align-items: center; gap: 10px; border: 1px solid #d4d4d8; padding: 8px 10px; border-radius: 6px; max-width: 320px; }
   .qr-svg svg { width: 72px; height: 72px; display: block; }
@@ -1276,8 +1276,8 @@ export function buildSuratTugasPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(judulSurat)} — ${escapeHtml(nomorSurat)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.6cm 1.6cm 2.6cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -1285,19 +1285,19 @@ export function buildSuratTugasPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: ${isDenseTable ? '11pt' : '12pt'};
-      line-height: ${isDenseTable ? '1.35' : '1.42'};
+      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
+      line-height: ${isDenseTable ? '1.38' : '1.45'};
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.6cm 1.6cm 2.6cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.6cm;
-      right: 2.6cm;
+      left: 2.0cm;
+      right: 2.0cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -1323,7 +1323,7 @@ export function buildSuratTugasPrintHtml({
       margin: 0 0 ${isDenseTable ? '12px' : '18px'};
     }
     .st-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
@@ -1343,8 +1343,8 @@ export function buildSuratTugasPrintHtml({
     .st-table th,
     .st-table td {
       border: 1px solid #000000;
-      padding: ${isDenseTable ? '3px 8px' : '5px 10px'};
-      font-size: ${isDenseTable ? '10.5pt' : '11.5pt'};
+      padding: ${isDenseTable ? '3.5px 8px' : '5px 10px'};
+      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
       color: #000000;
       background: #ffffff;
     }
@@ -1353,14 +1353,14 @@ export function buildSuratTugasPrintHtml({
       text-align: center;
     }
     .st-meta {
-      width: 100%;
+      width: calc(100% - 4px);
       border-collapse: collapse;
       margin: 0 0 ${isDenseTable ? '8px' : '12px'} 4px;
     }
     .st-meta td {
       padding: 2px 4px;
       vertical-align: top;
-      font-size: ${isDenseTable ? '11pt' : '12pt'};
+      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
       color: #000000;
     }
     .st-meta td.lbl { width: 150px; }
@@ -1375,7 +1375,7 @@ export function buildSuratTugasPrintHtml({
       width: 48%;
       min-width: 270px;
       text-align: left;
-      font-size: ${isDenseTable ? '11pt' : '12pt'};
+      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
       color: #000000;
       line-height: 1.4;
     }
@@ -1400,7 +1400,7 @@ export function buildSuratTugasPrintHtml({
       padding: 4px 8px;
       vertical-align: top;
       width: 50%;
-      font-size: ${isDenseTable ? '10.5pt' : '11pt'};
+      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
       line-height: 1.35;
       color: #000000;
     }
@@ -1420,7 +1420,7 @@ export function buildSuratTugasPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.6cm 1.4cm 2.6cm;
+        padding: ${topCmStr}cm 2.0cm 1.4cm 2.0cm;
       }
       .kop-guide { display: none !important; }
     }
@@ -1599,19 +1599,19 @@ export function buildSuratPengantarLombaPrintHtml({
 
   const pesertaCount = normalizedPeserta.length;
   const isMultiPage = pesertaCount > 15;
-  const isCompact1Page = !isMultiPage && pesertaCount >= 7;
-  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 11;
+  const isCompact1Page = !isMultiPage && pesertaCount >= 9;
+  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 13;
   const multiPageRepeatTopCm = Math.min(2.8, safeTopCm);
   const multiPageFirstExtraCm = Math.max(0, Math.round((safeTopCm - multiPageRepeatTopCm) * 10) / 10);
   const penandatangan = resolvePenandatangan(surat);
 
-  const bodyFontSize = isExtraCompact1Page ? '10pt' : isCompact1Page ? '10.5pt' : '11pt';
-  const bodyLineHeight = isExtraCompact1Page ? '1.22' : isCompact1Page ? '1.28' : '1.36';
-  const blockGapPx = isExtraCompact1Page ? '6px' : isCompact1Page ? '8px' : '11px';
-  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '4px' : '5px';
-  const cellPad = isExtraCompact1Page ? '2px 7px' : isCompact1Page ? '3px 8px' : '4px 9px';
-  const cellFontSize = isExtraCompact1Page ? '9.5pt' : isCompact1Page ? '10pt' : '10.5pt';
-  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '12px' : isCompact1Page ? '16px' : '22px';
+  const bodyFontSize = isExtraCompact1Page ? '11pt' : isCompact1Page ? '11.5pt' : '12pt';
+  const bodyLineHeight = isExtraCompact1Page ? '1.26' : isCompact1Page ? '1.34' : '1.42';
+  const blockGapPx = isExtraCompact1Page ? '7px' : isCompact1Page ? '9px' : '12px';
+  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '4px' : '6px';
+  const cellPad = isExtraCompact1Page ? '2.5px 7px' : isCompact1Page ? '3.5px 8px' : '4.5px 9px';
+  const cellFontSize = isExtraCompact1Page ? '10.5pt' : isCompact1Page ? '11pt' : '11.5pt';
+  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '14px' : isCompact1Page ? '18px' : '24px';
   const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '64px' : isCompact1Page ? '70px' : '78px';
 
   const pesertaRowsHtml = normalizedPeserta
@@ -1633,8 +1633,10 @@ export function buildSuratPengantarLombaPrintHtml({
       </div>`
       : '';
 
-  const point2Lokasi = lokasi2
-    ? `<li>dan ${escapeHtml(lokasi2)}.</li>`
+  const cleanLokasi1 = lokasi1.replace(/\.+$/, '');
+  const cleanLokasi2 = lokasi2.replace(/\.+$/, '');
+  const point2Lokasi = cleanLokasi2
+    ? `<li>dan ${escapeHtml(cleanLokasi2)}.</li>`
     : '';
 
   const innerLetterHtml = `
@@ -1662,7 +1664,7 @@ export function buildSuratPengantarLombaPrintHtml({
     <p style="margin:0 0 ${isExtraCompact1Page ? '4px' : '6px'};">Dengan hormat,</p>
 
     <ol class="pl-list">
-      <li>Dalam rangka ${escapeHtml(namaKegiatan)} yang akan diselenggarakan pada ${/^(senin|selasa|rabu|kamis|jumat|sabtu|minggu)\b/i.test(tanggalKegiatan) ? 'hari ' : 'tanggal '}${escapeHtml(tanggalKegiatan)}${waktuLomba ? ` pukul ${escapeHtml(waktuLomba)}` : ''} bertempat di ${escapeHtml(lokasi1)}.</li>
+      <li>Dalam rangka ${escapeHtml(namaKegiatan)} yang akan diselenggarakan pada ${/^(senin|selasa|rabu|kamis|jumat|sabtu|minggu)\b/i.test(tanggalKegiatan) ? 'hari ' : 'tanggal '}${escapeHtml(tanggalKegiatan)}${waktuLomba ? ` pukul ${escapeHtml(waktuLomba)}` : ''} bertempat di ${escapeHtml(cleanLokasi1)}.</li>
       ${point2Lokasi}
       <li>Dengan ini kami menerangkan bahwa peserta berikut merupakan murid ${escapeHtml(namaSekolah)} yang mendapat penugasan dan rekomendasi dari sekolah untuk mengikuti kegiatan tersebut.
         <div class="pl-table-wrap">
@@ -1711,8 +1713,8 @@ export function buildSuratPengantarLombaPrintHtml({
   <meta charset="UTF-8" />
   <title>Surat Pengantar — ${escapeHtml(perihal)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.3cm 1.4cm 2.3cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 1.8cm 1.2cm 1.8cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -1725,7 +1727,7 @@ export function buildSuratPengantarLombaPrintHtml({
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.3cm 1.2cm 2.3cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 1.8cm 1.2cm 1.8cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .pl-print-frame {
@@ -1742,8 +1744,8 @@ export function buildSuratPengantarLombaPrintHtml({
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.3cm;
-      right: 2.3cm;
+      left: 1.8cm;
+      right: 1.8cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -1843,13 +1845,13 @@ export function buildSuratPengantarLombaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${isMultiPage ? '0' : `${topCmStr}cm 2.3cm 1.1cm 2.3cm`};
+        padding: ${isMultiPage ? '0' : `${topCmStr}cm 1.8cm 1.0cm 1.8cm`};
       }
       ${isMultiPage ? `.pl-print-only { display: table-header-group; }
       tfoot.pl-print-only { display: table-footer-group; }
       .pl-print-top-spacer { height: ${multiPageRepeatTopCm.toFixed(1)}cm; padding: 0; border: none; }
       .pl-print-bottom-spacer { height: 1.5cm; padding: 0; border: none; }
-      .pl-print-frame > tbody > tr > td.pl-print-content { padding: ${multiPageFirstExtraCm.toFixed(1)}cm 2.3cm 0 2.3cm; }` : ''}
+      .pl-print-frame > tbody > tr > td.pl-print-content { padding: ${multiPageFirstExtraCm.toFixed(1)}cm 1.8cm 0 1.8cm; }` : ''}
       .kop-guide { display: none !important; }
     }
   </style>
@@ -1977,8 +1979,8 @@ export function buildSuratDispenSiswaPrintHtml({
   <meta charset="UTF-8" />
   <title>Surat Dispen Siswa — ${escapeHtml(perihal)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 1.9cm 1.4cm 1.9cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -1986,19 +1988,19 @@ export function buildSuratDispenSiswaPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
-      line-height: ${isDenseTable ? '1.35' : '1.45'};
+      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
+      line-height: ${isDenseTable ? '1.38' : '1.45'};
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 1.9cm 1.4cm 1.9cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.5cm;
-      right: 2.5cm;
+      left: 1.9cm;
+      right: 1.9cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -2056,8 +2058,8 @@ export function buildSuratDispenSiswaPrintHtml({
     .ds-table th,
     .ds-table td {
       border: 1px solid #000000;
-      padding: ${isDenseTable ? '3.5px 8px' : '5px 10px'};
-      font-size: ${isDenseTable ? '10.5pt' : '11pt'};
+      padding: ${isDenseTable ? '4px 8px' : '5px 10px'};
+      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
       color: #000000;
       background: #ffffff;
       vertical-align: middle;
@@ -2092,7 +2094,7 @@ export function buildSuratDispenSiswaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.3cm 1.2cm 2.3cm;
+        padding: ${topCmStr}cm 1.9cm 1.2cm 1.9cm;
       }
       .kop-guide { display: none !important; }
     }
@@ -2321,8 +2323,8 @@ export function buildSuratTidakAdaUnPrintHtml({
   <meta charset="UTF-8" />
   <title>Surat Keterangan Tidak Ada UN / SKHUN — ${escapeHtml(namaSiswa)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -2330,19 +2332,19 @@ export function buildSuratTidakAdaUnPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11.5pt;
-      line-height: 1.45;
+      font-size: 12pt;
+      line-height: 1.48;
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.5cm;
-      right: 2.5cm;
+      left: 2.0cm;
+      right: 2.0cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -2368,7 +2370,7 @@ export function buildSuratTidakAdaUnPrintHtml({
       margin: 0 0 14px;
     }
     .sk-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
@@ -2376,7 +2378,7 @@ export function buildSuratTidakAdaUnPrintHtml({
       letter-spacing: 0.02em;
     }
     .sk-title p {
-      font-size: 11.5pt;
+      font-size: 12pt;
       margin: 4px 0 0;
       color: #000000;
     }
@@ -2384,7 +2386,7 @@ export function buildSuratTidakAdaUnPrintHtml({
       margin: 0 0 6px;
     }
     .sk-kv {
-      width: 100%;
+      width: calc(100% - 28px);
       border-collapse: collapse;
       margin: 0 0 10px 28px;
     }
@@ -2435,7 +2437,7 @@ export function buildSuratTidakAdaUnPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm;
+        padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm;
       }
       .kop-guide { display: none !important; }
     }
@@ -2639,8 +2641,8 @@ function buildSuratKeteranganMahasiswaPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(docTitle)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -2648,19 +2650,19 @@ function buildSuratKeteranganMahasiswaPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11.5pt;
+      font-size: 12pt;
       line-height: 1.5;
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.5cm;
-      right: 2.5cm;
+      left: 2.0cm;
+      right: 2.0cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -2686,7 +2688,7 @@ function buildSuratKeteranganMahasiswaPrintHtml({
       margin: 0 0 16px;
     }
     .mhs-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
@@ -2694,7 +2696,7 @@ function buildSuratKeteranganMahasiswaPrintHtml({
       letter-spacing: 0.02em;
     }
     .mhs-title p {
-      font-size: 11.5pt;
+      font-size: 12pt;
       margin: 4px 0 0;
       color: #000000;
     }
@@ -2703,7 +2705,7 @@ function buildSuratKeteranganMahasiswaPrintHtml({
       text-align: justify;
     }
     .mhs-kv {
-      width: 100%;
+      width: calc(100% - 28px);
       border-collapse: collapse;
       margin: 0 0 12px 28px;
     }
@@ -2745,7 +2747,7 @@ function buildSuratKeteranganMahasiswaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm;
+        padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm;
       }
       .kop-guide { display: none !important; }
     }
@@ -2925,8 +2927,8 @@ export function buildSuratSkkbTeluPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(`Surat SKKB Tel-U — ${namaSiswa}`)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -2934,19 +2936,19 @@ export function buildSuratSkkbTeluPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11.5pt;
+      font-size: 12pt;
       line-height: 1.48;
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.3cm;
-      right: 2.3cm;
+      left: 2.0cm;
+      right: 2.0cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -2963,16 +2965,16 @@ export function buildSuratSkkbTeluPrintHtml({
     }
     .skkb-title { text-align: center; margin: 0 0 14px; }
     .skkb-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
       text-decoration: underline;
       letter-spacing: 0.02em;
     }
-    .skkb-title p { font-size: 11.5pt; margin: 4px 0 0; }
+    .skkb-title p { font-size: 12pt; margin: 4px 0 0; }
     .skkb-lead { margin: 0 0 6px; text-align: justify; }
-    .skkb-kv { width: 100%; border-collapse: collapse; margin: 0 0 8px 26px; }
+    .skkb-kv { width: calc(100% - 26px); border-collapse: collapse; margin: 0 0 8px 26px; }
     .skkb-kv td { padding: 2px 4px 2px 0; vertical-align: top; }
     .skkb-kv td.lbl { width: 195px; }
     .skkb-kv td.sep { width: 14px; }
@@ -2985,7 +2987,7 @@ export function buildSuratSkkbTeluPrintHtml({
     .skkb-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
-      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; }
+      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; }
       .kop-guide { display: none !important; }
     }
   </style>
@@ -3132,8 +3134,8 @@ export function buildSuratSkkbUtbkPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(`Surat SKKB UTBK — ${namaSiswa}`)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.2cm 1.5cm 2.2cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 1.8cm 1.4cm 1.8cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -3141,19 +3143,19 @@ export function buildSuratSkkbUtbkPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11pt;
-      line-height: 1.4;
+      font-size: 11.5pt;
+      line-height: 1.42;
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.2cm 1.5cm 2.2cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 1.8cm 1.4cm 1.8cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.2cm;
-      right: 2.2cm;
+      left: 1.8cm;
+      right: 1.8cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -3170,16 +3172,16 @@ export function buildSuratSkkbUtbkPrintHtml({
     }
     .skkb-title { text-align: center; margin: 0 0 10px; }
     .skkb-title h1 {
-      font-size: 13pt;
+      font-size: 13.5pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
       text-decoration: underline;
       letter-spacing: 0.02em;
     }
-    .skkb-title p { font-size: 11pt; margin: 3px 0 0; }
+    .skkb-title p { font-size: 11.5pt; margin: 3px 0 0; }
     .skkb-lead { margin: 0 0 5px; text-align: justify; }
-    .skkb-kv { width: 100%; border-collapse: collapse; margin: 0 0 6px 24px; }
+    .skkb-kv { width: calc(100% - 24px); border-collapse: collapse; margin: 0 0 6px 24px; }
     .skkb-kv td { padding: 1.5px 4px 1.5px 0; vertical-align: top; }
     .skkb-kv td.lbl { width: 190px; }
     .skkb-kv td.sep { width: 14px; }
@@ -3192,7 +3194,7 @@ export function buildSuratSkkbUtbkPrintHtml({
     .skkb-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
-      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.2cm 1.5cm 2.2cm; }
+      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 1.8cm 1.4cm 1.8cm; }
       .kop-guide { display: none !important; }
     }
   </style>
@@ -3349,8 +3351,8 @@ function buildSuratKeteranganSiswaAktifSharedPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(docTitle)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -3358,19 +3360,19 @@ function buildSuratKeteranganSiswaAktifSharedPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11.5pt;
+      font-size: 12pt;
       line-height: 1.5;
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.5cm;
-      right: 2.5cm;
+      left: 2.0cm;
+      right: 2.0cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -3387,16 +3389,16 @@ function buildSuratKeteranganSiswaAktifSharedPrintHtml({
     }
     .ssa-title { text-align: center; margin: 0 0 16px; }
     .ssa-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
       text-decoration: underline;
       letter-spacing: 0.02em;
     }
-    .ssa-title p { font-size: 11.5pt; margin: 4px 0 0; }
+    .ssa-title p { font-size: 12pt; margin: 4px 0 0; }
     .ssa-lead { margin: 0 0 8px; text-align: justify; }
-    .ssa-kv { width: 100%; border-collapse: collapse; margin: 0 0 10px 28px; }
+    .ssa-kv { width: calc(100% - 28px); border-collapse: collapse; margin: 0 0 10px 28px; }
     .ssa-kv td { padding: 2.5px 4px 2.5px 0; vertical-align: top; }
     .ssa-kv td.lbl { width: 195px; }
     .ssa-kv td.sep { width: 14px; }
@@ -3406,7 +3408,7 @@ function buildSuratKeteranganSiswaAktifSharedPrintHtml({
     .ssa-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
-      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.5cm 1.8cm 2.5cm; }
+      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; }
       .kop-guide { display: none !important; }
     }
   </style>
@@ -3567,8 +3569,8 @@ export function buildSuratSkkbAlumniPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(`Surat SKKB Alumni — ${namaAlumni}`)}</title>
   <style>
-    @page { size: A4 portrait; margin: 0; }
-    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; } div.WordSection1 { page: WordSection1; }` : ''}
+    @page { margin: 0; }
+    ${forWord ? `@page WordSection1 { size: 21cm 29.7cm; margin: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; } div.WordSection1 { page: WordSection1; }` : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -3576,19 +3578,19 @@ export function buildSuratSkkbAlumniPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11.5pt;
+      font-size: 12pt;
       line-height: 1.46;
     }
     .page-sheet {
       position: relative;
-      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
+      ${forWord ? 'width: 100%; margin: 0; padding: 0;' : `width: 210mm; min-height: 297mm; margin: 12px auto; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);`}
       background: #ffffff;
     }
     .kop-guide {
       position: absolute;
       top: 0.5cm;
-      left: 2.3cm;
-      right: 2.3cm;
+      left: 2.0cm;
+      right: 2.0cm;
       height: ${guideHeightCm}cm;
       border: 1.5px dashed #d4d4d8;
       border-radius: 6px;
@@ -3605,16 +3607,16 @@ export function buildSuratSkkbAlumniPrintHtml({
     }
     .skkb-title { text-align: center; margin: 0 0 14px; }
     .skkb-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
       text-decoration: underline;
       letter-spacing: 0.02em;
     }
-    .skkb-title p { font-size: 11.5pt; margin: 4px 0 0; }
+    .skkb-title p { font-size: 12pt; margin: 4px 0 0; }
     .skkb-lead { margin: 0 0 6px; text-align: justify; }
-    .skkb-kv { width: 100%; border-collapse: collapse; margin: 0 0 8px 26px; }
+    .skkb-kv { width: calc(100% - 26px); border-collapse: collapse; margin: 0 0 8px 26px; }
     .skkb-kv td { padding: 2px 4px 2px 0; vertical-align: top; }
     .skkb-kv td.lbl { width: 195px; }
     .skkb-kv td.sep { width: 14px; }
@@ -3627,7 +3629,7 @@ export function buildSuratSkkbAlumniPrintHtml({
     .skkb-ttd-name { font-weight: 700; ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"} }
     @media print {
       body { background: #ffffff; }
-      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.3cm 1.8cm 2.3cm; }
+      .page-sheet { width: 100%; min-height: auto; margin: 0; box-shadow: none; padding: ${topCmStr}cm 2.0cm 1.6cm 2.0cm; }
       .kop-guide { display: none !important; }
     }
   </style>
@@ -4013,7 +4015,7 @@ export function buildKartuSyaratIjazahPrintHtml({
   <meta charset="UTF-8" />
   <title>${escapeHtml(`Kartu Syarat Pengambilan Dokumen Kelulusan${data.nama ? ` — ${data.nama}` : ''}`)}</title>
   <style>
-    @page { size: A4 portrait; margin: 1.0cm 1.1cm; }
+    @page { margin: 1.0cm 1.1cm; }
     ${forWord ? '@page WordSection1 { size: 21cm 29.7cm; margin: 1.0cm 1.1cm; } div.WordSection1 { page: WordSection1; }' : ''}
     * { box-sizing: border-box; }
     body {
@@ -4663,8 +4665,8 @@ export function buildReportPrintHtml({
   <meta charset="UTF-8" />
   <title>${titleMap[type] || 'Laporan Administrasi'} — SMK Telkom Purwokerto</title>
   <style>
-    @page { size: A4 landscape; margin: 0; }
     ${SHARED_PRINT_CSS}
+    @page { size: landscape; margin: 0; }
   </style>
 </head>
 <body>

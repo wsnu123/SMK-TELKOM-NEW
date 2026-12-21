@@ -555,7 +555,7 @@ export default function SertifikatGuruTpaView({
   <meta charset="utf-8" />
   <title>Rekap Sertifikat Pelatihan Guru & TPA — SMK Telkom Purwokerto</title>
   <style>
-    @page { size: A4 landscape; margin: 14mm; }
+    @page { size: landscape; margin: 14mm; }
     body { font-family: Arial, sans-serif; color: #18181b; font-size: 11px; margin: 0; }
     .header { text-align: center; border-bottom: 2px solid #18181b; padding-bottom: 8px; margin-bottom: 14px; }
     .header h1 { margin: 0; font-size: 15px; letter-spacing: 0.4px; }
