@@ -1618,21 +1618,23 @@ export function buildSuratPengantarLombaPrintHtml({
       : [{ nama: '[Nama Peserta 1]', kelas: '[Kelas]', nis: '[NIS]' }];
 
   const pesertaCount = normalizedPeserta.length;
-  const isMultiPage = pesertaCount > 15;
-  const isCompact1Page = !isMultiPage && pesertaCount >= 11;
-  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 14;
+  const isMultiPage = pesertaCount >= 15;
+  const isCompact1Page = !isMultiPage && pesertaCount >= 7;
+  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 11;
   const multiPageRepeatTopCm = Math.min(2.8, safeTopCm);
   const multiPageFirstExtraCm = Math.max(0, Math.round((safeTopCm - multiPageRepeatTopCm) * 10) / 10);
   const penandatangan = resolvePenandatangan(surat);
 
-  const bodyFontSize = isExtraCompact1Page ? '11pt' : isCompact1Page ? '11.5pt' : '12pt';
-  const bodyLineHeight = isExtraCompact1Page ? '1.3' : isCompact1Page ? '1.38' : '1.48';
-  const blockGapPx = isExtraCompact1Page ? '7px' : isCompact1Page ? '9px' : '12px';
-  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '5px' : '6px';
-  const cellPad = isExtraCompact1Page ? '3px 7px' : isCompact1Page ? '4px 8px' : '5.5px 9px';
-  const cellFontSize = isExtraCompact1Page ? '10.5pt' : isCompact1Page ? '11pt' : '11.5pt';
-  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '14px' : isCompact1Page ? '18px' : '26px';
-  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '62px' : isCompact1Page ? '68px' : '78px';
+  const bodyFontSize = isExtraCompact1Page ? '10.5pt' : isCompact1Page ? '11.5pt' : '12pt';
+  const bodyLineHeight = isExtraCompact1Page ? '1.22' : isCompact1Page ? '1.3' : '1.46';
+  const blockGapPx = isExtraCompact1Page ? '5px' : isCompact1Page ? '7px' : '12px';
+  const listItemGapPx = isExtraCompact1Page ? '2.5px' : isCompact1Page ? '3.5px' : '6px';
+  const cellPad = isExtraCompact1Page ? '2px 7px' : isCompact1Page ? '3px 8px' : '5px 9px';
+  const cellFontSize = isExtraCompact1Page ? '10pt' : isCompact1Page ? '11pt' : '11.5pt';
+  const cellLineHeight = isExtraCompact1Page ? '1.14' : isCompact1Page ? '1.18' : '1.25';
+  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '10px' : isCompact1Page ? '14px' : '24px';
+  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '52px' : isCompact1Page ? '62px' : '78px';
+  const ttdLineHeight = isExtraCompact1Page ? '1.25' : isCompact1Page ? '1.32' : '1.38';
 
   const pesertaRowsHtml = normalizedPeserta
     .map(
@@ -1816,7 +1818,7 @@ export function buildSuratPengantarLombaPrintHtml({
       padding-left: 4px;
     }
     .pl-table-wrap {
-      margin: ${isExtraCompact1Page ? '5px 0 6px' : isCompact1Page ? '7px 0 8px' : '9px 0 10px'};
+      margin: ${isExtraCompact1Page ? '4px 0 5px' : isCompact1Page ? '6px 0 6px' : '9px 0 10px'};
     }
     .pl-table {
       width: 100%;
@@ -1827,7 +1829,7 @@ export function buildSuratPengantarLombaPrintHtml({
       border: 1px solid #000000;
       padding: ${cellPad};
       font-size: ${cellFontSize};
-      line-height: ${isExtraCompact1Page ? '1.16' : '1.25'};
+      line-height: ${cellLineHeight};
       color: #000000;
       background: #ffffff;
     }
@@ -1849,7 +1851,7 @@ export function buildSuratPengantarLombaPrintHtml({
       min-width: 250px;
       text-align: left;
       color: #000000;
-      line-height: 1.38;
+      line-height: ${ttdLineHeight};
     }
     .pl-ttd-space {
       height: ${ttdSpaceHeight};
@@ -1865,7 +1867,7 @@ export function buildSuratPengantarLombaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${isMultiPage ? '0' : `${topCmStr}cm 1.8cm 1.0cm 1.8cm`};
+        padding: ${isMultiPage ? '0' : `${topCmStr}cm 1.8cm 0.8cm 1.8cm`};
       }
       ${isMultiPage ? `.pl-print-only { display: table-header-group; }
       tfoot.pl-print-only { display: table-footer-group; }
