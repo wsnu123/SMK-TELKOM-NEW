@@ -4925,59 +4925,25 @@ export function downloadTemplateSuratDoc(schema, customTemplate = null) {
   );
 }
 
+let persistentPrintIframe = null;
+
 /**
- * Top-level print helper with A4-sized off-screen iframe fallback.
- * Printing from a dedicated top-level window avoids Chromium's nested-iframe
- * shrink-to-fit scaling bug and ensures physical 1:1 pt/cm dimensions on paper.
+ * Reliable A4-sized off-screen iframe print helper.
+ * Uses physical 210mm x 297mm dimensions (avoiding 0x0 or wide-viewport Chrome
+ * shrink-to-fit bugs) and keeps the iframe mounted while the Print Preview
+ * dialog is open so interacting with "More settings" never force-closes it.
  */
 export function printHtmlViaIframe(html) {
   if (typeof document === 'undefined' || !html) return;
 
-  try {
-    const printWin = window.open('', '_blank', 'width=900,height=1050');
-    if (printWin && printWin.document) {
-      printWin.document.open();
-      printWin.document.write(html);
-      printWin.document.close();
-
-      let printed = false;
-      const runPrint = () => {
-        if (printed) return;
-        printed = true;
-        try {
-          printWin.focus();
-          printWin.print();
-        } catch {
-          // ignore
-        }
-      };
-
-      try {
-        printWin.addEventListener('afterprint', () => {
-          try {
-            printWin.close();
-          } catch {
-            // ignore
-          }
-        });
-      } catch {
-        // ignore
-      }
-
-      const waitFonts = printWin.document.fonts?.ready;
-      if (waitFonts && typeof waitFonts.then === 'function') {
-        waitFonts.then(() => setTimeout(runPrint, 180)).catch(() => setTimeout(runPrint, 250));
-      } else {
-        setTimeout(runPrint, 250);
-      }
-      setTimeout(runPrint, 900);
-      return;
-    }
-  } catch {
-    // Popup blocked — fall back to physical-sized off-screen iframe below
+  if (persistentPrintIframe && persistentPrintIframe.parentNode) {
+    persistentPrintIframe.parentNode.removeChild(persistentPrintIframe);
+    persistentPrintIframe = null;
   }
 
   const iframe = document.createElement('iframe');
+  iframe.id = 'smktel-print-frame';
+  iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
   iframe.style.left = '-9999px';
   iframe.style.top = '0';
@@ -4986,37 +4952,24 @@ export function printHtmlViaIframe(html) {
   iframe.style.border = '0';
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';
-  document.body.appendChild(iframe);
 
-  const doc = iframe.contentWindow?.document;
-  if (!doc) {
-    document.body.removeChild(iframe);
-    return;
-  }
-  doc.open();
-  doc.write(html);
-  doc.close();
-
-  const cleanup = () => {
-    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-  };
-
-  try {
-    iframe.contentWindow?.addEventListener('afterprint', () => {
-      setTimeout(cleanup, 300);
-    });
-  } catch {
-    // ignore
-  }
-
+  let printed = false;
   const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
     try {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
-    } finally {
-      setTimeout(cleanup, 60000);
+    } catch {
+      // ignore print errors
     }
   };
 
-  setTimeout(triggerPrint, 400);
+  iframe.onload = () => {
+    setTimeout(triggerPrint, 180);
+  };
+
+  persistentPrintIframe = iframe;
+  document.body.appendChild(iframe);
+  iframe.srcdoc = html;
 }
