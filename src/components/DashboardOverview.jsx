@@ -22,7 +22,9 @@ import {
   X,
 } from 'lucide-react';
 
-const HERO_EXECUTIVE_BG_IMG = '/src/assets/images/telkom_hero_executive_red_1796653532446.jpg';
+import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
+
+const HERO_EXECUTIVE_BG_IMG = heroExecutiveBgImg;
 const GEDUNG_UTAMA_IMG = '/assets/aistudio/image_0626e82d.png';
 
 function getStatusPillClass(status) {
@@ -221,7 +223,7 @@ export default function DashboardOverview({
     ).length;
 
     const pendingSertifikat = (sertifikatList || []).filter(
-      (s) => !s.status || s.status === 'Menunggu Verifikasi' || s.status === 'Menunggu'
+      (s) => !s.status_verifikasi || s.status_verifikasi === 'Menunggu Verifikasi' || s.status_verifikasi === 'Menunggu'
     ).length;
 
     if (pendingKeluar > 0) {
@@ -254,7 +256,16 @@ export default function DashboardOverview({
     if (Array.isArray(dataSiswaIndividuList) && dataSiswaIndividuList.length > 0) {
       return dataSiswaIndividuList.length;
     }
-    return (dataSiswaList || []).reduce((acc, r) => acc + Number(r?.jumlah || 0), 0);
+    return (dataSiswaList || []).reduce(
+      (acc, r) =>
+        acc +
+        Number(
+          r?.total_siswa ??
+            r?.total ??
+            (Number(r?.jumlah_l || 0) + Number(r?.jumlah_p || 0))
+        ),
+      0
+    );
   }, [dataSiswaIndividuList, dataSiswaList]);
 
   // Ringkasan semua tamu eksternal (Tamu Umum, Siswa & Alumni, Mahasiswa) beserta no. HP & keperluan

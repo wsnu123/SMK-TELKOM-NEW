@@ -691,7 +691,20 @@ export default function PermohonanTamuAdminView({
 
     return {
       verifikasi_kelulusan: verifikasiKelulusan,
-      detail_isian: JSON.stringify([...baseItems, ...updatedSyaratItems]).slice(0, 5950),
+      detail_isian: (() => {
+        const combined = [...baseItems, ...updatedSyaratItems];
+        let serialized = JSON.stringify(combined);
+        if (serialized.length <= 5950) return serialized;
+        const trimmed = combined.map((it) => ({
+          ...it,
+          value: typeof it.value === 'string' && it.value.length > 350 ? `${it.value.slice(0, 347)}...` : it.value,
+        }));
+        while (trimmed.length > 1 && JSON.stringify(trimmed).length > 5950) {
+          trimmed.shift();
+        }
+        serialized = JSON.stringify(trimmed);
+        return serialized.length <= 5950 ? serialized : '[]';
+      })(),
     };
   };
 

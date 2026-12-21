@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-const HERO_EXECUTIVE_BG_IMG = '/src/assets/images/telkom_hero_executive_red_1796653532446.jpg';
+import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
+
+const HERO_EXECUTIVE_BG_IMG = heroExecutiveBgImg;
 const REAL_GATE_PHOTO = '/assets/aistudio/image_0f326952.png';
 
 export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {

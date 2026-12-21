@@ -721,8 +721,11 @@ export default function Dashboard({
     [canManageCrud, rekapArsipList, showToast, markPendingDelete, clearPendingDelete]
   );
 
-  // Nomor urut & pratinjau otomatis
-  const suggestedNoUrutKeluar = useMemo(() => getNextNoUrut(suratKeluarList), [suratKeluarList]);
+  // Nomor urut & pratinjau otomatis (gabungkan seluruh koleksi surat keluar agar nomor tidak pernah bentrok)
+  const suggestedNoUrutKeluar = useMemo(
+    () => getNextNoUrut([...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList]),
+    [suratKeluarList, pengantarLombaList, dispenSiswaList]
+  );
   const suggestedNoUrutMasuk = useMemo(() => getNextNoUrut(suratMasukList), [suratMasukList]);
 
   const nextAutoNomorKeluar = useMemo(() => {
@@ -1115,7 +1118,8 @@ export default function Dashboard({
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
     const target = deleteTarget;
     const isMasuk = target.mode === 'masuk';
     const colName = isMasuk ? 'surat_masuk' : 'surat_keluar';
@@ -1139,6 +1143,8 @@ export default function Dashboard({
       clearPendingDelete(colName, targetId);
       setList(snapshot);
       showToast('error', error?.message || 'Gagal menghapus data agenda.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -2429,6 +2435,7 @@ export default function Dashboard({
   };
 
   const handleCreateGuru = async (payload) => {
+    mutationEpochRef.current += 1;
     try {
       const saved = await createCollectionItem('data_guru', {
         no: dataGuruList.length + 1,
@@ -2436,32 +2443,40 @@ export default function Dashboard({
       });
       if (saved) setDataGuruList((prev) => [...prev, saved]);
       showToast('success', `Data guru "${payload.nama}" berhasil ditambahkan.`);
+      return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal menambah data guru.');
+      throw error;
     }
   };
 
   const handleUpdateGuru = async (target, payload) => {
+    mutationEpochRef.current += 1;
     try {
       const saved = await updateCollectionItem('data_guru', target.id, payload);
       if (saved) setDataGuruList((prev) => prev.map((g) => (g.id === saved.id ? saved : g)));
       showToast('success', `Data guru "${payload.nama}" berhasil diperbarui.`);
+      return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal mengubah data guru.');
+      throw error;
     }
   };
 
   const handleDeleteGuru = async (target) => {
+    mutationEpochRef.current += 1;
     try {
       await deleteCollectionItem('data_guru', target.id);
       setDataGuruList((prev) => prev.filter((g) => g.id !== target.id));
       showToast('success', `Data guru "${target.nama}" telah dihapus.`);
     } catch (error) {
       showToast('error', error?.message || 'Gagal menghapus data guru.');
+      throw error;
     }
   };
 
   const handleCreateSertifikat = async (payload) => {
+    mutationEpochRef.current += 1;
     try {
       const saved = await createCollectionItem('sertifikat_guru', {
         ...payload,
@@ -2471,14 +2486,17 @@ export default function Dashboard({
       });
       if (saved) setSertifikatList((prev) => [saved, ...prev]);
       showToast('success', `Sertifikat "${payload.nama_pelatihan}" berhasil disimpan.`);
+      return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal menyimpan sertifikat.');
+      throw error;
     }
   };
 
   const handleUpdateSertifikat = async (id, payload) => {
     const existing = sertifikatList.find((s) => s.id === id);
     if (!existing) return;
+    mutationEpochRef.current += 1;
     const updatedStatus = canManageCrud ? existing.status_verifikasi : 'Menunggu Verifikasi';
     try {
       const saved = await updateCollectionItem('sertifikat_guru', id, {
@@ -2487,8 +2505,10 @@ export default function Dashboard({
       });
       if (saved) setSertifikatList((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
       showToast('success', `Data sertifikat "${payload.nama_pelatihan}" berhasil diperbarui.`);
+      return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal memperbarui sertifikat.');
+      throw error;
     }
   };
 
@@ -2497,6 +2517,7 @@ export default function Dashboard({
       showToast('error', 'Hanya Petugas Administrasi yang berwenang memverifikasi sertifikat.');
       return;
     }
+    mutationEpochRef.current += 1;
     try {
       const saved = await updateCollectionItem('sertifikat_guru', id, {
         status_verifikasi,
@@ -2506,8 +2527,10 @@ export default function Dashboard({
       });
       if (saved) setSertifikatList((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
       showToast('success', `Status sertifikat diperbarui menjadi "${status_verifikasi}".`);
+      return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal memverifikasi sertifikat.');
+      throw error;
     }
   };
 
@@ -3598,6 +3621,8 @@ export default function Dashboard({
                 section="surat-masuk"
                 tickets={guestTickets}
                 suratMasukList={suratMasukList}
+                pegawaiList={adminList}
+                existingNomorList={[...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList]}
                 loading={loading}
                 onUpdateTicket={handleUpdateGuestTicket}
                 onDeleteTicket={handleDeleteGuestTicket}
@@ -3728,7 +3753,6 @@ export default function Dashboard({
           aria-labelledby="delete-modal-title"
           onKeyDown={(e) => {
             if (e.key === 'Escape' && !isDeleting) setDeleteTarget(null);
-            if (e.key === 'Enter' && !isDeleting) handleConfirmDelete();
           }}
           onClick={() => {
             if (!isDeleting) setDeleteTarget(null);

@@ -461,7 +461,10 @@ async function readCollectionsFromRedis(
   if (!res.ok) {
     throw new Error(`Upstash Redis read failed (HTTP ${res.status})`);
   }
-  const data = (await res.json()) as Array<{ result?: Array<string | null> }>;
+  const data = (await res.json()) as Array<{ result?: Array<string | null>; error?: string }>;
+  if (data?.[0]?.error) {
+    throw new Error(`Upstash Redis read command error: ${data[0].error}`);
+  }
   const values = Array.isArray(data?.[0]?.result) ? data[0].result : [];
   names.forEach((name, idx) => {
     const raw = values[idx];
@@ -499,6 +502,11 @@ async function writeCollectionsToRedis(
   });
   if (!res.ok) {
     throw new Error(`Upstash Redis write failed (HTTP ${res.status})`);
+  }
+  const results = (await res.json().catch(() => [])) as Array<{ error?: string }>;
+  const failedCmd = Array.isArray(results) ? results.find((r) => r && r.error) : null;
+  if (failedCmd?.error) {
+    throw new Error(`Upstash Redis write command error: ${failedCmd.error}`);
   }
   const now = Date.now();
   entries.forEach(({ col }) => cloudLastSyncAt.set(col, now));
@@ -710,10 +718,27 @@ export async function syncCollectionsFromCloud(
   if (backend === 'blob' && Date.now() < blobSuspendedUntil) return;
 
   const state = getDbState();
-  const requested =
-    collections && collections.length > 0
-      ? Array.from(new Set(collections))
-      : ALL_COLLECTION_LIST;
+  const requestedSet = new Set<CollectionName>(
+    collections && collections.length > 0 ? collections : ALL_COLLECTION_LIST
+  );
+  // Keep rekap_arsip consistent: whenever any rekap source or rekap_arsip is synced,
+  // sync all 5 source collections + rekap_arsip together so cold serverless instances never mark unsynced sources as deleted.
+  let needsFullRekapGroup = requestedSet.has('rekap_arsip');
+  if (!needsFullRekapGroup) {
+    for (const col of requestedSet) {
+      if (REKAP_SOURCE_COLLECTIONS.has(col)) {
+        needsFullRekapGroup = true;
+        break;
+      }
+    }
+  }
+  if (needsFullRekapGroup) {
+    for (const srcCol of REKAP_SOURCE_COLLECTIONS) {
+      requestedSet.add(srcCol);
+    }
+    requestedSet.add('rekap_arsip');
+  }
+  const requested = Array.from(requestedSet);
 
   const now = Date.now();
   const toFetch = requested.filter((col) => {
@@ -754,8 +779,12 @@ export async function syncCollectionsFromCloud(
     if (rows === null) continue;
 
     if (col === 'pegawai') {
-      const { list: mergedPegawai } = mergeDefaultPegawai(rows);
-      state.collections.pegawai = mergedPegawai as StoredRecord[];
+      if (rows.length === 0) {
+        const { list: mergedPegawai } = mergeDefaultPegawai(rows);
+        state.collections.pegawai = mergedPegawai as StoredRecord[];
+      } else {
+        state.collections.pegawai = rows;
+      }
     } else if (col === 'data_guru') {
       const { list: mergedGuru, changed: guruChanged } = mergeSeedDataGuru(rows);
       state.collections.data_guru = mergedGuru as StoredRecord[];
@@ -813,26 +842,33 @@ export async function flushCollectionsToCloud(collections: CollectionName[]): Pr
     rows: state.collections[col] || [],
   }));
 
-  if (backend === 'postgres') {
-    await writeCollectionsToPostgres(entries);
-    return;
-  }
-  if (backend === 'redis') {
-    await writeCollectionsToRedis(entries);
-    return;
-  }
-
-  if (Date.now() < blobSuspendedUntil) {
-    if (process.env.VERCEL) {
-      throw new StorageUnavailableError(
-        'Penyimpanan cloud Vercel Blob terkena limit kuota gratis (suspended). Hubungkan database Neon Postgres gratis di Vercel Storage agar perubahan & penghapusan tersimpan permanen.'
-      );
+  try {
+    if (backend === 'postgres') {
+      await writeCollectionsToPostgres(entries);
+      return;
     }
-    persistState(state);
-    return;
-  }
+    if (backend === 'redis') {
+      await writeCollectionsToRedis(entries);
+      return;
+    }
 
-  await Promise.all(entries.map(({ col, rows }) => writeCollectionToBlob(col, rows)));
+    if (Date.now() < blobSuspendedUntil) {
+      if (process.env.VERCEL) {
+        throw new StorageUnavailableError(
+          'Penyimpanan cloud Vercel Blob terkena limit kuota gratis (suspended). Hubungkan database Neon Postgres gratis di Vercel Storage agar perubahan & penghapusan tersimpan permanen.'
+        );
+      }
+      persistState(state);
+      return;
+    }
+
+    await Promise.all(entries.map(({ col, rows }) => writeCollectionToBlob(col, rows)));
+  } catch (err) {
+    for (const { col } of entries) {
+      cloudLastSyncAt.delete(col);
+    }
+    throw err;
+  }
 }
 
 // ==================== IN-MEMORY CRUD OPERATIONS ====================
@@ -856,6 +892,11 @@ export function setCollection(
   nextRows: StoredRecord[],
   { broadcast = true } = {}
 ): StoredRecord[] {
+  if (process.env.VERCEL && getActiveCloudStorageKind() === 'local') {
+    throw new StorageUnavailableError(
+      'Belum ada database cloud (Neon Postgres / Upstash Redis) yang terhubung di Vercel. Perubahan tidak dapat disimpan permanen.'
+    );
+  }
   const state = getDbState();
   state.collections[name] = nextRows;
   const rekapChanged = REKAP_SOURCE_COLLECTIONS.has(name) ? syncRekapArsipState(state) : false;

@@ -365,6 +365,7 @@ export default function PublicPortal({
     };
 
     let syncedToServer = false;
+    let syncErrorMessage = '';
     let savedEntry = {
       id: kodeTiket,
       ...privatePayload,
@@ -378,12 +379,13 @@ export default function PublicPortal({
         syncedToServer = true;
       }
     } catch (err) {
+      syncErrorMessage = err?.message || 'Koneksi ke server terputus. Silakan coba kirim ulang.';
       console.warn('Gagal mengirim ke server publik, menyimpan salinan lokal:', err);
     }
 
     saveLocalTicket(savedEntry);
 
-    return { ...savedEntry, syncedToCloud: syncedToServer };
+    return { ...savedEntry, syncedToCloud: syncedToServer, syncErrorMessage };
   };
 
   const handleDynamicFormSubmit = async (payload) => {
@@ -665,19 +667,43 @@ export default function PublicPortal({
 
   const renderReceiptBanner = () => {
     if (!submittedReceipt) return null;
+    const isSynced = submittedReceipt.syncedToCloud !== false;
     return (
-      <div className="bg-white rounded-2xl border-2 border-emerald-200 shadow-sm overflow-hidden">
-        <div className="bg-emerald-50/90 px-5 py-4 border-b border-emerald-200/80 flex flex-wrap items-center justify-between gap-3">
+      <div
+        className={`bg-white rounded-2xl border-2 shadow-sm overflow-hidden ${
+          isSynced ? 'border-emerald-200' : 'border-amber-300'
+        }`}
+      >
+        <div
+          className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${
+            isSynced
+              ? 'bg-emerald-50/90 border-emerald-200/80'
+              : 'bg-amber-50 border-amber-200/90'
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+            <div
+              className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 ${
+                isSynced ? 'bg-emerald-600' : 'bg-amber-600'
+              }`}
+            >
+              {isSynced ? (
+                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="w-5 h-5" aria-hidden="true" />
+              )}
             </div>
             <div>
               <h3 className="font-display text-base font-bold text-zinc-900">
-                Permohonan Berhasil Dikirim
+                {isSynced
+                  ? 'Permohonan Berhasil Dikirim'
+                  : 'Gagal Mengirim ke Server Tata Usaha'}
               </h3>
-              <p className="text-xs text-zinc-600">
-                Simpan kode tiket berikut untuk memantau status verifikasi dari Tata Usaha.
+              <p className="text-xs text-zinc-700">
+                {isSynced
+                  ? 'Simpan kode tiket berikut untuk memantau status verifikasi dari Tata Usaha.'
+                  : submittedReceipt.syncErrorMessage ||
+                    'Data baru tersimpan sementara di browser ini dan BELUM masuk ke server Tata Usaha. Silakan cek koneksi lalu ajukan ulang.'}
               </p>
             </div>
           </div>
@@ -764,7 +790,7 @@ export default function PublicPortal({
             <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
               <p className="text-zinc-500">Unit Tujuan</p>
               <p className="font-semibold text-zinc-900 mt-0.5">
-                {submittedReceipt.unit_tujuan.split('/')[0]}
+                {String(submittedReceipt.unit_tujuan || '-').split('/')[0]}
               </p>
             </div>
           </div>

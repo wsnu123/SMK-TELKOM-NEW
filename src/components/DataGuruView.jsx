@@ -183,7 +183,7 @@ export default function DataGuruView({
     setModalOpen(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
     if (form.nama.trim().length < 2) {
@@ -228,12 +228,16 @@ export default function DataGuruView({
       type_profesional: form.type_profesional.trim(),
     };
 
-    if (editingItem) {
-      onUpdateGuru(editingItem, payload);
-    } else {
-      onCreateGuru(payload);
+    try {
+      if (editingItem) {
+        await onUpdateGuru(editingItem, payload);
+      } else {
+        await onCreateGuru(payload);
+      }
+      setModalOpen(false);
+    } catch {
+      // Keep modal open so user does not lose edits on error
     }
-    setModalOpen(false);
   };
 
   const handleExportCsv = () => {

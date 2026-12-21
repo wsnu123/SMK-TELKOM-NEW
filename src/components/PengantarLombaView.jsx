@@ -449,7 +449,7 @@ export default function PengantarLombaView({
           : js
           ? `${jm.replace(':', '.')} - ${js.replace(':', '.')} WIB`
           : `${jm.replace(':', '.')} WIB s.d. Selesai`
-        : String(form.waktu_kegiatan || '').trim();
+        : '';
 
       const payload = formatSuratRecord({
         jenis_template: 'pengantar_lomba',

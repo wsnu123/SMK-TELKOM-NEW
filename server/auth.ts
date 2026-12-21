@@ -40,6 +40,12 @@ function loadOrCreateSessionSecret(): string {
   const envSecret = String(process.env.SESSION_SECRET || '').trim();
   if (envSecret.length >= 32) return envSecret;
 
+  if (process.env.VERCEL) {
+    console.error(
+      '[SECURITY] SESSION_SECRET belum dikonfigurasi (min. 32 karakter) di Vercel Environment Variables! Sesi login dapat terputus antar instance serverless.'
+    );
+  }
+
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -148,7 +154,13 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
   }
   return out;
 }
@@ -282,13 +294,17 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
   syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 5000 })
     .catch((err) => console.warn('Sync pegawai pada requireAuth gagal:', err))
     .finally(() => {
-      const sessionUser = resolveSessionUser(req);
-      if (!sessionUser) {
-        res.status(401).json({ error: 'Sesi login telah berakhir. Silakan masuk kembali.' });
-        return;
+      try {
+        const sessionUser = resolveSessionUser(req);
+        if (!sessionUser) {
+          res.status(401).json({ error: 'Sesi login telah berakhir. Silakan masuk kembali.' });
+          return;
+        }
+        req.user = sessionUser;
+        next();
+      } catch (err) {
+        next(err);
       }
-      req.user = sessionUser;
-      next();
     });
 }
 

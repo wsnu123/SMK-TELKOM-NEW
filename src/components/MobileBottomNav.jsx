@@ -26,7 +26,7 @@ export default function MobileBottomNav({
   const otherAdminBadge =
     Number(notifBadges.suratMasuk || 0) +
     Number(notifBadges.disposisi || 0) +
-    Number(notifBadges.booking || 0) +
+    Number(notifBadges.bookingFasilitas || 0) +
     Number(notifBadges.sertifikat || 0) +
     Number(notifBadges.pengantarLomba || 0) +
     Number(notifBadges.dispenSiswa || 0);
@@ -80,7 +80,7 @@ export default function MobileBottomNav({
         id: 'permintaan-surat',
         label: 'Permintaan',
         Icon: FileText,
-        badge: notifBadges.permintaanSurat || 0,
+        badge: notifBadges.permohonanTamu || 0,
       },
       { id: '__menu__', label: 'Menu', Icon: Menu, badge: otherAdminBadge },
     ];

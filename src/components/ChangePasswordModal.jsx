@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -20,9 +20,19 @@ export default function ChangePasswordModal({ isOpen, onClose, user, onChangePas
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const onCloseRef = useRef(onClose);
+  const submittingRef = useRef(submitting);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    submittingRef.current = submitting;
+  }, [submitting]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
@@ -31,15 +41,18 @@ export default function ChangePasswordModal({ isOpen, onClose, user, onChangePas
     setShowConfirm(false);
     setErrorMsg('');
     setSuccessMsg('');
+  }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !submitting) {
-        onClose();
+      if (e.key === 'Escape' && !submittingRef.current) {
+        onCloseRef.current?.();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, submitting]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

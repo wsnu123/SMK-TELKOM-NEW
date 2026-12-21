@@ -388,9 +388,9 @@ export default function DispenSiswaView({
     if (!hasDate) {
       next.tanggal_kegiatan = 'Tanggal mulai kegiatan wajib dipilih.';
     }
-    const hasWaktu = Boolean(String(form.jam_mulai || '').trim()) || form.waktu_kegiatan.trim().length >= 2;
+    const hasWaktu = Boolean(String(form.jam_mulai || '').trim());
     if (!hasWaktu) {
-      next.waktu_kegiatan = 'Waktu kegiatan wajib diisi.';
+      next.waktu_kegiatan = 'Jam mulai kegiatan wajib diisi.';
     }
     if (form.tempat_kegiatan.trim().length < 2) {
       next.tempat_kegiatan = 'Tempat kegiatan wajib diisi.';

@@ -178,6 +178,13 @@ export async function handleFileUpload(req: Request, res: Response) {
         fs.writeFileSync(targetPath, body, { mode: 0o600 });
       }
     } else {
+      if (process.env.VERCEL) {
+        res.status(503).json({
+          error:
+            'Penyimpanan lampiran permanen belum dikonfigurasi di Vercel. Hubungkan Neon Postgres atau Vercel Blob di Vercel Storage.',
+        });
+        return;
+      }
       ensureUploadsDir();
       const targetPath = path.resolve(UPLOADS_DIR, storedFilename);
       if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {

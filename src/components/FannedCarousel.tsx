@@ -11,27 +11,33 @@ export interface ShowcaseSlide {
   imagePosition?: string;
 }
 
+import labSoftwareImg from '../assets/images/lab_software_rpl_1796614338025.jpg';
+import studioGameDevImg from '../assets/images/studio_game_dev_1796614337868.jpg';
+import heroTelkomCampusImg from '../assets/images/hero_telkom_campus_1796614336155.jpg';
+import labNetworkImg from '../assets/images/lab_network_telecom_1796614338692.jpg';
+import hubTechnopreneurImg from '../assets/images/hub_technopreneur_1796614340084.jpg';
+
 const SLIDES: ShowcaseSlide[] = [
   {
     id: 'slide-1',
     index: '01',
     title: 'Sorotan Utama 01',
     subtitle: 'Kategori · Slot Visual Pertama',
-    image: '/src/assets/images/lab_software_rpl_1796614338025.jpg',
+    image: labSoftwareImg,
   },
   {
     id: 'slide-2',
     index: '02',
     title: 'Sorotan Utama 02',
     subtitle: 'Kategori · Slot Visual Kedua',
-    image: '/src/assets/images/studio_game_dev_1796614337868.jpg',
+    image: studioGameDevImg,
   },
   {
     id: 'slide-3',
     index: '03',
     title: 'Sorotan Utama 03',
     subtitle: 'Kategori · Slot Visual Tengah',
-    image: '/src/assets/images/hero_telkom_campus_1796614336155.jpg',
+    image: heroTelkomCampusImg,
     imagePosition: 'object-[84%_50%] scale-110',
   },
   {
@@ -39,14 +45,14 @@ const SLIDES: ShowcaseSlide[] = [
     index: '04',
     title: 'Sorotan Utama 04',
     subtitle: 'Kategori · Slot Visual Keempat',
-    image: '/src/assets/images/lab_network_telecom_1796614338692.jpg',
+    image: labNetworkImg,
   },
   {
     id: 'slide-5',
     index: '05',
     title: 'Sorotan Utama 05',
     subtitle: 'Kategori · Slot Visual Kelima',
-    image: '/src/assets/images/hub_technopreneur_1796614340084.jpg',
+    image: hubTechnopreneurImg,
   },
 ];
 

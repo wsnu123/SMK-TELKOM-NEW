@@ -535,7 +535,19 @@ export default function DynamicLayananForm({
         unit_tujuan: selectedSchema.unit_tujuan,
         nomor_surat_tamu: finalAutoNomor.slice(0, 120),
         perihal,
-        detail_isian: JSON.stringify(detailItems).slice(0, 5950),
+        detail_isian: (() => {
+          let serialized = JSON.stringify(detailItems);
+          if (serialized.length <= 5950) return serialized;
+          const trimmed = detailItems.map((it) => ({
+            ...it,
+            value: typeof it.value === 'string' && it.value.length > 350 ? `${it.value.slice(0, 347)}...` : it.value,
+          }));
+          while (trimmed.length > 1 && JSON.stringify(trimmed).length > 5950) {
+            trimmed.pop();
+          }
+          serialized = JSON.stringify(trimmed);
+          return serialized.length <= 5950 ? serialized : '[]';
+        })(),
         berkas_nama: uploadedFile?.name || null,
         berkas_tipe: uploadedFile?.type || null,
         berkas_url: uploadedFile?.dataUrl || null,

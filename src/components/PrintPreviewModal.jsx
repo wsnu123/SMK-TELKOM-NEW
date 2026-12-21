@@ -197,9 +197,17 @@ export default function PrintPreviewModal({
     };
   }, [suratContext, signatory, judulSurat, isKartuSyaratIjazah, kartuBlankoMode, kartuCopies, kartuVerif]);
 
+  const canEditSignatory = Boolean(suratContext?.surat && suratContext?.mode !== 'masuk');
+  const effectivePaperSize = isKartuSyaratIjazah || !canEditSignatory ? DEFAULT_PAPER_SIZE : paperSize;
+  const effectiveFontScale = isKartuSyaratIjazah || !canEditSignatory ? DEFAULT_PRINT_FONT_SCALE : fontScale;
+
   const effectiveHtml = useMemo(() => {
     if (!effectiveSuratPayload) {
-      return applyPrintLayoutEnhancements(html, { paperSize, fontScale, forWord: false });
+      return applyPrintLayoutEnhancements(html, {
+        paperSize: effectivePaperSize,
+        fontScale: effectiveFontScale,
+        forWord: false,
+      });
     }
     return buildSuratResmiPrintHtml({
       surat: effectiveSuratPayload,
@@ -207,14 +215,18 @@ export default function PrintPreviewModal({
       qrSvg: suratContext.qrSvg || '',
       kopTopCm,
       showKopGuide: true,
-      fontScale,
-      paperSize,
+      fontScale: effectiveFontScale,
+      paperSize: effectivePaperSize,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale, paperSize]);
+  }, [html, effectiveSuratPayload, suratContext, kopTopCm, effectiveFontScale, effectivePaperSize]);
 
   const printReadyHtml = useMemo(() => {
     if (!effectiveSuratPayload) {
-      return applyPrintLayoutEnhancements(html, { paperSize, fontScale, forWord: false });
+      return applyPrintLayoutEnhancements(html, {
+        paperSize: effectivePaperSize,
+        fontScale: effectiveFontScale,
+        forWord: false,
+      });
     }
     return buildSuratResmiPrintHtml({
       surat: effectiveSuratPayload,
@@ -222,14 +234,12 @@ export default function PrintPreviewModal({
       qrSvg: suratContext.qrSvg || '',
       kopTopCm,
       showKopGuide: false,
-      fontScale,
-      paperSize,
+      fontScale: effectiveFontScale,
+      paperSize: effectivePaperSize,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale, paperSize]);
+  }, [html, effectiveSuratPayload, suratContext, kopTopCm, effectiveFontScale, effectivePaperSize]);
 
   if (!open) return null;
-
-  const canEditSignatory = Boolean(suratContext?.surat && suratContext?.mode !== 'masuk');
   const isPengantarLombaTemplate = Boolean(
     suratContext?.mode === 'pengantar_lomba' ||
       suratContext?.surat?.jenis_template === 'pengantar_lomba' ||
@@ -255,7 +265,7 @@ export default function PrintPreviewModal({
   );
 
   const handlePrint = () => {
-    printHtmlViaIframe(printReadyHtml, { paperSize });
+    printHtmlViaIframe(printReadyHtml, { paperSize: effectivePaperSize });
   };
 
   const handleDownloadWord = async () => {
@@ -321,10 +331,14 @@ export default function PrintPreviewModal({
           kopTopCm,
           showKopGuide: false,
           forWord: true,
-          fontScale,
-          paperSize,
+          fontScale: effectiveFontScale,
+          paperSize: effectivePaperSize,
         })
-      : printReadyHtml;
+      : applyPrintLayoutEnhancements(html, {
+          paperSize: effectivePaperSize,
+          fontScale: effectiveFontScale,
+          forWord: true,
+        });
     downloadHtmlAsWordDoc(wordHtml, `${safeName}.doc`);
   };
 

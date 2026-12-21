@@ -986,11 +986,16 @@ export default function SuratKeluarPengajuanView({
       ? item.unit_pengirim
       : UNIT_OPTIONS[0];
     const dateForNomor = item.tgl_kegiatan || item.tgl_surat || getTodayIso();
-    const autoSuggested = generateAutoNomorSurat(
-      item.no_urut || suggestedNoUrutKeluar,
-      unitForNomor,
-      dateForNomor
-    );
+    const combinedOutgoing = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
+    const autoSuggested = ensureUniqueSequentialSurat({
+      mode: 'keluar',
+      unit: unitForNomor,
+      tglSurat: dateForNomor,
+      desiredNoUrut: item.no_urut || suggestedNoUrutKeluar,
+      desiredNomorSurat: item.nomor_surat || '',
+      existingList: combinedOutgoing,
+      excludeId: item.id || null,
+    }).nomor_surat;
     const parsedWaktu = parseWaktuFields(item);
 
     setProcessTarget(item);
@@ -1020,11 +1025,16 @@ export default function SuratKeluarPengajuanView({
       processTglKegiatan ||
       processTarget.tgl_surat ||
       getTodayIso();
-    const autoSuggested = generateAutoNomorSurat(
-      processTarget.no_urut || suggestedNoUrutKeluar,
-      unitForNomor,
-      dateForNomor
-    );
+    const combinedOutgoing = [...suratKeluarList, ...pengantarLombaList, ...dispenSiswaList];
+    const autoSuggested = ensureUniqueSequentialSurat({
+      mode: 'keluar',
+      unit: unitForNomor,
+      tglSurat: dateForNomor,
+      desiredNoUrut: processTarget.no_urut || suggestedNoUrutKeluar,
+      desiredNomorSurat: '',
+      existingList: combinedOutgoing,
+      excludeId: processTarget.id || null,
+    }).nomor_surat;
     setProcessNomor(autoSuggested);
     setProcessError('');
   };

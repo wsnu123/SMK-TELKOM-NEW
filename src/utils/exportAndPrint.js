@@ -1407,10 +1407,20 @@ export function applyPrintLayoutEnhancements(
   }
 
   // Lock exact physical page dimensions (A4 or F4/Folio) with zero browser double-margins
-  out = out.replace(
-    /@page\s*\{\s*margin:\s*0;\s*\}/i,
-    `@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: 0; }`
-  );
+  const isLandscapeDoc =
+    /@page\s*\{\s*size:\s*(?:A4\s+)?landscape/i.test(out) ||
+    /class="[^"]*\bpage-sheet\b[^"]*\blandscape\b/i.test(out);
+  if (isLandscapeDoc) {
+    out = out.replace(
+      /@page\s*\{\s*size:\s*(?:A4\s+)?landscape;\s*margin:\s*0;\s*\}/i,
+      `@page { size: ${paper.heightMm}mm ${paper.widthMm}mm; margin: 0; }`
+    );
+  } else {
+    out = out.replace(
+      /@page\s*\{\s*margin:\s*0;\s*\}/i,
+      `@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: 0; }`
+    );
+  }
   // Sync preview sheet canvas dimensions with selected paper
   out = out.replace(
     /width:\s*210mm;\s*min-height:\s*297mm;/gi,
@@ -2198,6 +2208,8 @@ export function buildSuratDispenSiswaPrintHtml({
 
   const isDenseTable = normalizedPeserta.length > 8;
   const isMultiPage = normalizedPeserta.length >= 15;
+  const multiPageRepeatTopCm = Math.min(2.8, safeTopCm);
+  const multiPageFirstExtraCm = Math.max(0, Math.round((safeTopCm - multiPageRepeatTopCm) * 10) / 10);
   const penandatangan = resolvePenandatangan(surat);
 
   const pesertaRowsHtml = normalizedPeserta
@@ -2333,6 +2345,17 @@ export function buildSuratDispenSiswaPrintHtml({
       font-weight: 700;
       ${forWord ? "text-decoration: underline;" : "display: inline-block; border-bottom: 1.25px solid #000000; padding-bottom: 1.5px; margin-bottom: 2px; line-height: 1.15; text-decoration: none;"}
     }
+    .ds-print-frame {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .ds-print-frame > tbody > tr > td.ds-print-content {
+      padding: 0;
+      vertical-align: top;
+    }
+    .ds-print-only {
+      display: none;
+    }
     @media print {
       body { background: #ffffff; }
       .page-sheet {
@@ -2340,8 +2363,13 @@ export function buildSuratDispenSiswaPrintHtml({
         min-height: auto;
         margin: 0;
         box-shadow: none;
-        padding: ${topCmStr}cm 1.9cm 1.2cm 1.9cm;
+        padding: ${isMultiPage ? '0' : `${topCmStr}cm 1.9cm 1.2cm 1.9cm`};
       }
+      ${isMultiPage ? `.ds-print-only { display: table-header-group; }
+      tfoot.ds-print-only { display: table-footer-group; }
+      .ds-print-top-spacer { height: ${multiPageRepeatTopCm.toFixed(1)}cm; padding: 0; border: none; }
+      .ds-print-bottom-spacer { height: 1.5cm; padding: 0; border: none; }
+      .ds-print-frame > tbody > tr > td.ds-print-content { padding: ${multiPageFirstExtraCm.toFixed(1)}cm 1.9cm 0 1.9cm; }` : ''}
       .kop-guide { display: none !important; }
     }
   </style>
@@ -2349,6 +2377,7 @@ export function buildSuratDispenSiswaPrintHtml({
 <body${isMultiPage ? ' data-smktel-multipage="true"' : ''}>
   <div class="page-sheet WordSection1">
     ${kopGuideHtml}
+    ${isMultiPage && !forWord ? `<table class="ds-print-frame"><thead class="ds-print-only"><tr><td class="ds-print-top-spacer"></td></tr></thead><tbody><tr><td class="ds-print-content">` : ''}
 
     <table class="ds-meta">
       <tr>
@@ -2428,6 +2457,7 @@ export function buildSuratDispenSiswaPrintHtml({
         <div>NIP. ${escapeHtml(penandatangan.nip)}</div>
       </div>
     </div>
+    ${isMultiPage && !forWord ? `</td></tr></tbody><tfoot class="ds-print-only"><tr><td class="ds-print-bottom-spacer"></td></tr></tfoot></table>` : ''}
   </div>
 </body>
 </html>`;
@@ -4920,7 +4950,7 @@ export function buildReportPrintHtml({
     @page { size: landscape; margin: 0; }
   </style>
 </head>
-<body>
+<body data-smktel-multipage="true">
   <div class="page-sheet landscape">
     ${buildKopHeaderHtml()}
     <div class="doc-title">
@@ -4931,7 +4961,7 @@ export function buildReportPrintHtml({
     <table class="box-table">
       <thead>${headerRow}</thead>
       <tbody>
-        ${bodyRows || `<tr><td colspan="8" style="text-align:center;padding:18px;color:#71717a;">Tidak ada data pada filter bulan dan unit yang dipilih.</td></tr>`}
+        ${bodyRows || `<tr><td colspan="${type === 'keluar' ? 7 : 8}" style="text-align:center;padding:18px;color:#71717a;">Tidak ada data pada filter bulan dan unit yang dipilih.</td></tr>`}
       </tbody>
     </table>
 
@@ -5050,6 +5080,7 @@ export function buildTemplateSuratDocHtml(schema) {
         waktu_kegiatan: 'Pukul 08.00 WIB s.d selesai',
         tempat_kegiatan: 'Ruang D.1.2, C. 1.1, B. 1.4 SMK Telkom Purwokerto',
       },
+      forWord: true,
     });
   }
 
@@ -5165,6 +5196,11 @@ export function printHtmlViaIframe(html, { paperSize = DEFAULT_PAPER_SIZE } = {}
   if (typeof document === 'undefined' || !html) return;
 
   const paper = resolvePaperSize(paperSize);
+  const isLandscape =
+    /@page\s*\{\s*size:\s*(?:A4\s+)?landscape/i.test(html) ||
+    /class="[^"]*\bpage-sheet\b[^"]*\blandscape\b/i.test(html);
+  const frameWidthMm = isLandscape ? paper.heightMm : paper.widthMm;
+  const frameHeightMm = isLandscape ? paper.widthMm : paper.heightMm;
 
   if (persistentPrintIframe && persistentPrintIframe.parentNode) {
     persistentPrintIframe.parentNode.removeChild(persistentPrintIframe);
@@ -5177,8 +5213,8 @@ export function printHtmlViaIframe(html, { paperSize = DEFAULT_PAPER_SIZE } = {}
   iframe.style.position = 'fixed';
   iframe.style.left = '-9999px';
   iframe.style.top = '0';
-  iframe.style.width = `${paper.widthMm}mm`;
-  iframe.style.height = `${paper.heightMm}mm`;
+  iframe.style.width = `${frameWidthMm}mm`;
+  iframe.style.height = `${frameHeightMm}mm`;
   iframe.style.border = '0';
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';

@@ -2,9 +2,11 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
 import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { createApiRouter, createUploadRouter } from './apiRoutes.js';
+import { csrfProtection } from './auth.js';
 import { DATA_DIR } from './store.js';
 
 const SYSTEM_INSTRUCTION = `Anda adalah Asisten Virtual AI resmi SMK Telkom Purwokerto (Stematel AI) untuk Sistem Administrasi Persuratan dan informasi sekolah.
@@ -57,7 +59,31 @@ function getTtsClient(): GoogleGenAI | null {
 }
 
 const TTS_CACHE_DIR = path.resolve(DATA_DIR, 'tts-cache');
+const TTS_MEMORY_CACHE_MAX = 60;
 const ttsMemoryCache = new Map<string, { audioBase64: string; mimeType: string }>();
+
+const aiRateBuckets = new Map<string, { count: number; resetAt: number }>();
+function aiRateLimiter(req: Request, res: Response, next: NextFunction) {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const bucket = aiRateBuckets.get(ip);
+  if (!bucket || now > bucket.resetAt) {
+    if (aiRateBuckets.size > 500) {
+      for (const [k, v] of aiRateBuckets) {
+        if (now > v.resetAt) aiRateBuckets.delete(k);
+      }
+    }
+    aiRateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+    next();
+    return;
+  }
+  bucket.count += 1;
+  if (bucket.count > 30) {
+    res.status(429).json({ error: 'Terlalu banyak permintaan ke asisten AI. Silakan coba lagi 1 menit lagi.' });
+    return;
+  }
+  next();
+}
 
 function getCachedTts(cacheKey: string): { audioBase64: string; mimeType: string } | null {
   const mem = ttsMemoryCache.get(cacheKey);
@@ -67,6 +93,10 @@ function getCachedTts(cacheKey: string): { audioBase64: string; mimeType: string
   if (fs.existsSync(filePath)) {
     const audioBase64 = fs.readFileSync(filePath).toString('base64');
     const entry = { audioBase64, mimeType: 'audio/wav' };
+    if (ttsMemoryCache.size >= TTS_MEMORY_CACHE_MAX) {
+      const oldestKey = ttsMemoryCache.keys().next().value;
+      if (oldestKey) ttsMemoryCache.delete(oldestKey);
+    }
     ttsMemoryCache.set(cacheKey, entry);
     return entry;
   }
@@ -74,7 +104,12 @@ function getCachedTts(cacheKey: string): { audioBase64: string; mimeType: string
 }
 
 function saveCachedTts(cacheKey: string, audioBase64: string, mimeType: string) {
+  if (ttsMemoryCache.size >= TTS_MEMORY_CACHE_MAX) {
+    const oldestKey = ttsMemoryCache.keys().next().value;
+    if (oldestKey) ttsMemoryCache.delete(oldestKey);
+  }
   ttsMemoryCache.set(cacheKey, { audioBase64, mimeType });
+  if (!/wav/i.test(mimeType)) return;
   try {
     if (!fs.existsSync(TTS_CACHE_DIR)) {
       fs.mkdirSync(TTS_CACHE_DIR, { recursive: true, mode: 0o700 });
@@ -106,7 +141,7 @@ export function createApiApp() {
   // Auth NIP server-side, sinkronisasi data lintas perangkat (REST + SSE), dan API Portal Tamu
   app.use('/api', createApiRouter());
 
-  app.post('/api/ai/chat', async (req, res) => {
+  app.post('/api/ai/chat', csrfProtection, aiRateLimiter, async (req, res) => {
     try {
       const { message, history } = req.body ?? {};
       if (!message || typeof message !== 'string' || !message.trim()) {
@@ -180,7 +215,7 @@ export function createApiApp() {
     }
   });
 
-  app.post('/api/ai/tts', async (req, res) => {
+  app.post('/api/ai/tts', csrfProtection, aiRateLimiter, async (req, res) => {
     try {
       const { text } = req.body ?? {};
       if (!text || typeof text !== 'string' || !text.trim()) {
@@ -264,6 +299,28 @@ export function createApiApp() {
         reason: 'Browser speech fallback active',
       });
     }
+  });
+
+  // JSON error handler so malformed JSON (400) or oversized uploads (413) return JSON instead of Express HTML
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const errObj = err as { status?: number; statusCode?: number; type?: string; message?: string };
+    const status = errObj?.status || errObj?.statusCode || 500;
+    if (errObj?.type === 'entity.too.large' || status === 413) {
+      res.status(413).json({ error: 'Ukuran berkas atau payload melebihi batas maksimum server.' });
+      return;
+    }
+    if (errObj?.type === 'entity.parse.failed' || status === 400) {
+      res.status(400).json({ error: 'Format data JSON tidak valid.' });
+      return;
+    }
+    console.error('Unhandled API error:', err);
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: errObj?.message || 'Terjadi kesalahan internal pada server.',
+    });
   });
 
   return app;

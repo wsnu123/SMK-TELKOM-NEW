@@ -383,7 +383,7 @@ export default function SertifikatGuruTpaView({
     }
   };
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
 
@@ -432,13 +432,17 @@ export default function SertifikatGuruTpaView({
       berkas_url: formState.berkas_url || null,
     };
 
-    if (editingItem) {
-      onUpdateSertifikat(editingItem.id, payload);
-    } else {
-      onCreateSertifikat(payload);
+    try {
+      if (editingItem) {
+        await onUpdateSertifikat(editingItem.id, payload);
+      } else {
+        await onCreateSertifikat(payload);
+      }
+      setFormOpen(false);
+      setEditingItem(null);
+    } catch {
+      // Keep modal open on failure
     }
-    setFormOpen(false);
-    setEditingItem(null);
   };
 
   const openVerifyModal = (item) => {
@@ -447,14 +451,18 @@ export default function SertifikatGuruTpaView({
     setVerifyNote(item.catatan_verifikasi || '');
   };
 
-  const handleSaveVerify = (e) => {
+  const handleSaveVerify = async (e) => {
     e.preventDefault();
     if (!verifyTarget) return;
-    onVerifySertifikat(verifyTarget.id, {
-      status_verifikasi: verifyStatus,
-      catatan_verifikasi: verifyNote.trim(),
-    });
-    setVerifyTarget(null);
+    try {
+      await onVerifySertifikat(verifyTarget.id, {
+        status_verifikasi: verifyStatus,
+        catatan_verifikasi: verifyNote.trim(),
+      });
+      setVerifyTarget(null);
+    } catch {
+      // Keep modal open on failure
+    }
   };
 
   const handleExportCsv = () => {

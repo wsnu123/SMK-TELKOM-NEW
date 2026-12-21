@@ -29,8 +29,10 @@ import { ResilientImage } from '../components/ResilientImage';
 import TutorialVideoModal from '../components/TutorialVideoModal';
 import MobileLobbyApp from '../components/MobileLobbyApp';
 
+import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
+
 // Latar arsitektur kaca profesional merah Telkom (#CD0B20) dengan gelombang cahaya halus untuk Hero Home
-const HERO_EXECUTIVE_BG_IMG = '/src/assets/images/telkom_hero_executive_red_1796653532446.jpg';
+const HERO_EXECUTIVE_BG_IMG = heroExecutiveBgImg;
 // Foto asli gerbang Kawasan Pendidikan Telkom Terpadu — SMK Telkom Purwokerto
 const HERO_GATE_IMG = '/assets/aistudio/image_0f326952.png';
 // Model transparan siswi SMK Telkom Purwokerto (cutout bersih tanpa checkerboard)

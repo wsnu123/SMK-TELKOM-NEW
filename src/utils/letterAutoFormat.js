@@ -419,8 +419,10 @@ export function normalizeWhitespaceAndPunctuation(rawValue, { multiline = false 
     if (!out) return '';
     // Hapus spasi sebelum tanda baca penutup
     out = out.replace(/\s+([,.;?!])/g, '$1');
-    // Pastikan ada spasi setelah koma/titik koma jika langsung diikuti huruf/angka
-    out = out.replace(/([,;])([A-Za-zÀ-ÖØ-öø-ÿ0-9])/g, '$1 $2');
+    // Pastikan ada spasi setelah titik koma, dan setelah koma kecuali angka desimal/rupiah (mis. 3,85 atau Rp 450.000,00)
+    out = out.replace(/;([A-Za-zÀ-ÖØ-öø-ÿ0-9])/g, '; $1');
+    out = out.replace(/,([A-Za-zÀ-ÖØ-öø-ÿ])/g, ', $1');
+    out = out.replace(/([^0-9]),(\d)/g, '$1, $2');
     // Rapikan spasi di dalam tanda kurung
     out = out.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
     // Normalisasi singkatan dinas s/d, s.d, sd -> s.d.

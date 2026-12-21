@@ -106,11 +106,28 @@ function filterDisposisiForUser(user: SessionUser, rows: StoredRecord[]): Stored
   }
   if (isServerWakaOrKepalaTu(user)) {
     const units = getDisposisiUnitsForUser(user);
+    const userNip = String(user.nip || '').trim().toLowerCase();
     return rows.filter(
-      (row) => units.includes(String(row.tujuan_unit || '')) || isDisposisiAssignedToUser(user, row)
+      (row) =>
+        units.includes(String(row.tujuan_unit || '')) ||
+        isDisposisiAssignedToUser(user, row) ||
+        isRecordOwnedByUser(user, row) ||
+        (userNip && String(row.acc_kepsek_nip || '').trim().toLowerCase() === userNip)
     );
   }
   return rows.filter((row) => isDisposisiAssignedToUser(user, row));
+}
+
+function sanitizeSafeBerkasUrl(raw: unknown): string | null {
+  const val = sanitizeNullableString(raw, 500);
+  if (!val) return null;
+  if (/^\/api\/uploads\/[0-9a-f-]{36}\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val)) {
+    return val;
+  }
+  if (/^https:\/\/[^\s"'<>]+$/i.test(val)) {
+    return val;
+  }
+  return null;
 }
 
 function isRecordOwnedByUser(user: SessionUser, row: StoredRecord): boolean {
@@ -890,11 +907,32 @@ export function createApiRouter() {
 
       if (col === 'pegawai') {
         const raw = (req.body ?? {}) as Record<string, unknown>;
-        const nextPassword = sanitizeString(raw.password, 128);
+        const nextNip = raw.nip !== undefined ? sanitizeString(raw.nip, 40) : String(existing.nip || '');
+        const nextNama = raw.nama !== undefined ? sanitizeString(raw.nama, 120) : String(existing.nama || '');
+        const nextPassword = raw.password !== undefined ? sanitizeString(raw.password, 128) : '';
+
+        if (!nextNip || !nextNama) {
+          res.status(400).json({ error: 'NIP dan Nama pegawai wajib diisi.' });
+          return;
+        }
+        if (nextPassword && nextPassword.length < 4) {
+          res.status(400).json({ error: 'Password baru minimal 4 karakter.' });
+          return;
+        }
+        const duplicateNip = getCollection('pegawai').some(
+          (r) =>
+            String(r.id) !== String(existing.id) &&
+            String(r.nip || '').trim().toLowerCase() === nextNip.toLowerCase()
+        );
+        if (duplicateNip) {
+          res.status(409).json({ error: `NIP "${nextNip}" sudah digunakan akun lain.` });
+          return;
+        }
+
         const updatedRecord: StoredRecord = {
           ...existing,
-          nip: raw.nip !== undefined ? sanitizeString(raw.nip, 40) : existing.nip,
-          nama: raw.nama !== undefined ? sanitizeString(raw.nama, 120) : existing.nama,
+          nip: nextNip,
+          nama: nextNama,
           unit: raw.unit !== undefined ? sanitizeString(raw.unit, 60) : existing.unit,
           email: raw.email !== undefined ? sanitizeString(raw.email, 120) : existing.email,
           role: raw.role !== undefined ? sanitizeString(raw.role, 40) : existing.role,
@@ -1164,7 +1202,7 @@ export function createApiRouter() {
       detail_isian: sanitizeNullableString(raw.detail_isian, 6000),
       berkas_nama: sanitizeNullableString(raw.berkas_nama, 180),
       berkas_tipe: sanitizeNullableString(raw.berkas_tipe, 100),
-      berkas_url: sanitizeNullableString(raw.berkas_url, 500),
+      berkas_url: sanitizeSafeBerkasUrl(raw.berkas_url),
       fasilitas: sanitizeNullableString(raw.fasilitas, 100),
       tgl_pemakaian: sanitizeNullableString(raw.tgl_pemakaian, 30),
       jam_mulai: sanitizeNullableString(raw.jam_mulai, 15),
@@ -1466,10 +1504,33 @@ export function createApiRouter() {
     })
   );
 
+  const kelulusanRateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const checkKelulusanRateLimit = (req: Request, res: Response): boolean => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const bucket = kelulusanRateBuckets.get(ip);
+    if (!bucket || now > bucket.resetAt) {
+      if (kelulusanRateBuckets.size > 500) {
+        for (const [k, v] of kelulusanRateBuckets) {
+          if (now > v.resetAt) kelulusanRateBuckets.delete(k);
+        }
+      }
+      kelulusanRateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+      return true;
+    }
+    bucket.count += 1;
+    if (bucket.count > 30) {
+      res.status(429).json({ error: 'Terlalu banyak permintaan. Silakan coba lagi 1 menit lagi.' });
+      return false;
+    }
+    return true;
+  };
+
   router.post(
     '/public/kelulusan/login',
     csrfProtection,
     asyncRoute(async (req: Request, res: Response) => {
+      if (!checkKelulusanRateLimit(req, res)) return;
       const raw = (req.body ?? {}) as Record<string, unknown>;
       const nama = sanitizeString(raw.nama, 120);
       const nisn = sanitizeString(raw.nisn, 40);
@@ -1504,6 +1565,7 @@ export function createApiRouter() {
     '/public/kelulusan/submit',
     csrfProtection,
     asyncRoute(async (req: Request, res: Response) => {
+      if (!checkKelulusanRateLimit(req, res)) return;
       const raw = (req.body ?? {}) as Record<string, unknown>;
       const nama = sanitizeString(raw.nama, 120);
       const nisn = sanitizeString(raw.nisn, 40);
@@ -1512,9 +1574,9 @@ export function createApiRouter() {
       const buktiCatatan = sanitizeString(raw.tracer_bukti_catatan, 400);
       const berkasNama = sanitizeNullableString(raw.berkas_nama, 180);
       const berkasTipe = sanitizeNullableString(raw.berkas_tipe, 100);
-      const berkasUrl = sanitizeNullableString(raw.berkas_url, 500);
+      const berkasUrl = sanitizeSafeBerkasUrl(raw.berkas_url);
 
-      await syncCollectionsFromCloud(['data_siswa_individu', 'syarat_kelulusan', 'permohonan_tamu']);
+      await syncCollectionsFromCloud(['data_siswa_individu', 'syarat_kelulusan', 'permohonan_tamu', 'rekap_arsip']);
       const found = resolveAuthenticatedKelulusanStudent(nama, nisn);
       if (!found) {
         res.status(401).json({
@@ -1706,19 +1768,31 @@ export function createApiRouter() {
       (s) => String(s.nomor_surat || '').trim().toUpperCase() === q
     );
     if (matchedKeluar) {
+      const rawKeluarStatus = String(matchedKeluar.status_surat || '').trim();
+      const mappedKeluarStatus =
+        rawKeluarStatus === 'Ditolak'
+          ? 'Ditolak'
+          : rawKeluarStatus === 'Menunggu Diproses' || rawKeluarStatus === 'Diproses'
+          ? 'Diproses'
+          : rawKeluarStatus === 'Draft'
+          ? 'Diajukan'
+          : 'Selesai';
       return {
         kode_tiket: String(matchedKeluar.nomor_surat || matchedKeluar.id),
         kategori_pemohon: 'guru',
-        jenis_layanan: `Surat Keluar (${String(matchedKeluar.jenis_surat || matchedKeluar.unit || 'Resmi TU')})`,
-        instansi: String(matchedKeluar.tujuan || 'Tujuan Surat'),
-        unit_tujuan: String(matchedKeluar.unit || 'Umum/UM'),
+        jenis_layanan: `Surat Keluar (${String(matchedKeluar.kategori_rekap || matchedKeluar.judul_surat || matchedKeluar.unit_pengirim || 'Resmi TU')})`,
+        instansi: String(matchedKeluar.ditujukan_kepada || matchedKeluar.tempat_kegiatan || 'Tujuan Surat'),
+        unit_tujuan: String(matchedKeluar.unit_pengirim || 'Umum/UM'),
         perihal_singkat: String(matchedKeluar.perihal || '').slice(0, 155),
         fasilitas: null,
         tgl_pemakaian: null,
         jam_mulai: null,
         jam_selesai: null,
-        status_tiket: 'Selesai',
-        catatan_admin: 'Nomor surat resmi telah tercatat dan diterbitkan oleh Tata Usaha.',
+        status_tiket: mappedKeluarStatus,
+        catatan_admin:
+          mappedKeluarStatus === 'Selesai'
+            ? 'Nomor surat resmi telah tercatat dan diterbitkan oleh Tata Usaha.'
+            : `Status surat di Tata Usaha: ${rawKeluarStatus || 'Sedang diproses'}.`,
         nomor_registrasi: String(matchedKeluar.nomor_surat || ''),
         created_at: matchedKeluar.tgl_surat || matchedKeluar.created_at || null,
         updated_at: matchedKeluar.updated_at || null,
@@ -1734,7 +1808,12 @@ export function createApiRouter() {
       const mappedStatus =
         rawStatus === 'Selesai'
           ? 'Selesai'
-          : rawStatus === 'Sudah Didisposisi' || rawStatus === 'Diteruskan ke Kepsek'
+          : rawStatus === 'Didisposisi' ||
+            rawStatus === 'Sudah Didisposisi' ||
+            rawStatus === 'Diteruskan ke Kepsek' ||
+            rawStatus === 'Diteruskan ke POH KS' ||
+            rawStatus === 'Diteruskan ke Waka' ||
+            rawStatus.startsWith('Diteruskan')
           ? 'Diproses'
           : 'Diajukan';
       return {
@@ -1742,7 +1821,7 @@ export function createApiRouter() {
         kategori_pemohon: 'tamu',
         jenis_layanan: 'Surat Masuk',
         instansi: String(matchedMasuk.asal_surat || 'Instansi Pengirim'),
-        unit_tujuan: String(matchedMasuk.unit || 'Umum/UM'),
+        unit_tujuan: String(matchedMasuk.unit_pengirim || matchedMasuk.unit || 'Umum/UM'),
         perihal_singkat: String(matchedMasuk.perihal || '').slice(0, 155),
         fasilitas: null,
         tgl_pemakaian: null,
