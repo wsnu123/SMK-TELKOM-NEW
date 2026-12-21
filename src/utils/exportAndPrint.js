@@ -1189,6 +1189,26 @@ export function parseSuratTugasDetails(surat = {}) {
 }
 
 export const DEFAULT_KOP_SURAT_TOP_CM = 5.0;
+export const DEFAULT_PRINT_FONT_SCALE = 100;
+
+export function applyPrintFontScale(html, fontScalePercent = DEFAULT_PRINT_FONT_SCALE) {
+  if (!html || typeof html !== 'string') return html;
+  const parsed = Number(fontScalePercent);
+  const safePercent = Number.isFinite(parsed)
+    ? Math.min(135, Math.max(85, Math.round(parsed)))
+    : DEFAULT_PRINT_FONT_SCALE;
+  if (safePercent === 100) return html;
+  const factor = safePercent / 100;
+  return html.replace(/font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)pt/gi, (match, numStr, offset, full) => {
+    const lastOpen = full.lastIndexOf('{', offset);
+    if (lastOpen !== -1) {
+      const selectorChunk = full.slice(Math.max(0, lastOpen - 40), lastOpen);
+      if (/\.kop-guide\b/.test(selectorChunk)) return match;
+    }
+    const scaled = Math.round(Number(numStr) * factor * 10) / 10;
+    return `font-size: ${scaled}pt`;
+  });
+}
 
 /**
  * Exact print formatter for SURAT TUGAS SMK Telkom Purwokerto
@@ -1286,7 +1306,7 @@ export function buildSuratTugasPrintHtml({
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
       font-size: ${isDenseTable ? '11.5pt' : '12pt'};
-      line-height: ${isDenseTable ? '1.38' : '1.45'};
+      line-height: ${isDenseTable ? '1.42' : '1.5'};
     }
     .page-sheet {
       position: relative;
@@ -1323,7 +1343,7 @@ export function buildSuratTugasPrintHtml({
       margin: 0 0 ${isDenseTable ? '12px' : '18px'};
     }
     .st-title h1 {
-      font-size: 14pt;
+      font-size: 14.5pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
@@ -1338,13 +1358,13 @@ export function buildSuratTugasPrintHtml({
     .st-table {
       width: 100%;
       border-collapse: collapse;
-      margin: ${isDenseTable ? '8px 0 10px' : '10px 0 14px'};
+      margin: ${isDenseTable ? '8px 0 10px' : '12px 0 16px'};
     }
     .st-table th,
     .st-table td {
       border: 1px solid #000000;
-      padding: ${isDenseTable ? '3.5px 8px' : '5px 10px'};
-      font-size: ${isDenseTable ? '11pt' : '11.5pt'};
+      padding: ${isDenseTable ? '4px 8px' : '6px 10px'};
+      font-size: ${isDenseTable ? '11.5pt' : '12pt'};
       color: #000000;
       background: #ffffff;
     }
@@ -1599,20 +1619,20 @@ export function buildSuratPengantarLombaPrintHtml({
 
   const pesertaCount = normalizedPeserta.length;
   const isMultiPage = pesertaCount > 15;
-  const isCompact1Page = !isMultiPage && pesertaCount >= 9;
-  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 13;
+  const isCompact1Page = !isMultiPage && pesertaCount >= 11;
+  const isExtraCompact1Page = !isMultiPage && pesertaCount >= 14;
   const multiPageRepeatTopCm = Math.min(2.8, safeTopCm);
   const multiPageFirstExtraCm = Math.max(0, Math.round((safeTopCm - multiPageRepeatTopCm) * 10) / 10);
   const penandatangan = resolvePenandatangan(surat);
 
   const bodyFontSize = isExtraCompact1Page ? '11pt' : isCompact1Page ? '11.5pt' : '12pt';
-  const bodyLineHeight = isExtraCompact1Page ? '1.26' : isCompact1Page ? '1.34' : '1.42';
+  const bodyLineHeight = isExtraCompact1Page ? '1.3' : isCompact1Page ? '1.38' : '1.48';
   const blockGapPx = isExtraCompact1Page ? '7px' : isCompact1Page ? '9px' : '12px';
-  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '4px' : '6px';
-  const cellPad = isExtraCompact1Page ? '2.5px 7px' : isCompact1Page ? '3.5px 8px' : '4.5px 9px';
+  const listItemGapPx = isExtraCompact1Page ? '3px' : isCompact1Page ? '5px' : '6px';
+  const cellPad = isExtraCompact1Page ? '3px 7px' : isCompact1Page ? '4px 8px' : '5.5px 9px';
   const cellFontSize = isExtraCompact1Page ? '10.5pt' : isCompact1Page ? '11pt' : '11.5pt';
-  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '14px' : isCompact1Page ? '18px' : '24px';
-  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '64px' : isCompact1Page ? '70px' : '78px';
+  const sigTopMargin = isMultiPage ? '28px' : isExtraCompact1Page ? '14px' : isCompact1Page ? '18px' : '26px';
+  const ttdSpaceHeight = isMultiPage ? '84px' : isExtraCompact1Page ? '62px' : isCompact1Page ? '68px' : '78px';
 
   const pesertaRowsHtml = normalizedPeserta
     .map(
@@ -1951,7 +1971,7 @@ export function buildSuratDispenSiswaPrintHtml({
       ? pesertaList
       : [{ nama: '[Nama Peserta 1]', nis: '[NIS]', kelas: '[Kelas]' }];
 
-  const isDenseTable = normalizedPeserta.length > 6;
+  const isDenseTable = normalizedPeserta.length > 8;
   const penandatangan = resolvePenandatangan(surat);
 
   const pesertaRowsHtml = normalizedPeserta
@@ -1989,7 +2009,7 @@ export function buildSuratDispenSiswaPrintHtml({
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
       font-size: ${isDenseTable ? '11.5pt' : '12pt'};
-      line-height: ${isDenseTable ? '1.38' : '1.45'};
+      line-height: ${isDenseTable ? '1.42' : '1.5'};
     }
     .page-sheet {
       position: relative;
@@ -2058,7 +2078,7 @@ export function buildSuratDispenSiswaPrintHtml({
     .ds-table th,
     .ds-table td {
       border: 1px solid #000000;
-      padding: ${isDenseTable ? '4px 8px' : '5px 10px'};
+      padding: ${isDenseTable ? '4px 8px' : '5.5px 10px'};
       font-size: ${isDenseTable ? '11pt' : '11.5pt'};
       color: #000000;
       background: #ffffff;
@@ -2333,7 +2353,7 @@ export function buildSuratTidakAdaUnPrintHtml({
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
       font-size: 12pt;
-      line-height: 1.48;
+      line-height: 1.55;
     }
     .page-sheet {
       position: relative;
@@ -2367,7 +2387,7 @@ export function buildSuratTidakAdaUnPrintHtml({
     }
     .sk-title {
       text-align: center;
-      margin: 0 0 14px;
+      margin: 0 0 16px;
     }
     .sk-title h1 {
       font-size: 14pt;
@@ -3143,8 +3163,8 @@ export function buildSuratSkkbUtbkPrintHtml({
       font-family: 'Times New Roman', Times, serif;
       color: #000000;
       background: ${forWord ? '#ffffff' : '#f4f4f5'};
-      font-size: 11.5pt;
-      line-height: 1.42;
+      font-size: 12pt;
+      line-height: 1.44;
     }
     .page-sheet {
       position: relative;
@@ -3172,14 +3192,14 @@ export function buildSuratSkkbUtbkPrintHtml({
     }
     .skkb-title { text-align: center; margin: 0 0 10px; }
     .skkb-title h1 {
-      font-size: 13.5pt;
+      font-size: 14pt;
       font-weight: 700;
       margin: 0;
       text-transform: uppercase;
       text-decoration: underline;
       letter-spacing: 0.02em;
     }
-    .skkb-title p { font-size: 11.5pt; margin: 3px 0 0; }
+    .skkb-title p { font-size: 12pt; margin: 3px 0 0; }
     .skkb-lead { margin: 0 0 5px; text-align: justify; }
     .skkb-kv { width: calc(100% - 24px); border-collapse: collapse; margin: 0 0 6px 24px; }
     .skkb-kv td { padding: 1.5px 4px 1.5px 0; vertical-align: top; }
@@ -4230,52 +4250,55 @@ export function buildSuratResmiPrintHtml({
   kopTopCm = DEFAULT_KOP_SURAT_TOP_CM,
   showKopGuide = false,
   forWord = false,
+  fontScale = DEFAULT_PRINT_FONT_SCALE,
 }) {
+  const withScale = (docHtml) => applyPrintFontScale(docHtml, fontScale);
+
   if (mode === 'pengantar_lomba' || surat?.jenis_template === 'pengantar_lomba') {
-    return buildSuratPengantarLombaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratPengantarLombaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'dispen_siswa' || surat?.jenis_template === 'dispen_siswa') {
-    return buildSuratDispenSiswaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratDispenSiswaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'tidak_ada_un' || surat?.jenis_template === 'tidak_ada_un') {
-    return buildSuratTidakAdaUnPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratTidakAdaUnPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'mahasiswa_observasi' || surat?.jenis_template === 'mahasiswa_observasi') {
-    return buildSuratMahasiswaObservasiPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratMahasiswaObservasiPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'mahasiswa_penelitian' || surat?.jenis_template === 'mahasiswa_penelitian') {
-    return buildSuratMahasiswaPenelitianPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratMahasiswaPenelitianPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'skkb_alumni' || surat?.jenis_template === 'skkb_alumni') {
-    return buildSuratSkkbAlumniPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratSkkbAlumniPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'kartu_syarat_ijazah' || surat?.jenis_template === 'kartu_syarat_ijazah') {
-    return buildKartuSyaratIjazahPrintHtml({ surat, qrSvg, forWord });
+    return withScale(buildKartuSyaratIjazahPrintHtml({ surat, qrSvg, forWord }));
   }
   if (mode === 'skkb_telu' || surat?.jenis_template === 'skkb_telu') {
-    return buildSuratSkkbTeluPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratSkkbTeluPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'skkb_utbk' || surat?.jenis_template === 'skkb_utbk') {
-    return buildSuratSkkbUtbkPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratSkkbUtbkPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (mode === 'siswa_aktif' || surat?.jenis_template === 'siswa_aktif') {
-    return buildSuratSiswaAktifPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratSiswaAktifPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
   if (
     mode === 'pengganti_kartu_pelajar' ||
     surat?.jenis_template === 'pengganti_kartu_pelajar'
   ) {
-    return buildSuratPenggantiKartuPelajarPrintHtml({
+    return withScale(buildSuratPenggantiKartuPelajarPrintHtml({
       surat,
       qrSvg,
       kopTopCm,
       showKopGuide,
       forWord,
-    });
+    }));
   }
   // Gunakan template resmi bersih (dengan judul dinamis, maks. 10 pegawai, & penandatangan KS/Waka/POH KS) untuk SEMUA Surat Keluar
   if (mode !== 'masuk') {
-    return buildSuratTugasPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord });
+    return withScale(buildSuratTugasPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
   }
 
   const isMasuk = mode === 'masuk';
@@ -4287,7 +4310,7 @@ export function buildSuratResmiPrintHtml({
   const tujuanSuratMasuk = surat.ditujukan_kepada_utama || 'Kepala Sekolah & Petugas Administrasi';
   const docHeading = isMasuk ? 'LEMBAR REGISTRASI AGENDA SURAT MASUK' : 'SURAT DINAS RESMI';
 
-  return `<!DOCTYPE html>
+  return withScale(`<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
@@ -4382,7 +4405,7 @@ export function buildSuratResmiPrintHtml({
     }
   </div>
 </body>
-</html>`;
+</html>`);
 }
 
 export function buildLembarDisposisiPrintHtml({ disposisi, qrSvg = '' }) {
@@ -4903,17 +4926,66 @@ export function downloadTemplateSuratDoc(schema, customTemplate = null) {
 }
 
 /**
- * Safe iframe-based print helper (never relies on window.open popup windows).
+ * Top-level print helper with A4-sized off-screen iframe fallback.
+ * Printing from a dedicated top-level window avoids Chromium's nested-iframe
+ * shrink-to-fit scaling bug and ensures physical 1:1 pt/cm dimensions on paper.
  */
 export function printHtmlViaIframe(html) {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined' || !html) return;
+
+  try {
+    const printWin = window.open('', '_blank', 'width=900,height=1050');
+    if (printWin && printWin.document) {
+      printWin.document.open();
+      printWin.document.write(html);
+      printWin.document.close();
+
+      let printed = false;
+      const runPrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+          printWin.focus();
+          printWin.print();
+        } catch {
+          // ignore
+        }
+      };
+
+      try {
+        printWin.addEventListener('afterprint', () => {
+          try {
+            printWin.close();
+          } catch {
+            // ignore
+          }
+        });
+      } catch {
+        // ignore
+      }
+
+      const waitFonts = printWin.document.fonts?.ready;
+      if (waitFonts && typeof waitFonts.then === 'function') {
+        waitFonts.then(() => setTimeout(runPrint, 180)).catch(() => setTimeout(runPrint, 250));
+      } else {
+        setTimeout(runPrint, 250);
+      }
+      setTimeout(runPrint, 900);
+      return;
+    }
+  } catch {
+    // Popup blocked — fall back to physical-sized off-screen iframe below
+  }
+
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.left = '-9999px';
+  iframe.style.top = '0';
+  iframe.style.width = '210mm';
+  iframe.style.height = '297mm';
   iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
   document.body.appendChild(iframe);
 
   const doc = iframe.contentWindow?.document;
@@ -4925,16 +4997,26 @@ export function printHtmlViaIframe(html) {
   doc.write(html);
   doc.close();
 
+  const cleanup = () => {
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+  };
+
+  try {
+    iframe.contentWindow?.addEventListener('afterprint', () => {
+      setTimeout(cleanup, 300);
+    });
+  } catch {
+    // ignore
+  }
+
   const triggerPrint = () => {
     try {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
     } finally {
-      setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 1500);
+      setTimeout(cleanup, 60000);
     }
   };
 
-  setTimeout(triggerPrint, 300);
+  setTimeout(triggerPrint, 400);
 }

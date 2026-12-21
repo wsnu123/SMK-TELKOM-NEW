@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, FileDown, Minus, Plus, Printer, RotateCcw, Type, UserCheck, X } from 'lucide-react';
 import {
+  applyPrintFontScale,
   buildSuratResmiPrintHtml,
   DEFAULT_KOP_SURAT_TOP_CM,
+  DEFAULT_PRINT_FONT_SCALE,
   downloadHtmlAsWordDoc,
   extractKartuSyaratIjazahData,
   printHtmlViaIframe,
@@ -13,6 +15,7 @@ import PenandatanganFieldset, {
 } from './PenandatanganFieldset';
 
 const KOP_TOP_STORAGE_KEY = 'smktel_kop_surat_top_cm';
+const PRINT_FONT_SCALE_STORAGE_KEY = 'smktel_print_font_scale';
 
 const JUDUL_SURAT_PRESETS = [
   'SURAT TUGAS',
@@ -36,6 +39,20 @@ function readSavedKopTopCm() {
   return DEFAULT_KOP_SURAT_TOP_CM;
 }
 
+function readSavedPrintFontScale() {
+  try {
+    const raw = window.localStorage.getItem(PRINT_FONT_SCALE_STORAGE_KEY);
+    if (!raw) return DEFAULT_PRINT_FONT_SCALE;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 85 && parsed <= 135) {
+      return Math.round(parsed);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_PRINT_FONT_SCALE;
+}
+
 export default function PrintPreviewModal({
   open,
   title = 'Pratinjau Dokumen Siap Cetak',
@@ -50,6 +67,7 @@ export default function PrintPreviewModal({
   const [signatory, setSignatory] = useState(() => createDefaultPenandatangan());
   const [judulSurat, setJudulSurat] = useState('SURAT TUGAS');
   const [kopTopCm, setKopTopCm] = useState(() => readSavedKopTopCm());
+  const [fontScale, setFontScale] = useState(() => readSavedPrintFontScale());
   const [kartuBlankoMode, setKartuBlankoMode] = useState(false);
   const [kartuCopies, setKartuCopies] = useState(1);
   const [kartuVerif, setKartuVerif] = useState(null);
@@ -59,6 +77,16 @@ export default function PrintPreviewModal({
     setKopTopCm(clamped);
     try {
       window.localStorage.setItem(KOP_TOP_STORAGE_KEY, clamped.toFixed(1));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const updateFontScale = (nextVal) => {
+    const clamped = Math.min(135, Math.max(85, Math.round(Number(nextVal))));
+    setFontScale(clamped);
+    try {
+      window.localStorage.setItem(PRINT_FONT_SCALE_STORAGE_KEY, String(clamped));
     } catch {
       // ignore storage errors
     }
@@ -146,15 +174,28 @@ export default function PrintPreviewModal({
   }, [suratContext, signatory, judulSurat, isKartuSyaratIjazah, kartuBlankoMode, kartuCopies, kartuVerif]);
 
   const effectiveHtml = useMemo(() => {
-    if (!effectiveSuratPayload) return html;
+    if (!effectiveSuratPayload) return applyPrintFontScale(html, fontScale);
     return buildSuratResmiPrintHtml({
       surat: effectiveSuratPayload,
       mode: suratContext.mode || 'keluar',
       qrSvg: suratContext.qrSvg || '',
       kopTopCm,
       showKopGuide: true,
+      fontScale,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm]);
+  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale]);
+
+  const printReadyHtml = useMemo(() => {
+    if (!effectiveSuratPayload) return applyPrintFontScale(html, fontScale);
+    return buildSuratResmiPrintHtml({
+      surat: effectiveSuratPayload,
+      mode: suratContext.mode || 'keluar',
+      qrSvg: suratContext.qrSvg || '',
+      kopTopCm,
+      showKopGuide: false,
+      fontScale,
+    });
+  }, [html, effectiveSuratPayload, suratContext, kopTopCm, fontScale]);
 
   if (!open) return null;
 
@@ -184,17 +225,7 @@ export default function PrintPreviewModal({
   );
 
   const handlePrint = () => {
-    try {
-      const win = iframeRef.current?.contentWindow;
-      if (win) {
-        win.focus();
-        win.print();
-        return;
-      }
-    } catch {
-      // Fallback below
-    }
-    printHtmlViaIframe(effectiveHtml);
+    printHtmlViaIframe(printReadyHtml);
   };
 
   const handleDownloadWord = async () => {
@@ -260,8 +291,9 @@ export default function PrintPreviewModal({
           kopTopCm,
           showKopGuide: false,
           forWord: true,
+          fontScale,
         })
-      : effectiveHtml;
+      : printReadyHtml;
     downloadHtmlAsWordDoc(wordHtml, `${safeName}.doc`);
   };
 
@@ -587,6 +619,63 @@ export default function PrintPreviewModal({
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Pengatur Ukuran Huruf Cetak (A4 / F4 Folio) */}
+                  <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                        <Type className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                        <span>Ukuran Huruf Cetak</span>
+                      </span>
+                      {fontScale !== DEFAULT_PRINT_FONT_SCALE && (
+                        <button
+                          type="button"
+                          onClick={() => updateFontScale(DEFAULT_PRINT_FONT_SCALE)}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                          <span>Reset 100%</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateFontScale(fontScale - 5)}
+                        aria-label="Perkecil ukuran huruf cetak"
+                        className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50/70 flex items-center justify-center text-xs font-bold text-zinc-900 tabular-nums">
+                        {fontScale}%
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateFontScale(fontScale + 5)}
+                        aria-label="Perbesar ukuran huruf cetak"
+                        className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[100, 110, 115, 120].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => updateFontScale(preset)}
+                          className={`flex-1 py-1 text-[10px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                            fontScale === preset
+                              ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                          }`}
+                        >
+                          {preset}%
+                        </button>
+                      ))}
                     </div>
                   </div>
 
