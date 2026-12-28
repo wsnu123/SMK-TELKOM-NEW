@@ -27,6 +27,16 @@ const ALLOWED_MIME_MAP: Record<string, { ext: string; canonicalMime: string }> =
     canonicalMime:
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
+  'application/vnd.ms-excel': { ext: 'xls', canonicalMime: 'application/vnd.ms-excel' },
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+    ext: 'xlsx',
+    canonicalMime:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  },
+  'text/csv': { ext: 'csv', canonicalMime: 'text/csv' },
+  'application/csv': { ext: 'csv', canonicalMime: 'text/csv' },
+  'text/tab-separated-values': { ext: 'tsv', canonicalMime: 'text/tab-separated-values' },
+  'text/plain': { ext: 'txt', canonicalMime: 'text/plain' },
 };
 
 const EXT_TO_MIME: Record<string, string> = {
@@ -37,6 +47,11 @@ const EXT_TO_MIME: Record<string, string> = {
   webp: 'image/webp',
   doc: 'application/msword',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  txt: 'text/plain',
 };
 
 function ensureUploadsDir() {
@@ -65,9 +80,21 @@ function matchesMagicBytes(buf: Buffer, ext: string): boolean {
         buf.subarray(8, 12).toString('ascii') === 'WEBP'
       );
     case 'doc':
+    case 'xls':
       return buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
     case 'docx':
+    case 'xlsx':
       return buf[0] === 0x50 && buf[1] === 0x4b;
+    case 'csv':
+    case 'tsv':
+    case 'txt': {
+      // Pastikan file teks tidak berisi null byte biner (mencegah penyamaran executable)
+      const checkLen = Math.min(buf.length, 4096);
+      for (let i = 0; i < checkLen; i += 1) {
+        if (buf[i] === 0x00) return false;
+      }
+      return true;
+    }
     default:
       return false;
   }
@@ -137,7 +164,8 @@ export async function handleFileUpload(req: Request, res: Response) {
 
   if (!fileSpec) {
     res.status(400).json({
-      error: 'Format berkas tidak didukung. Gunakan PDF, JPG, PNG, WEBP, DOC, atau DOCX.',
+      error:
+        'Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, PDF, DOC, DOCX, XLS, XLSX, CSV, TSV, atau TXT.',
     });
     return;
   }
@@ -209,7 +237,7 @@ export async function handleFileUpload(req: Request, res: Response) {
 
 export async function handleServeUpload(req: Request, res: Response) {
   const filename = String(req.params.filename || '').trim();
-  if (!/^[0-9a-f-]{36}\.(pdf|jpg|png|webp|doc|docx)$/i.test(filename)) {
+  if (!/^[0-9a-f-]{36}\.(pdf|jpg|png|webp|doc|docx|xls|xlsx|csv|tsv|txt)$/i.test(filename)) {
     res.status(400).json({ error: 'Nama berkas tidak valid.' });
     return;
   }
@@ -221,7 +249,7 @@ export async function handleServeUpload(req: Request, res: Response) {
     res.setHeader('Content-Type', mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=86400');
-    if (ext === 'doc' || ext === 'docx') {
+    if (ext === 'doc' || ext === 'docx' || ext === 'xls' || ext === 'xlsx' || ext === 'csv' || ext === 'tsv') {
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     } else {
       res.setHeader('Content-Disposition', `inline; filename="${filename}"`);

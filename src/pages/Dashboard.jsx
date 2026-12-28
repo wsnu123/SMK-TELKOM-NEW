@@ -2105,6 +2105,8 @@ export default function Dashboard({
           'success',
           finalRec.id === 'settings-tracer-study'
             ? 'Link Tracer Study resmi sekolah berhasil disimpan & langsung aktif untuk siswa.'
+            : finalRec.record_type === 'file_tagihan'
+            ? `Berkas tagihan "${finalRec.judul || finalRec.file_name || ''}" berhasil diunggah.`
             : isPustakawan
             ? `Status tagihan buku perpustakaan ${finalRec.nama || ''} berhasil disimpan.`
             : `Status tagihan & syarat kelulusan ${finalRec.nama || ''} berhasil disimpan.`
@@ -2117,6 +2119,34 @@ export default function Dashboard({
         showToast('error', error?.message || 'Gagal menyimpan data syarat kelulusan.');
       }
       return null;
+    }
+  };
+
+  const handleDeleteSyaratKelulusan = async (record) => {
+    if ((!canManageCrud && !isPustakawan) || !record?.id) return false;
+    const targetId = String(record.id);
+    const snapshot = syaratKelulusanList;
+    markPendingDelete('syarat_kelulusan', targetId);
+    setSyaratKelulusanList((prev) => {
+      const next = prev.filter((r) => String(r.id) !== targetId);
+      try {
+        window.localStorage.setItem('smktelkom_syarat_kelulusan_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    try {
+      await deleteCollectionItem('syarat_kelulusan', targetId);
+      mutationEpochRef.current += 1;
+      lastDynamicSyncRef.current = Date.now();
+      showToast('success', `Berkas "${record.judul || record.file_name || record.nama || ''}" berhasil dihapus.`);
+      return true;
+    } catch (error) {
+      clearPendingDelete('syarat_kelulusan', targetId);
+      setSyaratKelulusanList(snapshot);
+      showToast('error', error?.message || 'Gagal menghapus data tagihan.');
+      return false;
     }
   };
 
@@ -3139,6 +3169,7 @@ export default function Dashboard({
           r &&
           r.id !== 'settings-tracer-study' &&
           r.record_type !== 'config' &&
+          r.record_type !== 'file_tagihan' &&
           r.perpustakaan_status === 'ada_tagihan'
       ).length,
     [syaratKelulusanList]
@@ -3151,6 +3182,7 @@ export default function Dashboard({
           r &&
           r.id !== 'settings-tracer-study' &&
           r.record_type !== 'config' &&
+          r.record_type !== 'file_tagihan' &&
           (r.administrasi_status === 'ada_tagihan' ||
             r.perpustakaan_status === 'ada_tagihan' ||
             r.tracer_study_status === 'menunggu_verifikasi')
@@ -3441,7 +3473,9 @@ export default function Dashboard({
                 pegawaiList={adminList}
                 canCrud={canManagePerpustakaan}
                 onSaveSyaratRecord={handleSaveSyaratKelulusan}
+                onDeleteSyaratRecord={handleDeleteSyaratKelulusan}
                 onBulkUploadSyaratRecords={handleBulkSaveSyaratKelulusan}
+                onPreviewAttachment={setPreviewAttachment}
                 onPrintKartu={handlePrintPermintaanTicket}
               />
             ) : activeView === 'kelola-tagihan' && canManageCrud ? (
@@ -3453,7 +3487,9 @@ export default function Dashboard({
                 pegawaiList={adminList}
                 canCrud={canManageCrud}
                 onSaveSyaratRecord={handleSaveSyaratKelulusan}
+                onDeleteSyaratRecord={handleDeleteSyaratKelulusan}
                 onBulkUploadSyaratRecords={handleBulkSaveSyaratKelulusan}
+                onPreviewAttachment={setPreviewAttachment}
                 onPrintKartu={handlePrintPermintaanTicket}
               />
             ) : activeView === 'pengajuan-surat' ? (
@@ -3700,6 +3736,7 @@ export default function Dashboard({
                 syaratKelulusanList={syaratKelulusanList}
                 currentUser={user}
                 onSaveSyaratKelulusan={handleSaveSyaratKelulusan}
+                onDeleteSyaratKelulusan={handleDeleteSyaratKelulusan}
                 onBulkUploadSyaratKelulusan={handleBulkSaveSyaratKelulusan}
                 loading={loading}
                 onUpdateTicket={handleUpdateGuestTicket}

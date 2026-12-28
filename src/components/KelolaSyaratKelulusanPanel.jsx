@@ -6,14 +6,20 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Eye,
   FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
   Link2,
   Loader2,
+  Paperclip,
   Pencil,
   Plus,
   Printer,
   Save,
   Search,
+  Sparkles,
+  Trash2,
   Upload,
   Wallet,
   X,
@@ -24,6 +30,50 @@ import {
   downloadTagihanTemplateCsv,
   parseTagihanUploadText,
 } from '../utils/tagihanImportParser';
+import {
+  extractTagihanFromMedia,
+  uploadAttachmentFile,
+} from '../services/apiClient';
+
+const ALL_TAGIHAN_ACCEPT =
+  '.png,.jpg,.jpeg,.webp,.pdf,.xls,.xlsx,.doc,.docx,.csv,.tsv,.txt,image/png,image/jpeg,image/webp,application/pdf';
+
+function formatFileSizeShort(bytes) {
+  const n = Number(bytes || 0);
+  if (!n || Number.isNaN(n)) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isImageFileMeta(name = '', mime = '') {
+  const m = String(mime || '').toLowerCase();
+  const n = String(name || '').toLowerCase();
+  return m.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(n);
+}
+
+function isPdfFileMeta(name = '', mime = '') {
+  const m = String(mime || '').toLowerCase();
+  const n = String(name || '').toLowerCase();
+  return m === 'application/pdf' || /\.pdf$/i.test(n);
+}
+
+function isTextTableFileMeta(name = '') {
+  return /\.(csv|tsv|txt)$/i.test(String(name || '').toLowerCase());
+}
+
+function fileToBase64Pure(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 function normalizeIdKey(raw) {
   return String(raw || '')
@@ -58,7 +108,9 @@ export default function KelolaSyaratKelulusanPanel({
   mode = 'full', // 'full' | 'perpustakaan'
   currentUser = null,
   onSaveSyaratRecord,
+  onDeleteSyaratRecord = null,
   onBulkUploadSyaratRecords = null,
+  onPreviewAttachment = null,
   onPrintKartu = null,
 }) {
   const isPerpusOnly = mode === 'perpustakaan';
@@ -90,8 +142,9 @@ export default function KelolaSyaratKelulusanPanel({
   const [editingRow, setEditingRow] = useState(null);
   const [savingRow, setSavingRow] = useState(false);
 
-  // Modal upload massal data tagihan (CSV / TSV / Copy-Paste Excel)
+  // Modal upload data tagihan (Tab 1: Semua Format PNG/JPG/PDF/Excel/Word/CSV, Tab 2: Import Tabel Massal)
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [uploadModalTab, setUploadModalTab] = useState('berkas'); // 'berkas' | 'tabel'
   const [uploadScope, setUploadScope] = useState(isPerpusOnly ? 'perpustakaan' : 'administrasi');
   const [uploadRawText, setUploadRawText] = useState('');
   const [uploadFileName, setUploadFileName] = useState('');
@@ -99,6 +152,41 @@ export default function KelolaSyaratKelulusanPanel({
   const [uploadErrorMsg, setUploadErrorMsg] = useState('');
   const [uploadSuccessBanner, setUploadSuccessBanner] = useState('');
   const fileInputRef = useRef(null);
+
+  // State khusus Tab Upload File / Foto (PNG, JPG, PDF, Excel, Word, CSV)
+  const [pickedFile, setPickedFile] = useState(null);
+  const [pickedPreviewUrl, setPickedPreviewUrl] = useState('');
+  const [pickedTitle, setPickedTitle] = useState('');
+  const [pickedNotes, setPickedNotes] = useState('');
+  const [uploadingDocFile, setUploadingDocFile] = useState(false);
+  const [extractingAi, setExtractingAi] = useState(false);
+  const [deletingFileId, setDeletingFileId] = useState(null);
+  const [uploadingRowAttach, setUploadingRowAttach] = useState(''); // '' | 'admin' | 'perpus'
+  const docFileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!pickedFile || !isImageFileMeta(pickedFile.name, pickedFile.type)) {
+      setPickedPreviewUrl('');
+      return undefined;
+    }
+    const objUrl = URL.createObjectURL(pickedFile);
+    setPickedPreviewUrl(objUrl);
+    return () => URL.revokeObjectURL(objUrl);
+  }, [pickedFile]);
+
+  const uploadedTagihanFiles = useMemo(() => {
+    return (syaratKelulusanList || [])
+      .filter((r) => {
+        if (!r || r.record_type !== 'file_tagihan') return false;
+        if (isPerpusOnly && String(r.kategori || '') !== 'perpustakaan') return false;
+        return Boolean(r.file_url);
+      })
+      .sort((a, b) =>
+        String(b.uploaded_at || b.updated_at || '').localeCompare(
+          String(a.uploaded_at || a.updated_at || '')
+        )
+      );
+  }, [syaratKelulusanList, isPerpusOnly]);
 
   useEffect(() => {
     if (isPerpusOnly) {
@@ -118,7 +206,14 @@ export default function KelolaSyaratKelulusanPanel({
     const customRecords = [];
 
     for (const r of syaratKelulusanList || []) {
-      if (!r || r.id === 'settings-tracer-study' || r.record_type === 'config') continue;
+      if (
+        !r ||
+        r.id === 'settings-tracer-study' ||
+        r.record_type === 'config' ||
+        r.record_type === 'file_tagihan'
+      ) {
+        continue;
+      }
       if (r.id) syaratById.set(String(r.id), r);
       const kNis = normalizeIdKey(r.nis);
       const kNisn = normalizeIdKey(r.nisn);
@@ -153,10 +248,14 @@ export default function KelolaSyaratKelulusanPanel({
         tagihan_administrasi_rincian: String(matched?.tagihan_administrasi_rincian || ''),
         tanggal_administrasi: String(matched?.tanggal_administrasi || ''),
         petugas_administrasi: String(matched?.petugas_administrasi || ''),
+        lampiran_administrasi_url: String(matched?.lampiran_administrasi_url || ''),
+        lampiran_administrasi_nama: String(matched?.lampiran_administrasi_nama || ''),
         perpustakaan_status: String(matched?.perpustakaan_status || 'belum_verifikasi'),
         tagihan_perpustakaan_rincian: String(matched?.tagihan_perpustakaan_rincian || ''),
         tanggal_perpustakaan: String(matched?.tanggal_perpustakaan || ''),
         petugas_perpustakaan: String(matched?.petugas_perpustakaan || ''),
+        lampiran_perpustakaan_url: String(matched?.lampiran_perpustakaan_url || ''),
+        lampiran_perpustakaan_nama: String(matched?.lampiran_perpustakaan_nama || ''),
         tracer_study_status: String(matched?.tracer_study_status || 'belum'),
         tracer_study_link_override: String(matched?.tracer_study_link_override || ''),
         tracer_study_bukti_catatan: String(matched?.tracer_study_bukti_catatan || ''),
@@ -184,10 +283,14 @@ export default function KelolaSyaratKelulusanPanel({
         tagihan_administrasi_rincian: String(r.tagihan_administrasi_rincian || ''),
         tanggal_administrasi: String(r.tanggal_administrasi || ''),
         petugas_administrasi: String(r.petugas_administrasi || ''),
+        lampiran_administrasi_url: String(r.lampiran_administrasi_url || ''),
+        lampiran_administrasi_nama: String(r.lampiran_administrasi_nama || ''),
         perpustakaan_status: String(r.perpustakaan_status || 'belum_verifikasi'),
         tagihan_perpustakaan_rincian: String(r.tagihan_perpustakaan_rincian || ''),
         tanggal_perpustakaan: String(r.tanggal_perpustakaan || ''),
         petugas_perpustakaan: String(r.petugas_perpustakaan || ''),
+        lampiran_perpustakaan_url: String(r.lampiran_perpustakaan_url || ''),
+        lampiran_perpustakaan_nama: String(r.lampiran_perpustakaan_nama || ''),
         tracer_study_status: String(r.tracer_study_status || 'belum'),
         tracer_study_link_override: String(r.tracer_study_link_override || ''),
         tracer_study_bukti_catatan: String(r.tracer_study_bukti_catatan || ''),
@@ -353,10 +456,14 @@ export default function KelolaSyaratKelulusanPanel({
       tagihan_administrasi_rincian: '',
       tanggal_administrasi: '',
       petugas_administrasi: '',
+      lampiran_administrasi_url: '',
+      lampiran_administrasi_nama: '',
       perpustakaan_status: 'belum_verifikasi',
       tagihan_perpustakaan_rincian: '',
       tanggal_perpustakaan: '',
       petugas_perpustakaan: isPerpusOnly ? defaultPetugasName : '',
+      lampiran_perpustakaan_url: '',
+      lampiran_perpustakaan_nama: '',
       tracer_study_status: 'belum',
       tracer_study_link_override: '',
       tracer_study_bukti_catatan: '',
@@ -366,11 +473,163 @@ export default function KelolaSyaratKelulusanPanel({
   };
 
   const openUploadModal = () => {
+    setUploadModalTab('berkas');
     setUploadScope(isPerpusOnly ? 'perpustakaan' : 'administrasi');
     setUploadRawText('');
     setUploadFileName('');
+    setPickedFile(null);
+    setPickedTitle('');
+    setPickedNotes('');
     setUploadErrorMsg('');
     setUploadModalOpen(true);
+  };
+
+  const handlePickAnyFile = (file) => {
+    if (!file) return;
+    setUploadErrorMsg('');
+    setPickedFile(file);
+    const baseTitle = String(file.name || '').replace(/\.[^.]+$/, '');
+    setPickedTitle((prev) => prev || baseTitle);
+  };
+
+  const handleUploadDocFileSubmit = async () => {
+    if (!canCrud || !onSaveSyaratRecord || !pickedFile) return;
+    setUploadingDocFile(true);
+    setUploadErrorMsg('');
+    try {
+      const uploaded = await uploadAttachmentFile(pickedFile);
+      const kategori = isPerpusOnly ? 'perpustakaan' : uploadScope;
+      await onSaveSyaratRecord({
+        id: `file-tagihan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        record_type: 'file_tagihan',
+        kategori,
+        judul: pickedTitle.trim() || pickedFile.name || 'Dokumen Tagihan',
+        keterangan: pickedNotes.trim(),
+        file_url: uploaded.url,
+        file_name: uploaded.name || pickedFile.name,
+        file_type: uploaded.type || pickedFile.type || '',
+        file_size: uploaded.size || pickedFile.size || 0,
+        uploaded_by: defaultPetugasName || 'Petugas',
+        uploaded_by_nip: String(currentUser?.nip || ''),
+        uploaded_at: new Date().toISOString(),
+      });
+      setUploadSuccessBanner(
+        `Berkas "${pickedTitle.trim() || pickedFile.name}" berhasil diunggah dan tersimpan.`
+      );
+      window.setTimeout(() => setUploadSuccessBanner(''), 6000);
+      setUploadModalOpen(false);
+      setPickedFile(null);
+      setPickedTitle('');
+      setPickedNotes('');
+    } catch (err) {
+      setUploadErrorMsg(err?.message || 'Gagal mengunggah berkas tagihan.');
+    } finally {
+      setUploadingDocFile(false);
+    }
+  };
+
+  const handleScanFileWithAi = async () => {
+    if (!pickedFile) return;
+    if (isTextTableFileMeta(pickedFile.name)) {
+      try {
+        const text = await pickedFile.text();
+        setUploadFileName(pickedFile.name);
+        setUploadRawText(text);
+        setUploadModalTab('tabel');
+      } catch {
+        setUploadErrorMsg('Gagal membaca file CSV/TSV.');
+      }
+      return;
+    }
+
+    if (!isImageFileMeta(pickedFile.name, pickedFile.type) && !isPdfFileMeta(pickedFile.name, pickedFile.type)) {
+      setUploadErrorMsg(
+        'Scan otomatis ke tabel mendukung PNG, JPG, WEBP, PDF, dan CSV. Untuk Excel/Word, klik "Simpan Berkas Tagihan" atau Copy-Paste tabelnya ke tab Import Massal.'
+      );
+      return;
+    }
+
+    setExtractingAi(true);
+    setUploadErrorMsg('');
+    try {
+      const dataBase64 = await fileToBase64Pure(pickedFile);
+      const mimeType =
+        pickedFile.type ||
+        (isPdfFileMeta(pickedFile.name)
+          ? 'application/pdf'
+          : pickedFile.name.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : 'image/jpeg');
+      const result = await extractTagihanFromMedia({
+        dataBase64,
+        mimeType,
+        scope: isPerpusOnly ? 'perpustakaan' : uploadScope,
+      });
+      if (result?.csvText) {
+        setUploadFileName(`${pickedFile.name} (Hasil Scan AI)`);
+        setUploadRawText(result.csvText);
+        setUploadModalTab('tabel');
+      } else {
+        setUploadErrorMsg('Data tabel tidak ditemukan pada gambar/PDF ini.');
+      }
+    } catch (err) {
+      setUploadErrorMsg(
+        err?.message ||
+          'Gagal memindai otomatis. Klik "Simpan Berkas Tagihan" untuk tetap menyimpan file ini.'
+      );
+    } finally {
+      setExtractingAi(false);
+    }
+  };
+
+  const handleDeleteUploadedDoc = async (docItem) => {
+    if (!onDeleteSyaratRecord || !docItem?.id) return;
+    setDeletingFileId(docItem.id);
+    try {
+      await onDeleteSyaratRecord(docItem);
+    } finally {
+      setDeletingFileId(null);
+    }
+  };
+
+  const handleUploadRowAttachment = async (sectionKey, event) => {
+    const file = event.target?.files?.[0];
+    if (!file || !editingRow) return;
+    setUploadingRowAttach(sectionKey);
+    try {
+      const uploaded = await uploadAttachmentFile(file);
+      if (sectionKey === 'admin') {
+        setEditingRow((p) => ({
+          ...p,
+          lampiran_administrasi_url: uploaded.url,
+          lampiran_administrasi_nama: uploaded.name || file.name,
+        }));
+      } else {
+        setEditingRow((p) => ({
+          ...p,
+          lampiran_perpustakaan_url: uploaded.url,
+          lampiran_perpustakaan_nama: uploaded.name || file.name,
+        }));
+      }
+    } catch (err) {
+      window.alert(err?.message || 'Gagal mengunggah lampiran berkas.');
+    } finally {
+      setUploadingRowAttach('');
+      if (event.target) event.target.value = '';
+    }
+  };
+
+  const handleOpenPreviewDoc = (url, name, type = '') => {
+    if (!url) return;
+    if (onPreviewAttachment && (isImageFileMeta(name || url, type) || isPdfFileMeta(name || url, type))) {
+      onPreviewAttachment({
+        url,
+        name: name || 'Berkas Tagihan',
+        type: type || (isPdfFileMeta(name || url) ? 'application/pdf' : 'image/jpeg'),
+      });
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleUploadFileSelected = async (event) => {
@@ -449,10 +708,14 @@ export default function KelolaSyaratKelulusanPanel({
         tagihan_administrasi_rincian: String(editingRow.tagihan_administrasi_rincian || '').trim(),
         tanggal_administrasi: String(editingRow.tanggal_administrasi || '').trim(),
         petugas_administrasi: String(editingRow.petugas_administrasi || '').trim(),
+        lampiran_administrasi_url: String(editingRow.lampiran_administrasi_url || '').trim(),
+        lampiran_administrasi_nama: String(editingRow.lampiran_administrasi_nama || '').trim(),
         perpustakaan_status: editingRow.perpustakaan_status || 'belum_verifikasi',
         tagihan_perpustakaan_rincian: String(editingRow.tagihan_perpustakaan_rincian || '').trim(),
         tanggal_perpustakaan: String(editingRow.tanggal_perpustakaan || '').trim(),
         petugas_perpustakaan: String(editingRow.petugas_perpustakaan || '').trim(),
+        lampiran_perpustakaan_url: String(editingRow.lampiran_perpustakaan_url || '').trim(),
+        lampiran_perpustakaan_nama: String(editingRow.lampiran_perpustakaan_nama || '').trim(),
         tracer_study_status: editingRow.tracer_study_status || 'belum',
         tracer_study_link_override: String(editingRow.tracer_study_link_override || '').trim(),
         tracer_study_bukti_catatan: String(editingRow.tracer_study_bukti_catatan || '').trim(),
@@ -704,6 +967,131 @@ export default function KelolaSyaratKelulusanPanel({
         </div>
       )}
 
+      {/* Daftar Berkas / Foto Tagihan Terunggah (PNG, JPG, PDF, Excel, Word, CSV) */}
+      {uploadedTagihanFiles.length > 0 && (
+        <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <Paperclip className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-display text-sm font-bold text-zinc-950">
+                  Berkas &amp; Foto Data Tagihan Terunggah ({uploadedTagihanFiles.length})
+                </h3>
+                <p className="text-[11px] text-zinc-500">
+                  File PNG, JPG, PDF, Excel, Word, maupun CSV yang diunggah petugas tersimpan aman di sini.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {uploadedTagihanFiles.map((doc) => {
+              const isImg = isImageFileMeta(doc.file_name || doc.file_url, doc.file_type);
+              const isPdf = isPdfFileMeta(doc.file_name || doc.file_url, doc.file_type);
+              const katLabel =
+                doc.kategori === 'perpustakaan'
+                  ? 'Perpustakaan'
+                  : doc.kategori === 'administrasi'
+                  ? 'Administrasi'
+                  : 'Gabungan';
+              const uploadedDate = String(doc.uploaded_at || '').slice(0, 10);
+
+              return (
+                <div
+                  key={doc.id}
+                  className="p-3 rounded-xl border border-zinc-200 bg-zinc-50/60 hover:bg-white transition-colors flex items-start gap-3"
+                >
+                  {isImg ? (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPreviewDoc(doc.file_url, doc.file_name, doc.file_type)}
+                      className="w-12 h-12 rounded-lg overflow-hidden border border-zinc-200 bg-white shrink-0 cursor-pointer"
+                      title="Lihat gambar"
+                    >
+                      <img
+                        src={doc.file_url}
+                        alt={doc.judul || doc.file_name}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ) : (
+                    <div className="w-12 h-12 rounded-lg border border-zinc-200 bg-white text-zinc-600 flex items-center justify-center shrink-0">
+                      {isPdf ? (
+                        <FileText className="w-5 h-5 text-[#CD0B20]" />
+                      ) : (
+                        <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
+                      )}
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="text-xs font-bold text-zinc-950 truncate">{doc.judul || doc.file_name}</p>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                          doc.kategori === 'perpustakaan'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-red-50 text-[#CD0B20] border-red-200'
+                        }`}
+                      >
+                        {katLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 truncate">
+                      {doc.file_name}
+                      {doc.file_size ? ` · ${formatFileSizeShort(doc.file_size)}` : ''}
+                    </p>
+                    {doc.keterangan && (
+                      <p className="text-[11px] text-zinc-600 line-clamp-1">{doc.keterangan}</p>
+                    )}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[10px] text-zinc-400 truncate">
+                        {doc.uploaded_by || 'Petugas'} {uploadedDate ? `· ${uploadedDate}` : ''}
+                      </span>
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPreviewDoc(doc.file_url, doc.file_name, doc.file_type)}
+                          title="Lihat / Buka Berkas"
+                          className="p-1.5 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/70 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={doc.file_url}
+                          download={doc.file_name || 'berkas-tagihan'}
+                          title="Unduh Berkas"
+                          className="p-1.5 rounded-lg text-zinc-600 hover:text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </a>
+                        {canCrud && onDeleteSyaratRecord && (
+                          <button
+                            type="button"
+                            disabled={deletingFileId === doc.id}
+                            onClick={() => handleDeleteUploadedDoc(doc)}
+                            title="Hapus Berkas"
+                            className="p-1.5 rounded-lg text-zinc-500 hover:text-[#CD0B20] hover:bg-red-50 disabled:opacity-50 cursor-pointer"
+                          >
+                            {deletingFileId === doc.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* 2. Daftar Siswa/Alumni & Pengaturan Tagihan */}
       <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
         <div className="px-4 sm:px-5 py-4 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3">
@@ -871,6 +1259,23 @@ export default function KelolaSyaratKelulusanPanel({
                         ) : (
                           <span className="text-[11px] text-zinc-400">—</span>
                         )}
+                        {row.lampiran_perpustakaan_url && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenPreviewDoc(
+                                row.lampiran_perpustakaan_url,
+                                row.lampiran_perpustakaan_nama
+                              )
+                            }
+                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            <span className="truncate max-w-[180px]">
+                              {row.lampiran_perpustakaan_nama || 'Lihat Lampiran'}
+                            </span>
+                          </button>
+                        )}
                       </td>
                       <td className="py-3 px-3 text-[11px] text-zinc-600 whitespace-nowrap">
                         <div>{row.tanggal_perpustakaan || '-'}</div>
@@ -889,6 +1294,23 @@ export default function KelolaSyaratKelulusanPanel({
                               {row.tagihan_administrasi_rincian}
                             </p>
                           )}
+                        {row.lampiran_administrasi_url && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenPreviewDoc(
+                                row.lampiran_administrasi_url,
+                                row.lampiran_administrasi_nama
+                              )
+                            }
+                            className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#CD0B20] hover:underline cursor-pointer"
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            <span className="truncate max-w-[140px]">
+                              {row.lampiran_administrasi_nama || 'Lampiran'}
+                            </span>
+                          </button>
+                        )}
                       </td>
                       <td className="py-3 px-3">
                         {renderBadge('perpus', row)}
@@ -898,6 +1320,23 @@ export default function KelolaSyaratKelulusanPanel({
                               {row.tagihan_perpustakaan_rincian}
                             </p>
                           )}
+                        {row.lampiran_perpustakaan_url && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenPreviewDoc(
+                                row.lampiran_perpustakaan_url,
+                                row.lampiran_perpustakaan_nama
+                              )
+                            }
+                            className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            <span className="truncate max-w-[140px]">
+                              {row.lampiran_perpustakaan_nama || 'Lampiran'}
+                            </span>
+                          </button>
+                        )}
                       </td>
                       <td className="py-3 px-3">{renderBadge('tracer', row)}</td>
                     </>
@@ -1159,6 +1598,59 @@ export default function KelolaSyaratKelulusanPanel({
                       />
                     </div>
                   </div>
+
+                  {/* Lampiran Foto / PDF / Excel Bukti Tagihan Administrasi */}
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 text-[11px] font-bold text-zinc-700 cursor-pointer">
+                      {uploadingRowAttach === 'admin' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Paperclip className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {editingRow.lampiran_administrasi_url
+                          ? 'Ganti Foto/File Tagihan'
+                          : 'Lampirkan Foto / PDF / Excel'}
+                      </span>
+                      <input
+                        type="file"
+                        accept={ALL_TAGIHAN_ACCEPT}
+                        disabled={uploadingRowAttach === 'admin'}
+                        onChange={(e) => handleUploadRowAttachment('admin', e)}
+                        className="hidden"
+                      />
+                    </label>
+                    {editingRow.lampiran_administrasi_url && (
+                      <div className="inline-flex items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenPreviewDoc(
+                              editingRow.lampiran_administrasi_url,
+                              editingRow.lampiran_administrasi_nama
+                            )
+                          }
+                          className="text-[#CD0B20] font-semibold hover:underline truncate max-w-[200px] cursor-pointer"
+                        >
+                          {editingRow.lampiran_administrasi_nama || 'Lihat Lampiran'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingRow((p) => ({
+                              ...p,
+                              lampiran_administrasi_url: '',
+                              lampiran_administrasi_nama: '',
+                            }))
+                          }
+                          className="text-zinc-400 hover:text-[#CD0B20] cursor-pointer"
+                          title="Hapus lampiran"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1265,6 +1757,59 @@ export default function KelolaSyaratKelulusanPanel({
                     />
                   </div>
                 </div>
+
+                {/* Lampiran Foto / PDF / Excel Bukti Tagihan Buku Perpus */}
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 text-[11px] font-bold text-zinc-700 cursor-pointer">
+                    {uploadingRowAttach === 'perpus' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Paperclip className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {editingRow.lampiran_perpustakaan_url
+                        ? 'Ganti Foto/File Tagihan Buku'
+                        : 'Lampirkan Foto / PDF / Excel'}
+                    </span>
+                    <input
+                      type="file"
+                      accept={ALL_TAGIHAN_ACCEPT}
+                      disabled={uploadingRowAttach === 'perpus'}
+                      onChange={(e) => handleUploadRowAttachment('perpus', e)}
+                      className="hidden"
+                    />
+                  </label>
+                  {editingRow.lampiran_perpustakaan_url && (
+                    <div className="inline-flex items-center gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenPreviewDoc(
+                            editingRow.lampiran_perpustakaan_url,
+                            editingRow.lampiran_perpustakaan_nama
+                          )
+                        }
+                        className="text-emerald-700 font-semibold hover:underline truncate max-w-[200px] cursor-pointer"
+                      >
+                        {editingRow.lampiran_perpustakaan_nama || 'Lihat Lampiran'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingRow((p) => ({
+                            ...p,
+                            lampiran_perpustakaan_url: '',
+                            lampiran_perpustakaan_nama: '',
+                          }))
+                        }
+                        className="text-zinc-400 hover:text-[#CD0B20] cursor-pointer"
+                        title="Hapus lampiran"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* 3. TRACER STUDY (Hanya untuk Admin TU) */}
@@ -1368,7 +1913,7 @@ export default function KelolaSyaratKelulusanPanel({
         </div>
       )}
 
-      {/* Modal Upload Massal Data Tagihan (CSV / TSV / Copy-Paste Excel) */}
+      {/* Modal Upload Data Tagihan (Semua Format: PNG, JPG, PDF, Excel, Word, CSV + Import Massal) */}
       {uploadModalOpen && (
         <div
           role="dialog"
@@ -1379,7 +1924,7 @@ export default function KelolaSyaratKelulusanPanel({
             <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
-                  <FileSpreadsheet className="w-5 h-5" />
+                  <Upload className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-display text-base font-bold text-zinc-950">
@@ -1388,7 +1933,7 @@ export default function KelolaSyaratKelulusanPanel({
                       : 'Upload Data Tagihan Siswa / Alumni'}
                   </h3>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    Unggah file CSV/TSV atau copy-paste langsung tabel dari Excel / Google Sheets.
+                    Mendukung semua format: PNG, JPG, WEBP, PDF, Excel (.xlsx/.xls), Word (.doc/.docx), &amp; CSV.
                   </p>
                 </div>
               </div>
@@ -1402,12 +1947,48 @@ export default function KelolaSyaratKelulusanPanel({
               </button>
             </div>
 
+            {/* Tab Mode Upload */}
+            <div className="px-6 pt-4 shrink-0">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 border border-zinc-200/80">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadModalTab('berkas');
+                    setUploadErrorMsg('');
+                  }}
+                  className={`h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    uploadModalTab === 'berkas'
+                      ? 'bg-white text-emerald-800 shadow-xs border border-zinc-200/80'
+                      : 'text-zinc-600 hover:text-zinc-900'
+                  }`}
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Upload File / Foto (Semua Format)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadModalTab('tabel');
+                    setUploadErrorMsg('');
+                  }}
+                  className={`h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    uploadModalTab === 'tabel'
+                      ? 'bg-white text-[#CD0B20] shadow-xs border border-zinc-200/80'
+                      : 'text-zinc-600 hover:text-zinc-900'
+                  }`}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Import ke Tabel Siswa (CSV / Excel)</span>
+                </button>
+              </div>
+            </div>
+
             <div className="overflow-y-auto p-6 space-y-4">
-              {/* Step 1: Pilih Jenis Tagihan & Download Template */}
+              {/* Pilih Jenis Tagihan */}
               <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                    Jenis Data yang Diunggah
+                    Kategori Data Tagihan
                   </p>
                   {isPerpusOnly ? (
                     <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-800">
@@ -1438,203 +2019,351 @@ export default function KelolaSyaratKelulusanPanel({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadTagihanTemplateCsv(
-                      isPerpusOnly ? 'perpustakaan' : uploadScope,
-                      defaultPetugasName
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-zinc-800 bg-white hover:bg-zinc-100 border border-zinc-300 rounded-lg transition-colors cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download Template CSV</span>
-                </button>
+                {uploadModalTab === 'tabel' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTagihanTemplateCsv(
+                        isPerpusOnly ? 'perpustakaan' : uploadScope,
+                        defaultPetugasName
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-zinc-800 bg-white hover:bg-zinc-100 border border-zinc-300 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Template CSV</span>
+                  </button>
+                )}
               </div>
 
-              {/* Step 2: Upload File atau Paste dari Excel */}
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-zinc-800">
-                    Pilih File CSV/TSV atau Paste Langsung dari Excel
-                  </label>
-                  <div className="flex items-center gap-2">
+              {uploadModalTab === 'berkas' ? (
+                <div className="space-y-4">
+                  {/* Dropzone Semua Format */}
+                  <div
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const dropped = e.dataTransfer?.files?.[0];
+                      if (dropped) handlePickAnyFile(dropped);
+                    }}
+                    className="rounded-2xl border-2 border-dashed border-zinc-300 hover:border-emerald-400 bg-zinc-50/70 p-6 text-center transition-colors"
+                  >
                     <input
-                      ref={fileInputRef}
+                      ref={docFileInputRef}
                       type="file"
-                      accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
-                      onChange={handleUploadFileSelected}
+                      accept={ALL_TAGIHAN_ACCEPT}
+                      onChange={(e) => {
+                        const f = e.target?.files?.[0];
+                        if (f) handlePickAnyFile(f);
+                        if (e.target) e.target.value = '';
+                      }}
                       className="hidden"
                     />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Pilih File CSV/TSV</span>
-                    </button>
-                    {uploadRawText && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUploadRawText('');
-                          setUploadFileName('');
-                          setUploadErrorMsg('');
-                        }}
-                        className="text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
-                      >
-                        Bersihkan
-                      </button>
-                    )}
-                  </div>
-                </div>
 
-                {uploadFileName && (
-                  <p className="text-[11px] text-emerald-700 font-semibold">
-                    File dimuat: {uploadFileName}
-                  </p>
-                )}
-
-                <textarea
-                  rows={5}
-                  value={uploadRawText}
-                  onChange={(e) => {
-                    setUploadRawText(e.target.value);
-                    setUploadErrorMsg('');
-                  }}
-                  placeholder={
-                    (isPerpusOnly ? 'perpustakaan' : uploadScope) === 'perpustakaan'
-                      ? 'Tempel (Ctrl+V) baris dari Excel/Google Sheets atau pilih file CSV di atas.\nContoh header:\nNIS\tNISN\tNama Siswa\tKelas\tStatus Perpustakaan\tRincian Tagihan Buku'
-                      : (isPerpusOnly ? 'perpustakaan' : uploadScope) === 'administrasi'
-                      ? 'Tempel (Ctrl+V) baris dari Excel/Google Sheets atau pilih file CSV di atas.\nContoh header:\nNIS\tNISN\tNama Siswa\tKelas\tStatus Administrasi\tNominal Tagihan\tRincian Tagihan'
-                      : 'Tempel (Ctrl+V) baris dari Excel/Google Sheets atau pilih file CSV di atas.\nContoh header:\nNIS\tNISN\tNama Siswa\tKelas\tStatus Administrasi\tNominal Tagihan\tRincian Administrasi\tStatus Perpustakaan\tRincian Tagihan Buku'
-                  }
-                  className="w-full p-3 text-xs font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] outline-none"
-                />
-              </div>
-
-              {uploadErrorMsg && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#CD0B20] font-semibold flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{uploadErrorMsg}</span>
-                </div>
-              )}
-
-              {uploadPreview && !uploadPreview.ok && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{uploadPreview.error}</span>
-                </div>
-              )}
-
-              {/* Step 3: Live Preview */}
-              {uploadPreview?.ok && (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-800 font-bold">
-                      Total terbaca: {uploadPreview.stats.total} siswa
-                    </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                      Cocok data siswa: {uploadPreview.stats.matched}
-                    </span>
-                    {uploadPreview.stats.created > 0 && (
-                      <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">
-                        Data baru / alumni: {uploadPreview.stats.created}
-                      </span>
-                    )}
-                    {uploadPreview.warnings.length > 0 && (
-                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold">
-                        Peringatan: {uploadPreview.warnings.length}
-                      </span>
-                    )}
-                  </div>
-
-                  {uploadPreview.warnings.length > 0 && (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1 max-h-24 overflow-y-auto">
-                      {uploadPreview.warnings.slice(0, 6).map((w, idx) => (
-                        <p key={`uw-${idx}`}>• {w}</p>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="border border-zinc-200 rounded-xl overflow-hidden">
-                    <div className="max-h-56 overflow-auto">
-                      <table className="w-full text-left border-collapse text-[11px]">
-                        <thead className="sticky top-0 bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase">
-                          <tr>
-                            <th className="py-2 px-3">Siswa</th>
-                            <th className="py-2 px-2">NIS / NISN</th>
-                            <th className="py-2 px-2">Status &amp; Tagihan</th>
-                            <th className="py-2 px-3 text-right">Cocok</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-100">
-                          {uploadPreview.items.slice(0, 50).map((entry) => {
-                            const p = entry.payload;
-                            return (
-                              <tr key={`pv-${entry.rowNumber}`} className="hover:bg-zinc-50/70">
-                                <td className="py-2 px-3">
-                                  <div className="font-semibold text-zinc-900">{p.nama || '-'}</div>
-                                  <div className="text-zinc-500">{p.kelas || '-'}</div>
-                                </td>
-                                <td className="py-2 px-2 font-mono text-zinc-600 whitespace-nowrap">
-                                  <div>{p.nis || '-'}</div>
-                                  <div className="text-zinc-400">{p.nisn || '-'}</div>
-                                </td>
-                                <td className="py-2 px-2 space-y-1">
-                                  {p.administrasi_status && (
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      {renderBadge('admin', p)}
-                                      {p.tagihan_administrasi_rincian && (
-                                        <span className="text-zinc-600">
-                                          {p.tagihan_administrasi_rincian}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                  {p.perpustakaan_status && (
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      {renderBadge('perpus', p)}
-                                      {p.tagihan_perpustakaan_rincian && (
-                                        <span className="text-zinc-600">
-                                          {p.tagihan_perpustakaan_rincian}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2 px-3 text-right whitespace-nowrap">
-                                  {entry.matched ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                                      Cocok
-                                    </span>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                      Baru
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                    {uploadPreview.items.length > 50 && (
-                      <div className="px-3 py-2 bg-zinc-50 border-t border-zinc-100 text-[11px] text-zinc-500">
-                        Menampilkan 50 baris pertama dari total {uploadPreview.items.length} data.
+                    {pickedFile ? (
+                      <div className="space-y-3">
+                        {pickedPreviewUrl ? (
+                          <img
+                            src={pickedPreviewUrl}
+                            alt="Pratinjau file"
+                            className="max-h-48 mx-auto rounded-xl border border-zinc-200 shadow-xs object-contain bg-white"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                            {isPdfFileMeta(pickedFile.name, pickedFile.type) ? (
+                              <FileText className="w-7 h-7 text-[#CD0B20]" />
+                            ) : (
+                              <FileSpreadsheet className="w-7 h-7 text-emerald-700" />
+                            )}
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-sm font-bold text-zinc-900">{pickedFile.name}</p>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            {formatFileSizeShort(pickedFile.size)}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => docFileInputRef.current?.click()}
+                            className="px-3 py-1.5 text-xs font-bold text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-100 rounded-lg cursor-pointer"
+                          >
+                            Ganti File
+                          </button>
+                          {(isImageFileMeta(pickedFile.name, pickedFile.type) ||
+                            isPdfFileMeta(pickedFile.name, pickedFile.type) ||
+                            isTextTableFileMeta(pickedFile.name)) && (
+                            <button
+                              type="button"
+                              disabled={extractingAi}
+                              onClick={handleScanFileWithAi}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg disabled:opacity-60 cursor-pointer"
+                            >
+                              {extractingAi ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isTextTableFileMeta(pickedFile.name)
+                                  ? 'Buka di Import Tabel Siswa'
+                                  : extractingAi
+                                  ? 'Memindai isi foto/PDF...'
+                                  : 'Scan Otomatis ke Tabel Siswa (AI)'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                          <Upload className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-zinc-900">
+                            Pilih atau seret file data tagihan ke sini
+                          </p>
+                          <p className="text-xs text-zinc-500 mt-1">
+                            Bisa upload <strong>PNG, JPG, JPEG, WEBP, PDF, Excel (.xlsx/.xls), Word (.doc/.docx), maupun CSV</strong> (maks. 10 MB)
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => docFileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Pilih File dari Komputer / HP</span>
+                        </button>
                       </div>
                     )}
                   </div>
+
+                  {/* Judul & Keterangan Berkas */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Judul / Nama Dokumen
+                      </label>
+                      <input
+                        type="text"
+                        value={pickedTitle}
+                        onChange={(e) => setPickedTitle(e.target.value)}
+                        placeholder="Contoh: Daftar Tagihan Buku Kelas XII - Juni 2026"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Keterangan Singkat (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={pickedNotes}
+                        onChange={(e) => setPickedNotes(e.target.value)}
+                        placeholder="Contoh: Rekap buku paket belum dikembalikan"
+                        className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {uploadErrorMsg && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#CD0B20] font-semibold flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{uploadErrorMsg}</span>
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <>
+                  {/* Step 2: Upload File CSV atau Paste dari Excel */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-zinc-800">
+                        Pilih File CSV/TSV atau Paste Langsung dari Excel
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
+                          onChange={handleUploadFileSelected}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Pilih File CSV/TSV</span>
+                        </button>
+                        {uploadRawText && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadRawText('');
+                              setUploadFileName('');
+                              setUploadErrorMsg('');
+                            }}
+                            className="text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
+                          >
+                            Bersihkan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {uploadFileName && (
+                      <p className="text-[11px] text-emerald-700 font-semibold">
+                        File dimuat: {uploadFileName}
+                      </p>
+                    )}
+
+                    <textarea
+                      rows={5}
+                      value={uploadRawText}
+                      onChange={(e) => {
+                        setUploadRawText(e.target.value);
+                        setUploadErrorMsg('');
+                      }}
+                      placeholder={
+                        (isPerpusOnly ? 'perpustakaan' : uploadScope) === 'perpustakaan'
+                          ? 'Tempel (Ctrl+V) baris dari Excel/Google Sheets atau pilih file CSV di atas.\nContoh header:\nNIS\tNISN\tNama Siswa\tKelas\tStatus Perpustakaan\tRincian Tagihan Buku'
+                          : (isPerpusOnly ? 'perpustakaan' : uploadScope) === 'administrasi'
+                          ? 'Tempel (Ctrl+V) baris dari Excel/Google Sheets atau pilih file CSV di atas.\nContoh header:\nNIS\tNISN\tNama Siswa\tKelas\tStatus Administrasi\tNominal Tagihan\tRincian Tagihan'
+                          : 'Tempel (Ctrl+V) baris dari Excel/Google Sheets atau pilih file CSV di atas.\nContoh header:\nNIS\tNISN\tNama Siswa\tKelas\tStatus Administrasi\tNominal Tagihan\tRincian Administrasi\tStatus Perpustakaan\tRincian Tagihan Buku'
+                      }
+                      className="w-full p-3 text-xs font-mono bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] outline-none"
+                    />
+                  </div>
+
+                  {uploadErrorMsg && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#CD0B20] font-semibold flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{uploadErrorMsg}</span>
+                    </div>
+                  )}
+
+                  {uploadPreview && !uploadPreview.ok && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{uploadPreview.error}</span>
+                    </div>
+                  )}
+
+                  {/* Step 3: Live Preview */}
+                  {uploadPreview?.ok && (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-800 font-bold">
+                          Total terbaca: {uploadPreview.stats.total} siswa
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                          Cocok data siswa: {uploadPreview.stats.matched}
+                        </span>
+                        {uploadPreview.stats.created > 0 && (
+                          <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">
+                            Data baru / alumni: {uploadPreview.stats.created}
+                          </span>
+                        )}
+                        {uploadPreview.warnings.length > 0 && (
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                            Peringatan: {uploadPreview.warnings.length}
+                          </span>
+                        )}
+                      </div>
+
+                      {uploadPreview.warnings.length > 0 && (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1 max-h-24 overflow-y-auto">
+                          {uploadPreview.warnings.slice(0, 6).map((w, idx) => (
+                            <p key={`uw-${idx}`}>• {w}</p>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="border border-zinc-200 rounded-xl overflow-hidden">
+                        <div className="max-h-56 overflow-auto">
+                          <table className="w-full text-left border-collapse text-[11px]">
+                            <thead className="sticky top-0 bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase">
+                              <tr>
+                                <th className="py-2 px-3">Siswa</th>
+                                <th className="py-2 px-2">NIS / NISN</th>
+                                <th className="py-2 px-2">Status &amp; Tagihan</th>
+                                <th className="py-2 px-3 text-right">Cocok</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-zinc-100">
+                              {uploadPreview.items.slice(0, 50).map((entry) => {
+                                const p = entry.payload;
+                                return (
+                                  <tr key={`pv-${entry.rowNumber}`} className="hover:bg-zinc-50/70">
+                                    <td className="py-2 px-3">
+                                      <div className="font-semibold text-zinc-900">{p.nama || '-'}</div>
+                                      <div className="text-zinc-500">{p.kelas || '-'}</div>
+                                    </td>
+                                    <td className="py-2 px-2 font-mono text-zinc-600 whitespace-nowrap">
+                                      <div>{p.nis || '-'}</div>
+                                      <div className="text-zinc-400">{p.nisn || '-'}</div>
+                                    </td>
+                                    <td className="py-2 px-2 space-y-1">
+                                      {p.administrasi_status && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {renderBadge('admin', p)}
+                                          {p.tagihan_administrasi_rincian && (
+                                            <span className="text-zinc-600">
+                                              {p.tagihan_administrasi_rincian}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                      {p.perpustakaan_status && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {renderBadge('perpus', p)}
+                                          {p.tagihan_perpustakaan_rincian && (
+                                            <span className="text-zinc-600">
+                                              {p.tagihan_perpustakaan_rincian}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="py-2 px-3 text-right whitespace-nowrap">
+                                      {entry.matched ? (
+                                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                          Cocok
+                                        </span>
+                                      ) : (
+                                        <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                          Baru
+                                        </span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                        {uploadPreview.items.length > 50 && (
+                          <div className="px-3 py-2 bg-zinc-50 border-t border-zinc-100 text-[11px] text-zinc-500">
+                            Menampilkan 50 baris pertama dari total {uploadPreview.items.length} data.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
             <div className="px-6 py-3.5 border-t border-zinc-200 bg-zinc-50/50 flex items-center justify-between gap-2 shrink-0">
               <p className="text-[11px] text-zinc-500">
-                Data lama yang tidak termasuk dalam kolom jenis ini tetap aman dan tidak terhapus.
+                {uploadModalTab === 'berkas'
+                  ? 'Berkas yang diunggah langsung tersimpan di server & dapat dilihat/diunduh kapan saja.'
+                  : 'Data lama yang tidak termasuk dalam kategori ini tetap aman dan tidak terhapus.'}
               </p>
               <div className="flex items-center gap-2">
                 <button
@@ -1644,22 +2373,38 @@ export default function KelolaSyaratKelulusanPanel({
                 >
                   Batal
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCommitBulkUpload}
-                  disabled={uploadingBatch || !uploadPreview?.ok}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50 cursor-pointer"
-                >
-                  {uploadingBatch ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    Simpan &amp; Terapkan
-                    {uploadPreview?.ok ? ` (${uploadPreview.stats.total} Data)` : ''}
-                  </span>
-                </button>
+                {uploadModalTab === 'berkas' ? (
+                  <button
+                    type="button"
+                    onClick={handleUploadDocFileSubmit}
+                    disabled={uploadingDocFile || !pickedFile}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50 cursor-pointer"
+                  >
+                    {uploadingDocFile ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{uploadingDocFile ? 'Mengunggah...' : 'Simpan Berkas Tagihan'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleCommitBulkUpload}
+                    disabled={uploadingBatch || !uploadPreview?.ok}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50 cursor-pointer"
+                  >
+                    {uploadingBatch ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      Simpan &amp; Terapkan
+                      {uploadPreview?.ok ? ` (${uploadPreview.stats.total} Data)` : ''}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

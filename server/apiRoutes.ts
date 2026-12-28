@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
+import { GoogleGenAI } from '@google/genai';
 import {
   authenticateNipCredentials,
   checkLoginRateLimit,
@@ -122,7 +123,7 @@ function filterDisposisiForUser(user: SessionUser, rows: StoredRecord[]): Stored
 function sanitizeSafeBerkasUrl(raw: unknown): string | null {
   const val = sanitizeNullableString(raw, 500);
   if (!val) return null;
-  if (/^\/api\/uploads\/[0-9a-f-]{36}\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val)) {
+  if (/^\/api\/uploads\/[0-9a-f-]{36}\.(pdf|jpe?g|png|webp|doc|docx|xls|xlsx|csv|tsv|txt)$/i.test(val)) {
     return val;
   }
   if (/^https:\/\/[^\s"'<>]+$/i.test(val)) {
@@ -341,11 +342,24 @@ function canMutateCollectionRecord(
 
     case 'syarat_kelulusan': {
       if (!isServerPustakawan(user)) return false;
-      if (action === 'delete') return false;
+      if (action === 'delete') {
+        return Boolean(
+          existing &&
+            String(existing.record_type || '') === 'file_tagihan' &&
+            String(existing.kategori || '') === 'perpustakaan'
+        );
+      }
       if (
         existing &&
         (String(existing.id || '') === 'settings-tracer-study' ||
           String(existing.record_type || '') === 'config')
+      ) {
+        return false;
+      }
+      if (
+        existing &&
+        String(existing.record_type || '') === 'file_tagihan' &&
+        String(existing.kategori || '') !== 'perpustakaan'
       ) {
         return false;
       }
@@ -393,6 +407,32 @@ function sanitizePustakawanSyaratPatch(
   cleaned: Record<string, unknown>,
   user: SessionUser
 ): Record<string, unknown> {
+  // Jika menyimpan dokumen/foto lampiran daftar tagihan buku perpustakaan
+  if (
+    String(cleaned.record_type || '') === 'file_tagihan' ||
+    String(existing?.record_type || '') === 'file_tagihan'
+  ) {
+    return {
+      record_type: 'file_tagihan',
+      kategori: 'perpustakaan',
+      judul: sanitizeString(cleaned.judul, 180) || sanitizeString(existing?.judul, 180) || 'Dokumen Tagihan Perpustakaan',
+      keterangan:
+        cleaned.keterangan !== undefined
+          ? sanitizeString(cleaned.keterangan, 600)
+          : sanitizeString(existing?.keterangan, 600),
+      file_url: sanitizeSafeBerkasUrl(cleaned.file_url) || sanitizeSafeBerkasUrl(existing?.file_url) || '',
+      file_name: sanitizeString(cleaned.file_name, 180) || sanitizeString(existing?.file_name, 180),
+      file_type: sanitizeString(cleaned.file_type, 120) || sanitizeString(existing?.file_type, 120),
+      file_size:
+        typeof cleaned.file_size === 'number'
+          ? Math.max(0, Math.min(20 * 1024 * 1024, cleaned.file_size))
+          : Number(existing?.file_size || 0),
+      uploaded_by: user.nama,
+      uploaded_by_nip: user.nip,
+      uploaded_at: sanitizeString(existing?.uploaded_at, 60) || new Date().toISOString(),
+    };
+  }
+
   const nextPerpusStatus = normalizePerpusStatusValue(
     cleaned.perpustakaan_status,
     normalizePerpusStatusValue(existing?.perpustakaan_status, 'belum_verifikasi')
@@ -409,6 +449,14 @@ function sanitizePustakawanSyaratPatch(
     sanitizeString(cleaned.petugas_perpustakaan, 120) ||
     sanitizeString(existing?.petugas_perpustakaan, 120) ||
     user.nama;
+  const nextLampiranUrl =
+    cleaned.lampiran_perpustakaan_url !== undefined
+      ? sanitizeSafeBerkasUrl(cleaned.lampiran_perpustakaan_url) || ''
+      : sanitizeSafeBerkasUrl(existing?.lampiran_perpustakaan_url) || '';
+  const nextLampiranNama =
+    cleaned.lampiran_perpustakaan_nama !== undefined
+      ? sanitizeString(cleaned.lampiran_perpustakaan_nama, 180)
+      : sanitizeString(existing?.lampiran_perpustakaan_nama, 180);
 
   if (existing) {
     return {
@@ -417,6 +465,8 @@ function sanitizePustakawanSyaratPatch(
       tagihan_perpustakaan_rincian: nextPerpusRincian,
       tanggal_perpustakaan: nextPerpusTanggal,
       petugas_perpustakaan: nextPerpusPetugas,
+      lampiran_perpustakaan_url: nextLampiranUrl,
+      lampiran_perpustakaan_nama: nextLampiranNama,
       record_type: 'student',
     };
   }
@@ -434,10 +484,14 @@ function sanitizePustakawanSyaratPatch(
     tagihan_administrasi_rincian: '',
     tanggal_administrasi: '',
     petugas_administrasi: '',
+    lampiran_administrasi_url: '',
+    lampiran_administrasi_nama: '',
     perpustakaan_status: nextPerpusStatus,
     tagihan_perpustakaan_rincian: nextPerpusRincian,
     tanggal_perpustakaan: nextPerpusTanggal,
     petugas_perpustakaan: nextPerpusPetugas,
+    lampiran_perpustakaan_url: nextLampiranUrl,
+    lampiran_perpustakaan_nama: nextLampiranNama,
     tracer_study_status: 'belum',
     tracer_study_link_override: '',
     tracer_study_bukti_catatan: '',
@@ -881,7 +935,11 @@ export function createApiRouter() {
       const indexByNis = new Map<string, number>();
 
       const registerRowIndexes = (row: StoredRecord, idx: number) => {
-        if (String(row.id || '') === 'settings-tracer-study' || String(row.record_type || '') === 'config') {
+        if (
+          String(row.id || '') === 'settings-tracer-study' ||
+          String(row.record_type || '') === 'config' ||
+          String(row.record_type || '') === 'file_tagihan'
+        ) {
           return;
         }
         const idKey = String(row.id || '').trim();
@@ -907,7 +965,11 @@ export function createApiRouter() {
           continue;
         }
         const incomingId = sanitizeString(cleaned.id, 120);
-        if (incomingId === 'settings-tracer-study' || String(cleaned.record_type || '') === 'config') {
+        if (
+          incomingId === 'settings-tracer-study' ||
+          String(cleaned.record_type || '') === 'config' ||
+          String(cleaned.record_type || '') === 'file_tagihan'
+        ) {
           skippedCount += 1;
           continue;
         }
@@ -1094,6 +1156,105 @@ export function createApiRouter() {
         skippedCount,
         scope: effectiveScope,
       });
+    })
+  );
+
+  // Ekstrak tabel tagihan otomatis dari foto (PNG/JPG/WEBP) atau PDF via Gemini AI
+  router.post(
+    '/data/syarat_kelulusan/extract',
+    csrfProtection,
+    requireAuth,
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
+      const user = req.user!;
+      const isAdmin = isServerCrudAdmin(user);
+      const isPustakawan = isServerPustakawan(user);
+      if (!isAdmin && !isPustakawan) {
+        res.status(403).json({
+          error: 'Anda tidak memiliki izin mengekstrak data tagihan.',
+        });
+        return;
+      }
+
+      const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+      if (!apiKey) {
+        res.status(503).json({
+          error:
+            'Fitur baca otomatis foto/PDF (AI) belum diaktifkan di server. Anda tetap dapat mengunggah foto/PDF sebagai Dokumen Tagihan di tab Upload Berkas.',
+        });
+        return;
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const base64Data = String(body.dataBase64 || '').trim();
+      const mimeType = String(body.mimeType || '').trim().toLowerCase();
+      const requestedScope = String(body.scope || 'perpustakaan').trim().toLowerCase();
+      const effectiveScope = isAdmin
+        ? requestedScope === 'administrasi' || requestedScope === 'all'
+          ? requestedScope
+          : 'perpustakaan'
+        : 'perpustakaan';
+
+      const allowedExtractMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf']);
+      if (!base64Data || !allowedExtractMimes.has(mimeType)) {
+        res.status(400).json({
+          error: 'File untuk scan otomatis harus berupa gambar PNG, JPG, WEBP, atau PDF.',
+        });
+        return;
+      }
+      if (base64Data.length > 14 * 1024 * 1024) {
+        res.status(413).json({ error: 'Ukuran file terlalu besar untuk diproses (maksimal 10 MB).' });
+        return;
+      }
+
+      const canonicalMime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
+      const headerSpec =
+        effectiveScope === 'perpustakaan'
+          ? 'NIS;NISN;Nama Siswa;Kelas;Status Perpustakaan;Rincian Tagihan Buku'
+          : effectiveScope === 'administrasi'
+          ? 'NIS;NISN;Nama Siswa;Kelas;Status Administrasi;Nominal Tagihan;Rincian Tagihan'
+          : 'NIS;NISN;Nama Siswa;Kelas;Status Administrasi;Nominal Tagihan;Rincian Administrasi;Status Perpustakaan;Rincian Tagihan Buku';
+
+      const instruction = `Ekstrak seluruh daftar tagihan siswa dari gambar/dokumen ini menjadi format CSV dengan pemisah titik koma (;).
+ATURAN KETAT:
+1. Baris pertama WAJIB persis header ini: ${headerSpec}
+2. Setiap baris berikutnya adalah 1 siswa. Jika kolom tidak ada di gambar, biarkan kosong di antara tanda ;.
+3. Jangan gunakan tanda titik koma (;) di dalam isi sel, ganti dengan koma (,) jika perlu.
+4. Untuk Status Administrasi gunakan hanya: "Ada Tagihan", "Lunas", atau "Belum Verif".
+5. Untuk Status Perpustakaan gunakan hanya: "Ada Tagihan", "Bebas Perpus", atau "Belum Verif".
+6. Keluarkan HANYA teks CSV murni tanpa markdown code fence (\`\`\`) dan tanpa penjelasan tambahan.`;
+
+      try {
+        const ai = new GoogleGenAI({ apiKey });
+        const result = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: instruction },
+                { inlineData: { mimeType: canonicalMime, data: base64Data } },
+              ],
+            },
+          ],
+        });
+        const rawOut = String(result.text || '')
+          .replace(/^```[a-z]*\s*/i, '')
+          .replace(/```\s*$/i, '')
+          .trim();
+        if (!rawOut || !rawOut.includes('\n')) {
+          res.status(422).json({
+            error: 'Tabel tagihan tidak terbaca jelas dari berkas ini. Pastikan tulisan jelas atau simpan sebagai lampiran dokumen.',
+          });
+          return;
+        }
+        res.json({ csvText: rawOut, scope: effectiveScope });
+      } catch (err) {
+        console.error('Gagal ekstrak AI tagihan:', err);
+        res.status(502).json({
+          error:
+            'Gagal memindai isi foto/PDF secara otomatis. Anda tetap dapat menyimpannya sebagai berkas lampiran tagihan.',
+        });
+      }
     })
   );
 
@@ -1688,7 +1849,10 @@ export function createApiRouter() {
     };
 
     const studentSyaratRows = syaratRows.filter(
-      (r) => String(r.id) !== 'settings-tracer-study' && r.record_type !== 'config'
+      (r) =>
+        String(r.id) !== 'settings-tracer-study' &&
+        r.record_type !== 'config' &&
+        r.record_type !== 'file_tagihan'
     );
 
     const inputSegments = String(rawNisn ?? '')

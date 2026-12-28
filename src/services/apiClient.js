@@ -183,6 +183,16 @@ export async function bulkUpsertSyaratKelulusan(items, scope = 'all') {
   return parseJsonResponse(res);
 }
 
+export async function extractTagihanFromMedia({ dataBase64, mimeType, scope = 'perpustakaan' }) {
+  const res = await fetch('/api/data/syarat_kelulusan/extract', {
+    method: 'POST',
+    credentials: 'include',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ dataBase64, mimeType, scope }),
+  });
+  return parseJsonResponse(res);
+}
+
 export function subscribeServerSyncEvents(onSyncEvent) {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return () => {};
