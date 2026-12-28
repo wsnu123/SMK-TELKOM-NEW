@@ -3,7 +3,6 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
-  Copy,
   FileDown,
   FileSignature,
   FileText,
@@ -13,6 +12,7 @@ import {
   Printer,
   Save,
   Search,
+  Sparkles,
   Trash2,
   UserCheck,
   Users,
@@ -23,19 +23,60 @@ import {
   generateAutoNomorPerjanjian,
 } from '../utils/perjanjianKerjaPrint';
 import { downloadHtmlAsWordDoc } from '../utils/exportAndPrint';
+import { parseFlexibleDate } from '../seeds/dataGuruSeed';
 
 const STATUS_KONTRAK_OPTIONS = ['Aktif', 'Draft', 'Selesai'];
 
-function createDefaultForm(jenis = 'full_time', nextNoUrut = '001') {
+function normalizeKey(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function calculateAgeFromDateText(dateText) {
+  const dt = parseFlexibleDate(dateText);
+  if (!dt || Number.isNaN(dt.getTime())) return '';
+  const now = new Date();
+  let age = now.getFullYear() - dt.getFullYear();
+  const m = now.getMonth() - dt.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < dt.getDate())) {
+    age -= 1;
+  }
+  return age > 15 && age < 90 ? String(age) : '';
+}
+
+function inferJenisKontrakFromGuru(guru) {
+  const st = String(guru?.status_kepegawaian || '').toLowerCase();
+  if (st.includes('part') || st.includes('paruh') || st.includes('spk')) {
+    return 'paruh_waktu';
+  }
+  return 'full_time';
+}
+
+function isContractStatusGuru(guru) {
+  const st = String(guru?.status_kepegawaian || '').toLowerCase();
+  return (
+    st.includes('profesional') ||
+    st.includes('full time') ||
+    st.includes('part time') ||
+    st.includes('paruh') ||
+    st.includes('spk') ||
+    st.includes('kontrak')
+  );
+}
+
+function createBaseContractDefaults(jenis = 'full_time', noUrut = '001') {
   const today = new Date().toISOString().slice(0, 10);
   const isParuhWaktu = jenis === 'paruh_waktu';
   const year = new Date().getFullYear();
 
   return {
     id: null,
+    guru_id: null,
     jenis_kontrak: isParuhWaktu ? 'paruh_waktu' : 'full_time',
-    no_urut: nextNoUrut,
-    nomor_surat: generateAutoNomorPerjanjian(nextNoUrut, today),
+    no_urut: noUrut,
+    nomor_surat: generateAutoNomorPerjanjian(noUrut, today),
     tanggal_perjanjian: today,
     tanggal_penetapan: today,
     status_kontrak: 'Aktif',
@@ -103,6 +144,70 @@ function createDefaultForm(jenis = 'full_time', nextNoUrut = '001') {
   };
 }
 
+function buildAutoContractFromGuru(guru, seqNo, savedOverride = null) {
+  const jenis = savedOverride?.jenis_kontrak || inferJenisKontrakFromGuru(guru);
+  const noUrut = savedOverride?.no_urut || String(seqNo).padStart(3, '0');
+  const defaults = createBaseContractDefaults(jenis, noUrut);
+
+  const ttl = [guru.tempat_lahir, guru.tgl_lahir].filter(Boolean).join(', ');
+  const pendidikan = guru.s2 || guru.s1 || '';
+  const jk =
+    String(guru.jenis_kelamin || '').toUpperCase() === 'L'
+      ? 'Laki-laki'
+      : String(guru.jenis_kelamin || '').toUpperCase() === 'P'
+      ? 'Perempuan'
+      : defaults.jenis_kelamin;
+  const isGuruCategory = String(guru.kategori || 'Guru').toLowerCase().includes('guru');
+  const profesiLabel = String(guru.profesi || guru.kategori || 'Guru').trim();
+  const profesiFungsional = isGuruCategory ? 'Guru dan Wali Kelas' : profesiLabel;
+
+  const autoFilled = {
+    ...defaults,
+    guru_id: String(guru.id || `guru-${guru.nip || seqNo}`),
+    status_kepegawaian_guru: String(guru.status_kepegawaian || 'Pegtap'),
+    kategori_guru: String(guru.kategori || 'Guru'),
+    nama: String(guru.nama || '').trim(),
+    nip: String(guru.nip || '').trim(),
+    nik: String(guru.nik || '').trim(),
+    jenis_kelamin: jk,
+    tempat_tanggal_lahir: ttl,
+    umur: calculateAgeFromDateText(guru.tgl_lahir),
+    profesi: profesiLabel,
+    profesi_fungsional: profesiFungsional,
+    mapel_tugas: profesiLabel,
+    pendidikan,
+    nuptk: String(guru.nuptk || '').trim() || '-',
+    status_sertifikat_pendidik: guru.sertifikasi_pendidik ? 'Sudah memiliki' : 'Belum memiliki',
+    alamat: String(guru.alamat || '').trim(),
+    alamat_domisili: String(guru.alamat || '').trim(),
+    posisi_jabatan: String(guru.posisi_struktural || '').trim() || '-',
+    jabatan_fungsional: String(guru.posisi_fungsional || '').trim() || 'Non Jabatan Akademik',
+    atas_nama_rekening: String(guru.nama || '').trim(),
+  };
+
+  if (!savedOverride) {
+    return {
+      ...autoFilled,
+      id: null,
+      rowKey: `auto-${autoFilled.guru_id}`,
+      isSavedInDb: false,
+      isContractTarget: isContractStatusGuru(guru),
+    };
+  }
+
+  return {
+    ...autoFilled,
+    ...savedOverride,
+    id: savedOverride.id,
+    guru_id: autoFilled.guru_id,
+    status_kepegawaian_guru: autoFilled.status_kepegawaian_guru,
+    kategori_guru: autoFilled.kategori_guru,
+    rowKey: `saved-${savedOverride.id}`,
+    isSavedInDb: true,
+    isContractTarget: true,
+  };
+}
+
 function getNextNoUrut(list = []) {
   let max = 0;
   for (const item of list || []) {
@@ -130,87 +235,128 @@ export default function PerjanjianKerjaView({
   onPrintPerjanjian,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [scopeFilter, setScopeFilter] = useState('KONTRAK_ONLY'); // 'KONTRAK_ONLY' | 'ALL_GURU' | 'SAVED_ONLY'
   const [jenisFilter, setJenisFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState(() => createDefaultForm('full_time', '001'));
+  const [form, setForm] = useState(() => createBaseContractDefaults('full_time', '001'));
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
 
+  // Gabungkan otomatis seluruh Data Guru & Karyawan dengan data Perjanjian Kerja yang sudah tersimpan
+  const mergedRows = useMemo(() => {
+    const savedByGuruId = new Map();
+    const savedByNip = new Map();
+    const savedByNama = new Map();
+
+    for (const saved of perjanjianList || []) {
+      if (!saved) continue;
+      if (saved.guru_id) savedByGuruId.set(String(saved.guru_id), saved);
+      const nipKey = normalizeKey(saved.nip);
+      if (nipKey) savedByNip.set(nipKey, saved);
+      const namaKey = normalizeKey(saved.nama);
+      if (namaKey && !savedByNama.has(namaKey)) savedByNama.set(namaKey, saved);
+    }
+
+    const usedSavedIds = new Set();
+    const rows = [];
+    let autoSeq = 1;
+
+    for (const guru of guruList || []) {
+      if (!guru || !guru.nama) continue;
+      const gId = String(guru.id || `guru-${guru.nip || autoSeq}`);
+      const gNipKey = normalizeKey(guru.nip);
+      const gNamaKey = normalizeKey(guru.nama);
+
+      const matched =
+        savedByGuruId.get(gId) ||
+        (gNipKey && savedByNip.get(gNipKey)) ||
+        (gNamaKey && savedByNama.get(gNamaKey)) ||
+        null;
+
+      if (matched?.id) usedSavedIds.add(String(matched.id));
+      rows.push(buildAutoContractFromGuru(guru, autoSeq, matched));
+      autoSeq += 1;
+    }
+
+    // Tambahkan kontrak manual (pegawai baru / eksternal yang belum ada di Data Guru & Karyawan)
+    for (const saved of perjanjianList || []) {
+      if (!saved || (saved.id && usedSavedIds.has(String(saved.id)))) continue;
+      const defaults = createBaseContractDefaults(
+        saved.jenis_kontrak || 'full_time',
+        saved.no_urut || String(autoSeq).padStart(3, '0')
+      );
+      rows.unshift({
+        ...defaults,
+        ...saved,
+        status_kepegawaian_guru:
+          saved.jenis_kontrak === 'paruh_waktu' ? 'Paruh Waktu (Baru)' : 'Full Time (Baru)',
+        kategori_guru: saved.profesi || 'Tenaga Pendidik',
+        rowKey: `manual-${saved.id}`,
+        isSavedInDb: true,
+        isContractTarget: true,
+      });
+    }
+
+    return rows;
+  }, [guruList, perjanjianList]);
+
   const stats = useMemo(() => {
+    const kontrakRows = mergedRows.filter((r) => r.isContractTarget || r.isSavedInDb);
     let fullTime = 0;
     let paruhWaktu = 0;
-    let aktif = 0;
-    for (const item of perjanjianList || []) {
-      if (item?.jenis_kontrak === 'paruh_waktu') paruhWaktu += 1;
+    let savedCount = 0;
+    for (const r of kontrakRows) {
+      if (r.jenis_kontrak === 'paruh_waktu') paruhWaktu += 1;
       else fullTime += 1;
-      if ((item?.status_kontrak || 'Aktif') === 'Aktif') aktif += 1;
+      if (r.isSavedInDb) savedCount += 1;
     }
-    return { total: (perjanjianList || []).length, fullTime, paruhWaktu, aktif };
-  }, [perjanjianList]);
+    return {
+      totalKontrak: kontrakRows.length,
+      totalSemuaGuru: mergedRows.length,
+      fullTime,
+      paruhWaktu,
+      savedCount,
+    };
+  }, [mergedRows]);
 
   const filteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return (perjanjianList || [])
-      .filter((item) => {
-        if (!item) return false;
-        if (jenisFilter !== 'ALL' && (item.jenis_kontrak || 'full_time') !== jenisFilter) {
-          return false;
-        }
-        if (statusFilter !== 'ALL' && (item.status_kontrak || 'Aktif') !== statusFilter) {
-          return false;
-        }
-        if (!q) return true;
-        return (
-          String(item.nama || '').toLowerCase().includes(q) ||
-          String(item.nomor_surat || '').toLowerCase().includes(q) ||
-          String(item.nik || '').toLowerCase().includes(q) ||
-          String(item.nip || '').toLowerCase().includes(q) ||
-          String(item.mapel_tugas || item.profesi_fungsional || '').toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) =>
-        String(b.updated_at || b.created_at || b.tanggal_perjanjian || '').localeCompare(
-          String(a.updated_at || a.created_at || a.tanggal_perjanjian || '')
-        )
+    return mergedRows.filter((item) => {
+      if (scopeFilter === 'KONTRAK_ONLY' && !item.isContractTarget && !item.isSavedInDb) {
+        return false;
+      }
+      if (scopeFilter === 'SAVED_ONLY' && !item.isSavedInDb) {
+        return false;
+      }
+      if (jenisFilter !== 'ALL' && (item.jenis_kontrak || 'full_time') !== jenisFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(item.nama || '').toLowerCase().includes(q) ||
+        String(item.nomor_surat || '').toLowerCase().includes(q) ||
+        String(item.nik || '').toLowerCase().includes(q) ||
+        String(item.nip || '').toLowerCase().includes(q) ||
+        String(item.profesi || '').toLowerCase().includes(q) ||
+        String(item.status_kepegawaian_guru || '').toLowerCase().includes(q)
       );
-  }, [perjanjianList, searchQuery, jenisFilter, statusFilter]);
-
-  const openCreateModal = (jenis = 'full_time') => {
-    const nextUrut = getNextNoUrut(perjanjianList);
-    setForm(createDefaultForm(jenis, nextUrut));
-    setFormError('');
-    setModalOpen(true);
-  };
-
-  const openEditModal = (item) => {
-    setForm({
-      ...createDefaultForm(item.jenis_kontrak || 'full_time', item.no_urut || '001'),
-      ...item,
     });
+  }, [mergedRows, scopeFilter, jenisFilter, searchQuery]);
+
+  const openCreateManualModal = (jenis = 'full_time') => {
+    const nextUrut = getNextNoUrut([...(perjanjianList || []), ...mergedRows]);
+    setForm(createBaseContractDefaults(jenis, nextUrut));
     setFormError('');
     setModalOpen(true);
   };
 
-  const openDuplicateModal = (item) => {
-    const nextUrut = getNextNoUrut(perjanjianList);
-    const today = new Date().toISOString().slice(0, 10);
+  const openEditModal = (row) => {
     setForm({
-      ...createDefaultForm(item.jenis_kontrak || 'full_time', nextUrut),
-      ...item,
-      id: null,
-      no_urut: nextUrut,
-      nomor_surat: generateAutoNomorPerjanjian(nextUrut, today),
-      tanggal_perjanjian: today,
-      tanggal_penetapan: today,
-      nama: '',
-      nik: '',
-      nip: '',
-      atas_nama_rekening: '',
-      nomor_rekening: '',
-      npwp: '',
+      ...createBaseContractDefaults(row.jenis_kontrak || 'full_time', row.no_urut || '001'),
+      ...row,
+      id: row.isSavedInDb ? row.id : null,
     });
     setFormError('');
     setModalOpen(true);
@@ -220,30 +366,26 @@ export default function PerjanjianKerjaView({
     if (!guruId) return;
     const found = (guruList || []).find((g) => String(g.id || g.nip) === String(guruId));
     if (!found) return;
-    const ttlParts = [found.tempat_lahir, found.tgl_lahir].filter(Boolean).join(', ');
-    const pendidikanAuto = found.s2 || found.s1 || '';
-    const jkAuto =
-      String(found.jenis_kelamin || '').toUpperCase() === 'L'
-        ? 'Laki-laki'
-        : String(found.jenis_kelamin || '').toUpperCase() === 'P'
-        ? 'Perempuan'
-        : form.jenis_kelamin;
-
+    const auto = buildAutoContractFromGuru(found, form.no_urut || '001', null);
     setForm((prev) => ({
       ...prev,
-      nama: found.nama || prev.nama,
-      nip: found.nip || prev.nip,
-      tempat_tanggal_lahir: ttlParts || prev.tempat_tanggal_lahir,
-      jenis_kelamin: jkAuto,
-      pendidikan: pendidikanAuto || prev.pendidikan,
-      profesi: found.profesi || prev.profesi,
-      nuptk: found.nuptk || prev.nuptk,
-      status_sertifikat_pendidik: found.sertifikasi_pendidik ? 'Sudah memiliki' : 'Belum memiliki',
-      alamat: found.alamat || prev.alamat,
-      alamat_domisili: found.alamat || prev.alamat_domisili,
-      atas_nama_rekening: found.nama || prev.atas_nama_rekening,
-      posisi_jabatan: found.posisi_struktural || prev.posisi_jabatan,
-      jabatan_fungsional: found.posisi_fungsional || prev.jabatan_fungsional,
+      guru_id: auto.guru_id,
+      nama: auto.nama,
+      nip: auto.nip,
+      jenis_kelamin: auto.jenis_kelamin,
+      tempat_tanggal_lahir: auto.tempat_tanggal_lahir,
+      umur: auto.umur,
+      pendidikan: auto.pendidikan,
+      profesi: auto.profesi,
+      profesi_fungsional: auto.profesi_fungsional,
+      mapel_tugas: auto.mapel_tugas,
+      nuptk: auto.nuptk,
+      status_sertifikat_pendidik: auto.status_sertifikat_pendidik,
+      alamat: auto.alamat,
+      alamat_domisili: auto.alamat_domisili,
+      atas_nama_rekening: auto.nama,
+      posisi_jabatan: auto.posisi_jabatan,
+      jabatan_fungsional: auto.jabatan_fungsional,
     }));
   };
 
@@ -275,12 +417,22 @@ export default function PerjanjianKerjaView({
 
     setSaving(true);
     try {
+      const {
+        rowKey: _rk,
+        isSavedInDb: _isSaved,
+        isContractTarget: _isTarget,
+        status_kepegawaian_guru: _stGuru,
+        kategori_guru: _katGuru,
+        ...cleanForm
+      } = form;
+
       const payload = {
-        ...form,
+        ...cleanForm,
         nama: String(form.nama || '').trim(),
         nomor_surat: String(form.nomor_surat || '').trim(),
         atas_nama_rekening: String(form.atas_nama_rekening || form.nama || '').trim(),
       };
+
       if (form.id) {
         await onUpdatePerjanjian(form.id, payload);
       } else {
@@ -326,13 +478,19 @@ export default function PerjanjianKerjaView({
             <FileSignature className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-display text-lg sm:text-xl font-extrabold text-zinc-950 tracking-tight">
-              Perjanjian Kerja Pegawai &amp; Tenaga Pendidik
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-zinc-950 tracking-tight">
+                Perjanjian Kerja Pegawai &amp; Tenaga Pendidik
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <Sparkles className="w-3 h-3" />
+                Otomatis dari Data Guru &amp; Karyawan
+              </span>
+            </div>
             <p className="text-xs sm:text-sm text-zinc-500 mt-0.5">
-              Buat, kelola, cetak PDF, dan unduh Word dokumen resmi Perjanjian Kerja{' '}
-              <strong>Tenaga Profesional Full Time</strong> maupun{' '}
-              <strong>Tenaga Pendidik Paruh Waktu</strong> lengkap dengan Pertelaan.
+              Seluruh identitas pegawai (Nama, NIP, TTL, Pendidikan, NUPTK, Alamat, Profesi) diambil
+              otomatis dari <strong>Data Guru &amp; TPA</strong>. Langsung klik <strong>Cetak</strong> /{' '}
+              <strong>Word</strong> atau <strong>Atur Kontrak</strong> untuk melengkapi gaji &amp; rekening.
             </p>
           </div>
         </div>
@@ -341,19 +499,19 @@ export default function PerjanjianKerjaView({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => openCreateModal('full_time')}
+              onClick={() => openCreateManualModal('full_time')}
               className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Buat PK Full Time</span>
+              <span>Tambah PK Full Time</span>
             </button>
             <button
               type="button"
-              onClick={() => openCreateModal('paruh_waktu')}
+              onClick={() => openCreateManualModal('paruh_waktu')}
               className="inline-flex items-center gap-1.5 h-10 px-4 text-xs font-bold text-zinc-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 text-amber-700" />
-              <span>Buat PK Paruh Waktu</span>
+              <span>Tambah PK Paruh Waktu</span>
             </button>
           </div>
         )}
@@ -363,11 +521,11 @@ export default function PerjanjianKerjaView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0">
-            <FileText className="w-5 h-5" />
+            <Users className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-zinc-500">Total Kontrak</p>
-            <p className="font-display text-xl font-extrabold text-zinc-950">{stats.total}</p>
+            <p className="text-[11px] font-semibold text-zinc-500">Pegawai Kontrak (Auto)</p>
+            <p className="font-display text-xl font-extrabold text-zinc-950">{stats.totalKontrak}</p>
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 flex items-center gap-3">
@@ -384,7 +542,7 @@ export default function PerjanjianKerjaView({
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-zinc-500">Paruh Waktu</p>
+            <p className="text-[11px] font-semibold text-zinc-500">Paruh Waktu / SPK</p>
             <p className="font-display text-xl font-extrabold text-zinc-950">{stats.paruhWaktu}</p>
           </div>
         </div>
@@ -393,13 +551,13 @@ export default function PerjanjianKerjaView({
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-zinc-500">Kontrak Aktif</p>
-            <p className="font-display text-xl font-extrabold text-zinc-950">{stats.aktif}</p>
+            <p className="text-[11px] font-semibold text-zinc-500">Sudah Dilengkapi</p>
+            <p className="font-display text-xl font-extrabold text-zinc-950">{stats.savedCount}</p>
           </div>
         </div>
       </div>
 
-      {/* Tabel Daftar Perjanjian Kerja */}
+      {/* Tabel Otomatis dari Data Guru & Karyawan */}
       <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
         <div className="px-5 py-4 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -408,35 +566,38 @@ export default function PerjanjianKerjaView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama pegawai, nomor surat, NIK, NIP, atau mapel..."
+              placeholder="Cari nama guru/karyawan, NIP, profesi, atau nomor surat..."
               className="w-full h-9 pl-9 pr-3 text-xs sm:text-sm bg-zinc-50/80 border border-zinc-200 rounded-xl focus:bg-white focus:border-[#CD0B20] outline-none"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              value={jenisFilter}
-              onChange={(e) => setJenisFilter(e.target.value)}
-              aria-label="Filter jenis perjanjian kerja"
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value)}
+              aria-label="Filter sumber pegawai"
               className="h-9 px-3 text-xs font-semibold bg-white border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none cursor-pointer"
             >
-              <option value="ALL">Semua Jenis</option>
-              <option value="full_time">Tenaga Profesional Full Time</option>
-              <option value="paruh_waktu">Tenaga Pendidik Paruh Waktu</option>
+              <option value="KONTRAK_ONLY">
+                Pegawai Kontrak / Full Time / SPK ({stats.totalKontrak})
+              </option>
+              <option value="ALL_GURU">
+                Semua Guru &amp; Karyawan ({stats.totalSemuaGuru})
+              </option>
+              <option value="SAVED_ONLY">
+                Sudah Dilengkapi / Tersimpan ({stats.savedCount})
+              </option>
             </select>
 
             <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter status perjanjian kerja"
+              value={jenisFilter}
+              onChange={(e) => setJenisFilter(e.target.value)}
+              aria-label="Filter jenis template perjanjian"
               className="h-9 px-3 text-xs font-semibold bg-white border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none cursor-pointer"
             >
-              <option value="ALL">Semua Status</option>
-              {STATUS_KONTRAK_OPTIONS.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
+              <option value="ALL">Semua Template</option>
+              <option value="full_time">Full Time (10 Pasal)</option>
+              <option value="paruh_waktu">Paruh Waktu (17 Pasal)</option>
             </select>
           </div>
         </div>
@@ -445,11 +606,11 @@ export default function PerjanjianKerjaView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                <th className="py-3 px-4">Nomor &amp; Tanggal</th>
-                <th className="py-3 px-3">Pihak Kedua (Pegawai)</th>
-                <th className="py-3 px-3">Jenis Perjanjian</th>
+                <th className="py-3 px-4">Pegawai (Data Guru &amp; TPA)</th>
+                <th className="py-3 px-3">Template &amp; Nomor</th>
+                <th className="py-3 px-3">Pendidikan &amp; TTL</th>
                 <th className="py-3 px-3">Masa Kerja</th>
-                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3">Status Data</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
@@ -458,53 +619,52 @@ export default function PerjanjianKerjaView({
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-zinc-500">
                     <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#CD0B20]" />
-                    Memuat daftar Perjanjian Kerja...
+                    Memuat data guru &amp; karyawan...
                   </td>
                 </tr>
               ) : filteredList.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-zinc-500">
-                    <Users className="w-8 h-8 mx-auto mb-2 text-zinc-300" />
-                    <p className="font-semibold text-zinc-700">Belum ada dokumen Perjanjian Kerja.</p>
-                    <p className="text-xs text-zinc-500 mt-1">
-                      Klik tombol <strong>Buat PK Full Time</strong> atau{' '}
-                      <strong>Buat PK Paruh Waktu</strong> di atas untuk membuat dokumen resmi.
+                    <FileText className="w-8 h-8 mx-auto mb-2 text-zinc-300" />
+                    <p className="font-semibold text-zinc-700">
+                      Tidak ada pegawai yang cocok dengan filter pencarian.
                     </p>
                   </td>
                 </tr>
               ) : (
                 filteredList.map((item) => {
                   const isPw = item.jenis_kontrak === 'paruh_waktu';
-                  const st = item.status_kontrak || 'Aktif';
                   return (
-                    <tr key={item.id} className="hover:bg-zinc-50/70 transition-colors">
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <p className="font-mono font-bold text-zinc-900">{item.nomor_surat || '-'}</p>
-                        <p className="text-[11px] text-zinc-500 mt-0.5">
-                          Tgl: {formatTanggalShort(item.tanggal_perjanjian)}
-                        </p>
-                      </td>
-                      <td className="py-3.5 px-3">
+                    <tr key={item.rowKey} className="hover:bg-zinc-50/70 transition-colors">
+                      <td className="py-3.5 px-4">
                         <p className="font-bold text-zinc-950">{item.nama || '-'}</p>
                         <p className="text-[11px] text-zinc-500 mt-0.5">
-                          {isPw
-                            ? item.mapel_tugas || item.profesi || 'Guru Paruh Waktu'
-                            : item.profesi_fungsional || item.profesi || 'Guru Full Time'}
-                          {item.nip ? ` · NIP ${item.nip}` : item.nik ? ` · NIK ${item.nik}` : ''}
+                          {item.profesi || '-'}
+                          {item.nip ? ` · NIP ${item.nip}` : ''}
+                          {item.status_kepegawaian_guru ? ` · ${item.status_kepegawaian_guru}` : ''}
                         </p>
                       </td>
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        {isPw ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                            <Clock className="w-3 h-3" />
-                            Paruh Waktu ({item.jumlah_jp_minggu || 3} JP/mgg)
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-50 text-[#CD0B20] border border-red-200">
-                            <Briefcase className="w-3 h-3" />
-                            Full Time (10 Pasal)
-                          </span>
-                        )}
+                        <div className="mb-1">
+                          {isPw ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Clock className="w-3 h-3" />
+                              Paruh Waktu (17 Pasal)
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-50 text-[#CD0B20] border border-red-200">
+                              <Briefcase className="w-3 h-3" />
+                              Full Time (10 Pasal)
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-mono text-[11px] text-zinc-600">{item.nomor_surat || '-'}</p>
+                      </td>
+                      <td className="py-3.5 px-3 max-w-[220px]">
+                        <p className="text-zinc-800 truncate">{item.pendidikan || '-'}</p>
+                        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+                          {item.tempat_tanggal_lahir || '-'}
+                        </p>
                       </td>
                       <td className="py-3.5 px-3 whitespace-nowrap text-zinc-700">
                         <div>
@@ -512,24 +672,35 @@ export default function PerjanjianKerjaView({
                           {formatTanggalShort(item.tanggal_selesai)}
                         </div>
                         <div className="text-[11px] text-zinc-400">
-                          {isPw ? item.tahun_pelajaran || '' : item.jangka_waktu || '12 bulan'}
+                          {isPw ? `${item.jumlah_jp_minggu || 3} JP/mgg` : item.jangka_waktu || '12 bulan'}
                         </div>
                       </td>
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                            st === 'Aktif'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : st === 'Selesai'
-                              ? 'bg-zinc-100 text-zinc-600 border-zinc-200'
-                              : 'bg-sky-50 text-sky-700 border-sky-200'
-                          }`}
-                        >
-                          {st}
-                        </span>
+                        {item.isSavedInDb ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Tersimpan
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                            <Sparkles className="w-3 h-3" />
+                            Auto Data Guru
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canCrud && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              title="Atur nomor, gaji, rekening & detail kontrak"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-red-50 hover:text-[#CD0B20] transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Atur</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onPrintPerjanjian && onPrintPerjanjian(item)}
@@ -547,33 +718,15 @@ export default function PerjanjianKerjaView({
                           >
                             <FileDown className="w-4 h-4" />
                           </button>
-                          {canCrud && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openDuplicateModal(item)}
-                                title="Duplikat untuk pegawai lain"
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 transition-colors cursor-pointer"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(item)}
-                                title="Edit Perjanjian Kerja"
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-600 hover:text-[#CD0B20] hover:bg-red-50 transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteItem(item)}
-                                title="Hapus"
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-[#CD0B20] hover:bg-red-50 transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
+                          {canCrud && item.isSavedInDb && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteItem(item)}
+                              title="Reset / Hapus data tersimpan"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-[#CD0B20] hover:bg-red-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           )}
                         </div>
                       </td>
@@ -586,7 +739,7 @@ export default function PerjanjianKerjaView({
         </div>
       </section>
 
-      {/* Modal Tambah / Edit Perjanjian Kerja */}
+      {/* Modal Atur / Tambah Perjanjian Kerja */}
       {modalOpen && (
         <div
           role="dialog"
@@ -597,10 +750,11 @@ export default function PerjanjianKerjaView({
             <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h3 className="font-display text-base font-bold text-zinc-950">
-                  {form.id ? 'Edit Perjanjian Kerja' : 'Buat Perjanjian Kerja Baru'}
+                  {form.nama ? `Atur Perjanjian Kerja — ${form.nama}` : 'Tambah Perjanjian Kerja Baru'}
                 </h3>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Isi data kontrak di bawah — seluruh pasal resmi &amp; lampiran pertelaan otomatis terisi siap cetak.
+                  Identitas pegawai sudah terisi otomatis dari Data Guru &amp; Karyawan. Lengkapi NIK,
+                  gaji/tunjangan, dan rekening lalu simpan.
                 </p>
               </div>
               <button
@@ -659,19 +813,19 @@ export default function PerjanjianKerjaView({
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Auto-Isi dari Data Guru &amp; TPA (Opsional)</span>
+                    <span>Ganti / Tarik Ulang dari Data Guru &amp; Karyawan</span>
                   </label>
                   <select
                     defaultValue=""
                     onChange={(e) => handlePickGuruAutofill(e.target.value)}
                     className="w-full h-10 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
                   >
-                    <option value="">-- Pilih guru/pegawai untuk isi identitas otomatis --</option>
+                    <option value="">-- Pilih guru/karyawan untuk auto-isi identitas --</option>
                     {(guruList || [])
                       .filter((g) => g?.nama)
                       .map((g, idx) => (
                         <option key={`ag-${g.id || g.nip || idx}`} value={g.id || g.nip}>
-                          {g.nama} {g.nip ? `(${g.nip})` : ''}
+                          {g.nama} {g.nip ? `(${g.nip})` : ''} · {g.status_kepegawaian || 'Pegawai'}
                         </option>
                       ))}
                   </select>
@@ -808,7 +962,7 @@ export default function PerjanjianKerjaView({
               {/* 2. Identitas Pihak Kedua */}
               <div className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wide text-zinc-900 border-b border-zinc-200 pb-1.5">
-                  2. Identitas Pihak Kedua (Pegawai / Tenaga Pendidik)
+                  2. Identitas Pihak Kedua (Otomatis dari Data Guru &amp; Karyawan)
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
@@ -820,7 +974,6 @@ export default function PerjanjianKerjaView({
                       required
                       value={form.nama}
                       onChange={(e) => setForm((p) => ({ ...p, nama: e.target.value }))}
-                      placeholder="Contoh: Dinda Ayu, S.Pd."
                       className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -832,7 +985,7 @@ export default function PerjanjianKerjaView({
                       type="text"
                       value={form.nik}
                       onChange={(e) => setForm((p) => ({ ...p, nik: e.target.value }))}
-                      placeholder="16 digit NIK"
+                      placeholder="16 digit NIK KTP"
                       className="w-full h-9 px-3 text-xs font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -844,7 +997,6 @@ export default function PerjanjianKerjaView({
                       type="text"
                       value={form.nip}
                       onChange={(e) => setForm((p) => ({ ...p, nip: e.target.value }))}
-                      placeholder="Contoh: 25940025"
                       className="w-full h-9 px-3 text-xs font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -856,7 +1008,6 @@ export default function PerjanjianKerjaView({
                       type="text"
                       value={form.tempat_tanggal_lahir}
                       onChange={(e) => setForm((p) => ({ ...p, tempat_tanggal_lahir: e.target.value }))}
-                      placeholder="Purwokerto, 19 Mei 1995"
                       className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -868,7 +1019,6 @@ export default function PerjanjianKerjaView({
                       type="text"
                       value={form.pendidikan}
                       onChange={(e) => setForm((p) => ({ ...p, pendidikan: e.target.value }))}
-                      placeholder="S1 Pendidikan Informatika"
                       className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -897,7 +1047,6 @@ export default function PerjanjianKerjaView({
                         type="text"
                         value={form.umur}
                         onChange={(e) => setForm((p) => ({ ...p, umur: e.target.value }))}
-                        placeholder="31"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     </div>
@@ -922,7 +1071,6 @@ export default function PerjanjianKerjaView({
                         onChange={(e) =>
                           setForm((p) => ({ ...p, status_sertifikat_pendidik: e.target.value }))
                         }
-                        placeholder="Belum memiliki / Sudah memiliki"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     </div>
@@ -938,7 +1086,6 @@ export default function PerjanjianKerjaView({
                       type="text"
                       value={form.alamat}
                       onChange={(e) => setForm((p) => ({ ...p, alamat: e.target.value }))}
-                      placeholder="Jl. ..."
                       className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                     />
                   </div>
@@ -951,7 +1098,6 @@ export default function PerjanjianKerjaView({
                         type="text"
                         value={form.alamat_domisili}
                         onChange={(e) => setForm((p) => ({ ...p, alamat_domisili: e.target.value }))}
-                        placeholder="Kosongkan jika sama dengan alamat KTP"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     </div>
@@ -966,7 +1112,6 @@ export default function PerjanjianKerjaView({
                         onChange={(e) =>
                           setForm((p) => ({ ...p, profesi_fungsional: e.target.value }))
                         }
-                        placeholder="Guru dan Wali Kelas"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     </div>
@@ -974,7 +1119,7 @@ export default function PerjanjianKerjaView({
                 </div>
               </div>
 
-              {/* 3. Lingkup Kerja & Jangka Waktu */}
+              {/* 3. Masa Pekerjaan & Lingkup Penugasan */}
               <div className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wide text-zinc-900 border-b border-zinc-200 pb-1.5">
                   3. Masa Pekerjaan &amp; Lingkup Penugasan
@@ -1025,7 +1170,6 @@ export default function PerjanjianKerjaView({
                         type="text"
                         value={form.jangka_waktu}
                         onChange={(e) => setForm((p) => ({ ...p, jangka_waktu: e.target.value }))}
-                        placeholder="12 bulan"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     </div>
@@ -1037,7 +1181,6 @@ export default function PerjanjianKerjaView({
                         type="text"
                         value={form.posisi_jabatan}
                         onChange={(e) => setForm((p) => ({ ...p, posisi_jabatan: e.target.value }))}
-                        placeholder="-"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
                     </div>
@@ -1064,7 +1207,6 @@ export default function PerjanjianKerjaView({
                           type="text"
                           value={form.mapel_tugas}
                           onChange={(e) => setForm((p) => ({ ...p, mapel_tugas: e.target.value }))}
-                          placeholder="Guru Bahasa Inggris"
                           className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                         />
                       </div>
@@ -1076,7 +1218,6 @@ export default function PerjanjianKerjaView({
                           type="text"
                           value={form.tahun_pelajaran}
                           onChange={(e) => setForm((p) => ({ ...p, tahun_pelajaran: e.target.value }))}
-                          placeholder="2026/2027"
                           className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                         />
                       </div>
@@ -1090,7 +1231,6 @@ export default function PerjanjianKerjaView({
                           onChange={(e) =>
                             setForm((p) => ({ ...p, semester_tahun_pelajaran: e.target.value }))
                           }
-                          placeholder="semester Genap Tahun Pelajaran 2026/2027"
                           className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                         />
                       </div>
@@ -1131,7 +1271,6 @@ export default function PerjanjianKerjaView({
                           type="text"
                           value={form.jadwal_kerja}
                           onChange={(e) => setForm((p) => ({ ...p, jadwal_kerja: e.target.value }))}
-                          placeholder="07.00 s.d. 07.45"
                           className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                         />
                       </div>
@@ -1146,7 +1285,6 @@ export default function PerjanjianKerjaView({
                           type="text"
                           value={form.nomor_surat_seleksi}
                           onChange={(e) => setForm((p) => ({ ...p, nomor_surat_seleksi: e.target.value }))}
-                          placeholder="200/TU-SDM/SMKTELPWT/XI/2026"
                           className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                         />
                       </div>
@@ -1362,7 +1500,7 @@ export default function PerjanjianKerjaView({
                 className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg disabled:opacity-60 cursor-pointer"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                <span>{form.id ? 'Simpan Perubahan' : 'Simpan Perjanjian Kerja'}</span>
+                <span>Simpan Data Kontrak</span>
               </button>
             </div>
           </div>
@@ -1378,12 +1516,11 @@ export default function PerjanjianKerjaView({
         >
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-md p-6 space-y-4">
             <h3 className="font-display text-base font-bold text-zinc-950">
-              Hapus Perjanjian Kerja?
+              Hapus Data Kontrak Tersimpan?
             </h3>
             <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-              Dokumen Perjanjian Kerja atas nama <strong>{confirmDeleteItem.nama}</strong> (
-              <span className="font-mono">{confirmDeleteItem.nomor_surat}</span>) akan dihapus
-              permanen.
+              Data Perjanjian Kerja tersimpan untuk <strong>{confirmDeleteItem.nama}</strong> akan
+              dihapus (data induk guru tetap aman dan kembali ke mode otomatis).
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
