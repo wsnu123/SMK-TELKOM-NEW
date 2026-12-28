@@ -35,11 +35,8 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
   const handleSelectLoginMode = (nextMode) => {
     setLoginMode(nextMode);
     setErrorMessage('');
-    if (nextMode === 'perpustakaan') {
-      setNip(PUSTAKAWAN_CONFIG.nip);
-    } else if (nip.trim().toLowerCase() === PUSTAKAWAN_CONFIG.nip.toLowerCase()) {
-      setNip('');
-    }
+    setNip('');
+    setPassword('');
   };
 
   const handleNipSubmit = async (event) => {
@@ -51,7 +48,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
       String(nip || '').trim().toLowerCase() !== PUSTAKAWAN_CONFIG.nip.toLowerCase()
     ) {
       setErrorMessage(
-        `Menu Login Guru Perpustakaan hanya khusus untuk akun resmi ${PUSTAKAWAN_CONFIG.nama} (NIP ${PUSTAKAWAN_CONFIG.nip}).`
+        `Menu Login Guru Perpustakaan hanya khusus untuk akun resmi ${PUSTAKAWAN_CONFIG.nama}.`
       );
       return;
     }
@@ -283,9 +280,8 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                 <div className="space-y-0.5">
                   <p className="font-bold text-emerald-950">{PUSTAKAWAN_CONFIG.nama}</p>
                   <p className="text-emerald-800/90 leading-relaxed">
-                    Akun resmi tunggal Pustakawan (NIP{' '}
-                    <span className="font-mono font-bold">{PUSTAKAWAN_CONFIG.nip}</span>) untuk
-                    mengatur tagihan buku perpustakaan &amp; upload data.
+                    Akses resmi khusus Guru Perpustakaan untuk mengatur tagihan buku perpustakaan
+                    &amp; upload data. Masukkan NIP dan kata sandi Anda.
                   </p>
                 </div>
               </div>
@@ -301,7 +297,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
               </div>
             )}
 
-            <form onSubmit={handleNipSubmit} noValidate className="space-y-4 sm:space-y-5">
+            <form key={loginMode} onSubmit={handleNipSubmit} noValidate className="space-y-4 sm:space-y-5">
               <div className="space-y-1.5">
                 <label
                   htmlFor="login-nip"
@@ -317,13 +313,17 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                   <input
                     id="login-nip"
                     type="text"
-                    autoComplete="username"
+                    autoComplete={isPerpusMode ? 'off' : 'username'}
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
                     value={nip}
                     onChange={(e) => setNip(e.target.value)}
-                    placeholder="Contoh: 07790022 atau username"
+                    placeholder={
+                      isPerpusMode
+                        ? 'Masukkan NIP Guru Perpustakaan'
+                        : 'Contoh: 07790022 atau username'
+                    }
                     className="w-full h-12 pl-10 pr-4 text-[15px] sm:text-sm font-mono bg-zinc-50/70 border border-zinc-300 rounded-xl text-zinc-950 placeholder:font-sans placeholder:text-zinc-400 focus:bg-white focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
                   />
                 </div>
@@ -344,7 +344,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                   <input
                     id="login-password"
                     type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
+                    autoComplete={isPerpusMode ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan kata sandi"

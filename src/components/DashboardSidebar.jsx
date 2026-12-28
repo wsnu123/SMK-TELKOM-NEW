@@ -66,6 +66,7 @@ export default function DashboardSidebar({
   isStafUnit,
   canManageAdmin,
   tagihanPerpusCount = 0,
+  kelolaTagihanCount = 0,
   notifBadges,
   myPendingSuratCount,
   mobileNavOpen,
@@ -523,6 +524,22 @@ export default function DashboardSidebar({
                     {renderPendingBadge(notifBadges.disposisiUnit, activeView === 'disposisi-unit')}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('kelola-tagihan')}
+                  aria-current={activeView === 'kelola-tagihan' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'kelola-tagihan')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <ClipboardCheck
+                      className={navIconClass(activeView === 'kelola-tagihan')}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">Kelola Tagihan</span>
+                  </span>
+                  {renderPendingBadge(kelolaTagihanCount, activeView === 'kelola-tagihan')}
+                </button>
 
                 <button
                   type="button"

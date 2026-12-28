@@ -276,6 +276,7 @@ export default function Dashboard({
       if (candidate === 'kelola-admin' && !canManageAdmin) return defaultHomeView;
       if (candidate === 'meja-kepsek' && !isKepsek) return defaultHomeView;
       if (candidate === 'tagihan-perpustakaan' && !isPustakawan) return defaultHomeView;
+      if (candidate === 'kelola-tagihan' && !canManageCrud) return defaultHomeView;
       if (candidate === 'disposisi' && !isKepsek && !isWaka) {
         return isKepalaTU ? 'disposisi-unit' : defaultHomeView;
       }
@@ -3143,12 +3144,28 @@ export default function Dashboard({
     [syaratKelulusanList]
   );
 
+  const kelolaTagihanPendingCount = useMemo(
+    () =>
+      (syaratKelulusanList || []).filter(
+        (r) =>
+          r &&
+          r.id !== 'settings-tracer-study' &&
+          r.record_type !== 'config' &&
+          (r.administrasi_status === 'ada_tagihan' ||
+            r.perpustakaan_status === 'ada_tagihan' ||
+            r.tracer_study_status === 'menunggu_verifikasi')
+      ).length,
+    [syaratKelulusanList]
+  );
+
   // Label breadcrumb header atas
   const currentBreadcrumbLabel =
     activeView === 'meja-kepsek'
       ? 'Meja Kepala Sekolah'
       : activeView === 'tagihan-perpustakaan'
       ? 'Tagihan Buku Perpus'
+      : activeView === 'kelola-tagihan'
+      ? 'Kelola Tagihan & Link Tracer Study'
       : activeView === 'pengajuan-surat'
       ? 'Pengajuan Surat'
       : activeView === 'pengantar-lomba'
@@ -3194,6 +3211,7 @@ export default function Dashboard({
         isStafUnit={isStafUnit}
         canManageAdmin={canManageAdmin}
         tagihanPerpusCount={tagihanPerpusPendingCount}
+        kelolaTagihanCount={kelolaTagihanPendingCount}
         suratMasukCount={stats.totalMasuk}
         suratKeluarCount={stats.totalKeluar}
         unitCountsMasuk={stats.masukUnitCounts}
@@ -3422,6 +3440,18 @@ export default function Dashboard({
                 siswaIndividuList={dataSiswaIndividuList}
                 pegawaiList={adminList}
                 canCrud={canManagePerpustakaan}
+                onSaveSyaratRecord={handleSaveSyaratKelulusan}
+                onBulkUploadSyaratRecords={handleBulkSaveSyaratKelulusan}
+                onPrintKartu={handlePrintPermintaanTicket}
+              />
+            ) : activeView === 'kelola-tagihan' && canManageCrud ? (
+              <KelolaSyaratKelulusanPanel
+                mode="full"
+                currentUser={user}
+                syaratKelulusanList={syaratKelulusanList}
+                siswaIndividuList={dataSiswaIndividuList}
+                pegawaiList={adminList}
+                canCrud={canManageCrud}
                 onSaveSyaratRecord={handleSaveSyaratKelulusan}
                 onBulkUploadSyaratRecords={handleBulkSaveSyaratKelulusan}
                 onPrintKartu={handlePrintPermintaanTicket}
