@@ -25,6 +25,8 @@ function getRoleBadgeClass(role) {
       return 'bg-amber-50 text-amber-800 border-amber-200';
     case 'Waka':
       return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    case 'Pustakawan':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'Admin TU':
       return 'bg-sky-50 text-sky-700 border-sky-200';
     default:

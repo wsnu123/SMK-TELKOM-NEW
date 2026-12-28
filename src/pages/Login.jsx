@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Eye,
   EyeOff,
   Loader2,
@@ -10,6 +11,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { PUSTAKAWAN_CONFIG } from '../seeds/pegawaiDirectory';
 
 import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
 
@@ -19,6 +21,7 @@ const REAL_GATE_PHOTO = '/assets/aistudio/image_0f326952.png';
 export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
   const { loginWithNip } = useAuth();
 
+  const [loginMode, setLoginMode] = useState('pegawai'); // 'pegawai' | 'perpustakaan'
   const [nip, setNip] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -27,9 +30,32 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
   const [bgError, setBgError] = useState(false);
   const [gateError, setGateError] = useState(false);
 
+  const isPerpusMode = loginMode === 'perpustakaan';
+
+  const handleSelectLoginMode = (nextMode) => {
+    setLoginMode(nextMode);
+    setErrorMessage('');
+    if (nextMode === 'perpustakaan') {
+      setNip(PUSTAKAWAN_CONFIG.nip);
+    } else if (nip.trim().toLowerCase() === PUSTAKAWAN_CONFIG.nip.toLowerCase()) {
+      setNip('');
+    }
+  };
+
   const handleNipSubmit = async (event) => {
     event.preventDefault();
     setErrorMessage('');
+
+    if (
+      isPerpusMode &&
+      String(nip || '').trim().toLowerCase() !== PUSTAKAWAN_CONFIG.nip.toLowerCase()
+    ) {
+      setErrorMessage(
+        `Menu Login Guru Perpustakaan hanya khusus untuk akun resmi ${PUSTAKAWAN_CONFIG.nama} (NIP ${PUSTAKAWAN_CONFIG.nip}).`
+      );
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -191,20 +217,79 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
 
           {/* Kartu Form Login Utama */}
           <main className="w-full max-w-[410px] mx-auto mt-5 lg:my-auto relative z-10 bg-white lg:bg-transparent rounded-[24px] lg:rounded-none border border-zinc-200/80 lg:border-0 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.16)] lg:shadow-none p-5 sm:p-7 lg:p-0 lg:py-10">
-            <div className="space-y-2 mb-6 sm:mb-8">
+            <div className="space-y-2 mb-5 sm:mb-6">
               <div className="hidden lg:inline-flex items-center gap-2">
-                <span className="w-5 h-[2px] bg-[#CD0B20]" aria-hidden="true" />
-                <span className="text-xs font-bold tracking-[0.1em] uppercase text-[#CD0B20]">
-                  Login Pegawai &amp; Staf
+                <span
+                  className={`w-5 h-[2px] ${isPerpusMode ? 'bg-emerald-600' : 'bg-[#CD0B20]'}`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`text-xs font-bold tracking-[0.1em] uppercase ${
+                    isPerpusMode ? 'text-emerald-700' : 'text-[#CD0B20]'
+                  }`}
+                >
+                  {isPerpusMode ? 'Login Guru Perpustakaan' : 'Login Pegawai & Staf'}
                 </span>
               </div>
               <h1 className="font-display text-2xl sm:text-[30px] font-extrabold tracking-tight text-zinc-950 leading-tight">
-                Masuk ke Akun Anda
+                {isPerpusMode ? 'Portal Perpustakaan' : 'Masuk ke Akun Anda'}
               </h1>
               <p className="text-xs sm:text-sm text-zinc-500 leading-relaxed">
-                Masukkan NIP atau username resmi beserta kata sandi dari Tata Usaha.
+                {isPerpusMode
+                  ? 'Akses khusus pengelolaan tagihan buku perpustakaan & unggah data tagihan.'
+                  : 'Masukkan NIP atau username resmi beserta kata sandi dari Tata Usaha.'}
               </p>
             </div>
+
+            {/* Pemilih Menu Login: Pegawai & TU vs Guru Perpustakaan */}
+            <div
+              role="tablist"
+              aria-label="Pilih jenis login portal"
+              className="grid grid-cols-2 gap-1.5 p-1 mb-5 rounded-xl bg-zinc-100 border border-zinc-200/80"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isPerpusMode}
+                onClick={() => handleSelectLoginMode('pegawai')}
+                className={`h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  !isPerpusMode
+                    ? 'bg-white text-[#CD0B20] shadow-xs border border-zinc-200/70'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Pegawai &amp; TU</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isPerpusMode}
+                onClick={() => handleSelectLoginMode('perpustakaan')}
+                className={`h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  isPerpusMode
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-zinc-600 hover:text-emerald-700'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Guru Perpustakaan</span>
+              </button>
+            </div>
+
+            {isPerpusMode && (
+              <div className="mb-5 p-3.5 rounded-xl bg-emerald-50/90 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-900">
+                <BookOpen className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-0.5">
+                  <p className="font-bold text-emerald-950">{PUSTAKAWAN_CONFIG.nama}</p>
+                  <p className="text-emerald-800/90 leading-relaxed">
+                    Akun resmi tunggal Pustakawan (NIP{' '}
+                    <span className="font-mono font-bold">{PUSTAKAWAN_CONFIG.nip}</span>) untuk
+                    mengatur tagihan buku perpustakaan &amp; upload data.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {errorMessage && (
               <div
@@ -283,7 +368,11 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 inline-flex items-center justify-center gap-2 px-5 text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#AE091B] active:scale-[0.99] rounded-xl shadow-[0_10px_24px_-8px_rgba(205,11,32,0.5)] transition-all disabled:opacity-60 mt-2 cursor-pointer"
+                className={`w-full h-12 inline-flex items-center justify-center gap-2 px-5 text-sm font-bold text-white active:scale-[0.99] rounded-xl transition-all disabled:opacity-60 mt-2 cursor-pointer ${
+                  isPerpusMode
+                    ? 'bg-emerald-600 hover:bg-emerald-700 shadow-[0_10px_24px_-8px_rgba(5,150,105,0.45)]'
+                    : 'bg-[#CD0B20] hover:bg-[#AE091B] shadow-[0_10px_24px_-8px_rgba(205,11,32,0.5)]'
+                }`}
               >
                 {isLoading ? (
                   <>
@@ -292,7 +381,9 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
                   </>
                 ) : (
                   <>
-                    <span>Masuk Portal Internal</span>
+                    <span>
+                      {isPerpusMode ? 'Masuk Portal Perpustakaan' : 'Masuk Portal Internal'}
+                    </span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </>
                 )}

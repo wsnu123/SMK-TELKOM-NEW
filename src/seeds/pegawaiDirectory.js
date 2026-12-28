@@ -45,6 +45,20 @@ export const KEPALA_TU_CONFIG = {
   units: ["Umum/UM", "SDM/SDM"],
 };
 
+// Hanya 1 akun resmi Guru Perpustakaan (Pustakawan) yang berwenang mengatur tagihan buku perpus & upload data
+export const PUSTAKAWAN_CONFIG = {
+  id: "pegawai-pustakawan-06830047",
+  nip: "06830047",
+  nama: "Nugrahani Puspita Sari, S.IPust",
+  unit: "Perpustakaan",
+  email: "",
+  role: "Pustakawan",
+  jabatan: "Pustakawan (Guru Perpustakaan)",
+  aktif: true,
+  passwordHash: "055366db54be2b42a112adeed2ef59deff7ce53b558d1c10e9a750ce3d522606",
+  created_at: "2026-11-02T08:45:00.000Z",
+};
+
 export const UNIT_PEJABAT_DISPOSISI_MAP = {
   "Humas/HUM": { nip: "20900025", nama: "Krisma Dwi Brata, S.Kom", jabatan: "Waka Humas" },
   "Kurikulum/KUR": { nip: "20860019", nama: "Desti Nurcahyani, S.Pd.Si", jabatan: "Waka Kurikulum" },
@@ -77,6 +91,12 @@ export function isKepalaTuAccount(user) {
   return String(user.jabatan || "").toLowerCase().includes("kepala tata usaha");
 }
 
+export function isPustakawanAccount(user) {
+  if (!user) return false;
+  const nipKey = String(user.nip || "").trim().toLowerCase();
+  return nipKey === PUSTAKAWAN_CONFIG.nip.toLowerCase();
+}
+
 export function isDisposisiReceiver(user) {
   return isWakaAccount(user) || isKepalaTuAccount(user);
 }
@@ -92,7 +112,14 @@ export function getDisposisiUnitsForUser(user) {
 
 export function isAuthorizedCrudAdmin(user) {
   if (!user) return false;
-  if (user.role === "Kepala Sekolah" || user.role === "Staf Unit" || user.role === "Waka") return false;
+  if (
+    user.role === "Kepala Sekolah" ||
+    user.role === "Staf Unit" ||
+    user.role === "Waka" ||
+    user.role === "Pustakawan"
+  ) {
+    return false;
+  }
   const nipKey = String(user.nip || "").trim().toLowerCase();
   if (AUTHORIZED_ADMIN_NIP_SET.has(nipKey)) return true;
   return user.role === "Petugas Administrasi" || user.role === "Super Admin";
@@ -361,6 +388,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "passwordHash": "0a91abdc4d2cc900938a07fb68806fac928b1d715486d8615e8214e383b696ec",
     "created_at": "2026-11-02T08:06:00.000Z"
   },
+  { ...PUSTAKAWAN_CONFIG },
   {
     "id": "pegawai-default-123456",
     "nip": "123456",

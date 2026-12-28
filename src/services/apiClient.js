@@ -173,6 +173,16 @@ export async function replaceCollectionItems(collectionName, items) {
   return Array.isArray(data?.items) ? data.items : items;
 }
 
+export async function bulkUpsertSyaratKelulusan(items, scope = 'all') {
+  const res = await fetch('/api/data/syarat_kelulusan/bulk', {
+    method: 'POST',
+    credentials: 'include',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ items, scope }),
+  });
+  return parseJsonResponse(res);
+}
+
 export function subscribeServerSyncEvents(onSyncEvent) {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return () => {};

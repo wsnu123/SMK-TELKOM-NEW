@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from 'express';
 import {
   isAuthorizedCrudAdmin,
   isKepalaTuAccount,
+  isPustakawanAccount,
   isWakaAccount,
 } from '../src/seeds/pegawaiDirectory.js';
 import {
@@ -320,6 +321,10 @@ export function isServerKepsek(user: SessionUser): boolean {
 
 export function isServerWakaOrKepalaTu(user: SessionUser): boolean {
   return isWakaAccount(user) || isKepalaTuAccount(user);
+}
+
+export function isServerPustakawan(user: SessionUser): boolean {
+  return isPustakawanAccount(user);
 }
 
 export function authenticateNipCredentials(

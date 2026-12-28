@@ -261,7 +261,9 @@ export default function PermohonanTamuAdminView({
   pegawaiList = [],
   siswaIndividuList = [],
   syaratKelulusanList = [],
+  currentUser = null,
   onSaveSyaratKelulusan = null,
+  onBulkUploadSyaratKelulusan = null,
   loading = false,
   onUpdateTicket,
   onDeleteTicket,
@@ -949,8 +951,10 @@ export default function PermohonanTamuAdminView({
           syaratKelulusanList={syaratKelulusanList}
           siswaIndividuList={siswaIndividuList}
           pegawaiList={pegawaiList}
+          currentUser={currentUser}
           canCrud={canCrud}
           onSaveSyaratRecord={onSaveSyaratKelulusan}
+          onBulkUploadSyaratRecords={onBulkUploadSyaratKelulusan}
           onPrintKartu={onPrintTicket}
         />
       ) : (

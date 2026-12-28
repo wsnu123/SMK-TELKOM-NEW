@@ -10,12 +10,14 @@ import {
   isDisposisiReceiver,
   isKepalaTuAccount,
   isPendingSuratMasukStatus,
+  isPustakawanAccount,
   isSuratMasukForWaka,
   isSuratMasukVisibleToKepsek,
   isWakaAccount,
   KEPALA_TU_CONFIG,
   mergeDefaultPegawai,
   POH_PEJABAT_OPTIONS,
+  PUSTAKAWAN_CONFIG,
   UNIT_PEJABAT_DISPOSISI_MAP,
   WAKA_PEJABAT_CONFIG,
 } from './seeds/pegawaiDirectory';
@@ -42,6 +44,7 @@ export const UNIT_OPTIONS = [
   'Logistik/LOG',
   'Umum/UM',
   'SDM/SDM',
+  'Perpustakaan',
 ];
 
 export const UNIT_KLASIFIKASI_MAP = {
@@ -167,7 +170,7 @@ export const JENIS_LAYANAN_TAMU_OPTIONS = [
 
 export const STATUS_TIKET_TAMU_OPTIONS = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak'];
 
-export const ADMIN_ROLE_OPTIONS = ['Petugas Administrasi', 'Admin TU', 'Kepala Sekolah', 'Waka', 'Staf Unit'];
+export const ADMIN_ROLE_OPTIONS = ['Petugas Administrasi', 'Admin TU', 'Kepala Sekolah', 'Waka', 'Pustakawan', 'Staf Unit'];
 
 function readStorageArraySafe(storageKey, fallback = []) {
   if (typeof window === 'undefined' || !window.localStorage) return fallback;
@@ -532,12 +535,14 @@ export {
   isDisposisiReceiver,
   isKepalaTuAccount,
   isPendingSuratMasukStatus,
+  isPustakawanAccount,
   isSuratMasukForWaka,
   isSuratMasukVisibleToKepsek,
   isWakaAccount,
   KEPALA_TU_CONFIG,
   mergeDefaultPegawai,
   POH_PEJABAT_OPTIONS,
+  PUSTAKAWAN_CONFIG,
   UNIT_PEJABAT_DISPOSISI_MAP,
   WAKA_PEJABAT_CONFIG,
 };

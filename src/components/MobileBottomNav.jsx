@@ -1,5 +1,6 @@
 import {
   Award,
+  BookOpen,
   ClipboardCheck,
   FileCheck2,
   FilePlus2,
@@ -15,7 +16,9 @@ export default function MobileBottomNav({
   activeView,
   isKepsek,
   isWaka,
+  isPustakawan = false,
   isStafUnit,
+  tagihanPerpusCount = 0,
   notifBadges = {},
   myPendingSuratCount = 0,
   mobileNavOpen,
@@ -39,6 +42,19 @@ export default function MobileBottomNav({
       { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
       { id: 'data-siswa', label: 'Siswa', Icon: GraduationCap, badge: 0 },
       { id: '__menu__', label: 'Menu', Icon: Menu, badge: 0 },
+    ];
+  } else if (isPustakawan) {
+    tabs = [
+      {
+        id: 'tagihan-perpustakaan',
+        label: 'Tagihan',
+        Icon: BookOpen,
+        badge: tagihanPerpusCount || 0,
+      },
+      { id: 'data-siswa', label: 'Siswa', Icon: GraduationCap, badge: 0 },
+      { id: '__beranda__', label: 'Beranda', Icon: Home, badge: 0, isCenterHero: true },
+      { id: 'agenda-keluar', label: 'Surat', Icon: Send, badge: 0 },
+      { id: '__menu__', label: 'Menu', Icon: Menu, badge: myPendingSuratCount || 0 },
     ];
   } else if (isWaka) {
     tabs = [

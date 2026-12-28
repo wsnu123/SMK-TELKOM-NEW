@@ -8,6 +8,7 @@ import {
   hashPasswordScrypt,
   isServerCrudAdmin,
   isServerKepsek,
+  isServerPustakawan,
   isServerWakaOrKepalaTu,
   requireAuth,
   resetLoginRateLimit,
@@ -162,7 +163,12 @@ function filterCollectionForUser(
   }
 
   if (col === 'syarat_kelulusan') {
-    if (isServerCrudAdmin(user) || isServerKepsek(user) || isServerWakaOrKepalaTu(user)) {
+    if (
+      isServerCrudAdmin(user) ||
+      isServerKepsek(user) ||
+      isServerWakaOrKepalaTu(user) ||
+      isServerPustakawan(user)
+    ) {
       return rows;
     }
     return [];
@@ -264,7 +270,7 @@ function canMutateCollectionRecord(
         return true;
       }
       if (action === 'create') {
-        return user.role === 'Staf Unit' || user.role === 'Waka';
+        return user.role === 'Staf Unit' || user.role === 'Waka' || user.role === 'Pustakawan';
       }
       if (!existing) return false;
       const userNipLower = String(user.nip || '').trim().toLowerCase();
@@ -308,7 +314,7 @@ function canMutateCollectionRecord(
     case 'dispen_siswa': {
       if (isServerKepsek(user)) return false;
       if (action === 'create') {
-        return user.role === 'Staf Unit' || user.role === 'Waka';
+        return user.role === 'Staf Unit' || user.role === 'Waka' || user.role === 'Pustakawan';
       }
       if (!existing) return false;
       const userNipLower = String(user.nip || '').trim().toLowerCase();
@@ -333,9 +339,111 @@ function canMutateCollectionRecord(
       return st !== 'Terverifikasi';
     }
 
+    case 'syarat_kelulusan': {
+      if (!isServerPustakawan(user)) return false;
+      if (action === 'delete') return false;
+      if (
+        existing &&
+        (String(existing.id || '') === 'settings-tracer-study' ||
+          String(existing.record_type || '') === 'config')
+      ) {
+        return false;
+      }
+      return action === 'create' || action === 'update';
+    }
+
     default:
       return false;
   }
+}
+
+function normalizeAdminStatusValue(
+  raw: unknown,
+  fallback: 'belum_verifikasi' | 'ada_tagihan' | 'lunas' = 'belum_verifikasi'
+): 'belum_verifikasi' | 'ada_tagihan' | 'lunas' {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'lunas' || val === 'ada_tagihan' || val === 'belum_verifikasi') return val;
+  if (val === 'belum_diverifikasi') return 'belum_verifikasi';
+  return fallback;
+}
+
+function normalizePerpusStatusValue(
+  raw: unknown,
+  fallback: 'belum_verifikasi' | 'ada_tagihan' | 'bebas' = 'belum_verifikasi'
+): 'belum_verifikasi' | 'ada_tagihan' | 'bebas' {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'bebas' || val === 'ada_tagihan' || val === 'belum_verifikasi') return val;
+  if (val === 'lunas' || val === 'bebas_perpus' || val === 'bebas_perpustakaan') return 'bebas';
+  if (val === 'belum_diverifikasi') return 'belum_verifikasi';
+  return fallback;
+}
+
+function normalizeTracerStatusValue(
+  raw: unknown,
+  fallback: 'belum' | 'menunggu_verifikasi' | 'selesai' = 'belum'
+): 'belum' | 'menunggu_verifikasi' | 'selesai' {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'selesai' || val === 'menunggu_verifikasi' || val === 'belum') return val;
+  if (val === 'sudah') return 'selesai';
+  return fallback;
+}
+
+function sanitizePustakawanSyaratPatch(
+  existing: StoredRecord | null,
+  cleaned: Record<string, unknown>,
+  user: SessionUser
+): Record<string, unknown> {
+  const nextPerpusStatus = normalizePerpusStatusValue(
+    cleaned.perpustakaan_status,
+    normalizePerpusStatusValue(existing?.perpustakaan_status, 'belum_verifikasi')
+  );
+  const nextPerpusRincian =
+    cleaned.tagihan_perpustakaan_rincian !== undefined
+      ? sanitizeString(cleaned.tagihan_perpustakaan_rincian, 600)
+      : sanitizeString(existing?.tagihan_perpustakaan_rincian, 600);
+  const nextPerpusTanggal =
+    cleaned.tanggal_perpustakaan !== undefined
+      ? sanitizeString(cleaned.tanggal_perpustakaan, 40)
+      : sanitizeString(existing?.tanggal_perpustakaan, 40);
+  const nextPerpusPetugas =
+    sanitizeString(cleaned.petugas_perpustakaan, 120) ||
+    sanitizeString(existing?.petugas_perpustakaan, 120) ||
+    user.nama;
+
+  if (existing) {
+    return {
+      ...existing,
+      perpustakaan_status: nextPerpusStatus,
+      tagihan_perpustakaan_rincian: nextPerpusRincian,
+      tanggal_perpustakaan: nextPerpusTanggal,
+      petugas_perpustakaan: nextPerpusPetugas,
+      record_type: 'student',
+    };
+  }
+
+  return {
+    record_type: 'student',
+    nis: sanitizeString(cleaned.nis, 40),
+    nisn: sanitizeString(cleaned.nisn, 40),
+    nama: sanitizeString(cleaned.nama, 150),
+    kelas: sanitizeString(cleaned.kelas, 40),
+    program_keahlian: sanitizeString(cleaned.program_keahlian, 80),
+    no_hp: sanitizeString(cleaned.no_hp, 40),
+    administrasi_status: 'belum_verifikasi',
+    tagihan_administrasi_nominal: '',
+    tagihan_administrasi_rincian: '',
+    tanggal_administrasi: '',
+    petugas_administrasi: '',
+    perpustakaan_status: nextPerpusStatus,
+    tagihan_perpustakaan_rincian: nextPerpusRincian,
+    tanggal_perpustakaan: nextPerpusTanggal,
+    petugas_perpustakaan: nextPerpusPetugas,
+    tracer_study_status: 'belum',
+    tracer_study_link_override: '',
+    tracer_study_bukti_catatan: '',
+    tanggal_tracer_study: '',
+    petugas_tracer_study: '',
+  };
 }
 
 function buildPublicTicketProjection(ticket: StoredRecord) {
@@ -730,6 +838,265 @@ export function createApiRouter() {
     })
   );
 
+  // Bulk upsert syarat kelulusan / data tagihan (Admin TU & Guru Perpustakaan)
+  router.post(
+    '/data/syarat_kelulusan/bulk',
+    csrfProtection,
+    requireAuth,
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
+      const user = req.user!;
+      const isAdmin = isServerCrudAdmin(user);
+      const isPustakawan = isServerPustakawan(user);
+      if (!isAdmin && !isPustakawan) {
+        res.status(403).json({
+          error: 'Hanya Petugas Administrasi atau Guru Perpustakaan resmi yang dapat mengunggah data tagihan.',
+        });
+        return;
+      }
+
+      const rawBody = (req.body ?? {}) as Record<string, unknown>;
+      const rawItems = Array.isArray(rawBody.items) ? rawBody.items : [];
+      if (rawItems.length === 0) {
+        res.status(400).json({ error: 'Daftar data tagihan tidak boleh kosong.' });
+        return;
+      }
+      if (rawItems.length > 2000) {
+        res.status(400).json({ error: 'Maksimal 2000 baris data tagihan per sekali unggah.' });
+        return;
+      }
+
+      const requestedScope = String(rawBody.scope || 'all').trim().toLowerCase();
+      const effectiveScope: 'administrasi' | 'perpustakaan' | 'all' = isAdmin
+        ? requestedScope === 'administrasi' || requestedScope === 'perpustakaan'
+          ? requestedScope
+          : 'all'
+        : 'perpustakaan';
+
+      await syncCollectionsFromCloud(['syarat_kelulusan'], { maxAgeMs: 0 });
+      const existingRows = getCollection('syarat_kelulusan');
+      const mergedRows: StoredRecord[] = existingRows.map((row) => ({ ...row }));
+
+      const indexById = new Map<string, number>();
+      const indexByNisn = new Map<string, number>();
+      const indexByNis = new Map<string, number>();
+
+      const registerRowIndexes = (row: StoredRecord, idx: number) => {
+        if (String(row.id || '') === 'settings-tracer-study' || String(row.record_type || '') === 'config') {
+          return;
+        }
+        const idKey = String(row.id || '').trim();
+        if (idKey) indexById.set(idKey, idx);
+        const nisnKey = String(row.nisn || '').replace(/\D/g, '');
+        if (nisnKey) indexByNisn.set(nisnKey, idx);
+        const nisKey = String(row.nis || '').replace(/\D/g, '');
+        if (nisKey) indexByNis.set(nisKey, idx);
+      };
+
+      mergedRows.forEach((row, idx) => registerRowIndexes(row, idx));
+
+      const nowIso = new Date().toISOString();
+      const todayIso = nowIso.slice(0, 10);
+      let updatedCount = 0;
+      let createdCount = 0;
+      let skippedCount = 0;
+
+      for (const rawItem of rawItems) {
+        const cleaned = sanitizeRecordForStorage(rawItem);
+        if (!cleaned) {
+          skippedCount += 1;
+          continue;
+        }
+        const incomingId = sanitizeString(cleaned.id, 120);
+        if (incomingId === 'settings-tracer-study' || String(cleaned.record_type || '') === 'config') {
+          skippedCount += 1;
+          continue;
+        }
+
+        const cleanNisn = sanitizeString(cleaned.nisn, 40).replace(/\s+/g, '');
+        const cleanNis = sanitizeString(cleaned.nis, 40).replace(/\s+/g, '');
+        const cleanNama = sanitizeString(cleaned.nama, 150);
+        const cleanKelas = sanitizeString(cleaned.kelas, 40);
+        const digitsNisn = cleanNisn.replace(/\D/g, '');
+        const digitsNis = cleanNis.replace(/\D/g, '');
+
+        if (!cleanNama && !digitsNisn && !digitsNis) {
+          skippedCount += 1;
+          continue;
+        }
+
+        let matchIdx: number | undefined;
+        if (incomingId && indexById.has(incomingId)) {
+          matchIdx = indexById.get(incomingId);
+        } else if (digitsNisn && indexByNisn.has(digitsNisn)) {
+          matchIdx = indexByNisn.get(digitsNisn);
+        } else if (digitsNis && indexByNis.has(digitsNis)) {
+          matchIdx = indexByNis.get(digitsNis);
+        }
+
+        const existing = matchIdx !== undefined ? mergedRows[matchIdx] : null;
+        const recordId =
+          existing?.id ||
+          incomingId ||
+          `kelulusan-${digitsNis || digitsNisn || crypto.randomBytes(4).toString('hex')}`;
+
+        const nextRecord: StoredRecord = existing
+          ? {
+              ...existing,
+              id: recordId,
+              record_type: 'student',
+              nis: cleanNis || sanitizeString(existing.nis, 40),
+              nisn: cleanNisn || sanitizeString(existing.nisn, 40),
+              nama: cleanNama || sanitizeString(existing.nama, 150),
+              kelas: cleanKelas || sanitizeString(existing.kelas, 40),
+              program_keahlian:
+                sanitizeString(cleaned.program_keahlian, 80) ||
+                sanitizeString(existing.program_keahlian, 80),
+              no_hp: sanitizeString(cleaned.no_hp, 40) || sanitizeString(existing.no_hp, 40),
+              updated_at: nowIso,
+            }
+          : {
+              id: recordId,
+              record_type: 'student',
+              nis: cleanNis,
+              nisn: cleanNisn,
+              nama: cleanNama,
+              kelas: cleanKelas,
+              program_keahlian: sanitizeString(cleaned.program_keahlian, 80),
+              no_hp: sanitizeString(cleaned.no_hp, 40),
+              administrasi_status: 'belum_verifikasi',
+              tagihan_administrasi_nominal: '',
+              tagihan_administrasi_rincian: '',
+              tanggal_administrasi: '',
+              petugas_administrasi: '',
+              perpustakaan_status: 'belum_verifikasi',
+              tagihan_perpustakaan_rincian: '',
+              tanggal_perpustakaan: '',
+              petugas_perpustakaan: '',
+              tracer_study_status: 'belum',
+              tracer_study_link_override: '',
+              tracer_study_bukti_catatan: '',
+              tanggal_tracer_study: '',
+              petugas_tracer_study: '',
+              created_by: user.nip,
+              created_at: nowIso,
+              updated_at: nowIso,
+            };
+
+        if (effectiveScope === 'administrasi' || effectiveScope === 'all') {
+          const hasAdminPayload =
+            cleaned.administrasi_status !== undefined ||
+            cleaned.tagihan_administrasi_nominal !== undefined ||
+            cleaned.tagihan_administrasi_rincian !== undefined ||
+            cleaned.tanggal_administrasi !== undefined ||
+            cleaned.petugas_administrasi !== undefined;
+          if (effectiveScope === 'administrasi' || hasAdminPayload) {
+            const adminStatus = normalizeAdminStatusValue(
+              cleaned.administrasi_status,
+              normalizeAdminStatusValue(nextRecord.administrasi_status, 'belum_verifikasi')
+            );
+            nextRecord.administrasi_status = adminStatus;
+            if (cleaned.tagihan_administrasi_nominal !== undefined) {
+              nextRecord.tagihan_administrasi_nominal = sanitizeString(
+                cleaned.tagihan_administrasi_nominal,
+                80
+              );
+            }
+            if (cleaned.tagihan_administrasi_rincian !== undefined) {
+              nextRecord.tagihan_administrasi_rincian = sanitizeString(
+                cleaned.tagihan_administrasi_rincian,
+                600
+              );
+            }
+            nextRecord.tanggal_administrasi =
+              sanitizeString(cleaned.tanggal_administrasi, 40) ||
+              sanitizeString(nextRecord.tanggal_administrasi, 40) ||
+              (adminStatus !== 'belum_verifikasi' ? todayIso : '');
+            nextRecord.petugas_administrasi =
+              sanitizeString(cleaned.petugas_administrasi, 120) ||
+              sanitizeString(nextRecord.petugas_administrasi, 120) ||
+              user.nama;
+          }
+        }
+
+        if (effectiveScope === 'perpustakaan' || effectiveScope === 'all') {
+          const hasPerpusPayload =
+            cleaned.perpustakaan_status !== undefined ||
+            cleaned.tagihan_perpustakaan_rincian !== undefined ||
+            cleaned.tanggal_perpustakaan !== undefined ||
+            cleaned.petugas_perpustakaan !== undefined;
+          if (effectiveScope === 'perpustakaan' || hasPerpusPayload) {
+            const perpusStatus = normalizePerpusStatusValue(
+              cleaned.perpustakaan_status,
+              normalizePerpusStatusValue(nextRecord.perpustakaan_status, 'belum_verifikasi')
+            );
+            nextRecord.perpustakaan_status = perpusStatus;
+            if (cleaned.tagihan_perpustakaan_rincian !== undefined) {
+              nextRecord.tagihan_perpustakaan_rincian = sanitizeString(
+                cleaned.tagihan_perpustakaan_rincian,
+                600
+              );
+            }
+            nextRecord.tanggal_perpustakaan =
+              sanitizeString(cleaned.tanggal_perpustakaan, 40) ||
+              sanitizeString(nextRecord.tanggal_perpustakaan, 40) ||
+              (perpusStatus !== 'belum_verifikasi' ? todayIso : '');
+            nextRecord.petugas_perpustakaan =
+              sanitizeString(cleaned.petugas_perpustakaan, 120) ||
+              sanitizeString(nextRecord.petugas_perpustakaan, 120) ||
+              user.nama;
+          }
+        }
+
+        if (effectiveScope === 'all') {
+          const hasTracerPayload =
+            cleaned.tracer_study_status !== undefined ||
+            cleaned.tanggal_tracer_study !== undefined ||
+            cleaned.tracer_study_bukti_catatan !== undefined ||
+            cleaned.petugas_tracer_study !== undefined;
+          if (hasTracerPayload) {
+            const tracerStatus = normalizeTracerStatusValue(
+              cleaned.tracer_study_status,
+              normalizeTracerStatusValue(nextRecord.tracer_study_status, 'belum')
+            );
+            nextRecord.tracer_study_status = tracerStatus;
+            if (cleaned.tanggal_tracer_study !== undefined) {
+              nextRecord.tanggal_tracer_study = sanitizeString(cleaned.tanggal_tracer_study, 40);
+            }
+            if (cleaned.tracer_study_bukti_catatan !== undefined) {
+              nextRecord.tracer_study_bukti_catatan = sanitizeString(
+                cleaned.tracer_study_bukti_catatan,
+                600
+              );
+            }
+            if (cleaned.petugas_tracer_study !== undefined) {
+              nextRecord.petugas_tracer_study = sanitizeString(cleaned.petugas_tracer_study, 120);
+            }
+          }
+        }
+
+        if (matchIdx !== undefined) {
+          mergedRows[matchIdx] = nextRecord;
+          registerRowIndexes(nextRecord, matchIdx);
+          updatedCount += 1;
+        } else {
+          const newIdx = mergedRows.push(nextRecord) - 1;
+          registerRowIndexes(nextRecord, newIdx);
+          createdCount += 1;
+        }
+      }
+
+      setCollection('syarat_kelulusan', mergedRows);
+      await flushCollectionsToCloud(['syarat_kelulusan']);
+      res.json({
+        items: mergedRows,
+        updatedCount,
+        createdCount,
+        skippedCount,
+        scope: effectiveScope,
+      });
+    })
+  );
+
   // Create item in collection
   router.post(
     '/data/:collection',
@@ -835,6 +1202,24 @@ export function createApiRouter() {
         record.catatan_verifikasi = '';
         record.verified_by = null;
         record.verified_at = null;
+      }
+      if (col === 'syarat_kelulusan' && !isServerCrudAdmin(user)) {
+        if (
+          id === 'settings-tracer-study' ||
+          String(cleaned.record_type || '') === 'config'
+        ) {
+          res.status(403).json({
+            error: 'Guru Perpustakaan tidak memiliki izin mengubah konfigurasi Tracer Study.',
+          });
+          return;
+        }
+        const safeFields = sanitizePustakawanSyaratPatch(null, cleaned, user);
+        Object.keys(record).forEach((k) => {
+          if (k !== 'id' && k !== 'created_by' && k !== 'created_at' && k !== 'updated_at') {
+            delete record[k];
+          }
+        });
+        Object.assign(record, safeFields);
       }
 
       // Cegah bentrok no_urut lintas pengguna (terutama saat guru biasa hanya melihat surat miliknya sendiri)
@@ -1014,6 +1399,9 @@ export function createApiRouter() {
           created_by_nip: existing.created_by_nip || existing.nip || user.nip,
           created_at: existing.created_at,
         };
+      } else if (col === 'syarat_kelulusan' && !isServerCrudAdmin(user)) {
+        // Guru Perpustakaan hanya boleh memperbarui kolom tagihan/bebas buku perpustakaan
+        sanitizedPatch = sanitizePustakawanSyaratPatch(existing, cleaned, user);
       }
 
       const updated: StoredRecord = {

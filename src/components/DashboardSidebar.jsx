@@ -1,5 +1,6 @@
 import {
   Award,
+  BookOpen,
   ClipboardCheck,
   FileCheck2,
   FilePlus2,
@@ -61,8 +62,10 @@ export default function DashboardSidebar({
   isKepsek,
   isWaka,
   isKepalaTU,
+  isPustakawan = false,
   isStafUnit,
   canManageAdmin,
+  tagihanPerpusCount = 0,
   notifBadges,
   myPendingSuratCount,
   mobileNavOpen,
@@ -164,6 +167,94 @@ export default function DashboardSidebar({
                     <UserCheck className={navIconClass(activeView === 'data-guru')} aria-hidden="true" />
                     <span className="truncate">Data Guru &amp; TPA</span>
                   </span>
+                </button>
+              </nav>
+            </section>
+          </div>
+        ) : isPustakawan ? (
+          <div className="space-y-7">
+            <section aria-label="Perpustakaan" className="space-y-1">
+              <p className={SECTION_LABEL_CLASS}>Perpustakaan</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('tagihan-perpustakaan')}
+                  aria-current={activeView === 'tagihan-perpustakaan' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'tagihan-perpustakaan')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <BookOpen
+                      className={navIconClass(activeView === 'tagihan-perpustakaan')}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">Tagihan Buku Perpus</span>
+                  </span>
+                  {renderPendingBadge(tagihanPerpusCount, activeView === 'tagihan-perpustakaan')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('data-siswa')}
+                  aria-current={activeView === 'data-siswa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'data-siswa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <GraduationCap
+                      className={navIconClass(activeView === 'data-siswa')}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">Data Siswa</span>
+                  </span>
+                </button>
+              </nav>
+            </section>
+
+            <section aria-label="Layanan Pegawai" className="space-y-1">
+              <p className={SECTION_LABEL_CLASS}>Layanan Pegawai</p>
+              <nav className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('agenda-keluar', 'ALL')}
+                  aria-current={activeView === 'agenda-keluar' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'agenda-keluar')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Send className={navIconClass(activeView === 'agenda-keluar')} aria-hidden="true" />
+                    <span className="truncate">Surat Keluar</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.suratKeluar, activeView === 'agenda-keluar')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pengajuan-surat')}
+                  aria-current={activeView === 'pengajuan-surat' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'pengajuan-surat')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FilePlus2
+                      className={navIconClass(activeView === 'pengajuan-surat')}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">Pengajuan Surat</span>
+                  </span>
+                  {renderPendingBadge(myPendingSuratCount, activeView === 'pengajuan-surat')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sertifikat-guru-tpa')}
+                  aria-current={activeView === 'sertifikat-guru-tpa' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'sertifikat-guru-tpa')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Award
+                      className={navIconClass(activeView === 'sertifikat-guru-tpa')}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">Sertifikat</span>
+                  </span>
+                  {renderPendingBadge(notifBadges.sertifikat, activeView === 'sertifikat-guru-tpa')}
                 </button>
               </nav>
             </section>

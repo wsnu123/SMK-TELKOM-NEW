@@ -13,6 +13,7 @@ import {
   isAuthorizedCrudAdmin,
   isDisposisiReceiver,
   isKepalaTuAccount,
+  isPustakawanAccount,
   isWakaAccount,
   STATUS_KELUAR_OPTIONS,
   STATUS_MASUK_OPTIONS,
@@ -20,6 +21,7 @@ import {
 } from '../firebase';
 import {
   bootstrapServerData,
+  bulkUpsertSyaratKelulusan,
   createCollectionItem,
   deleteCollectionItem,
   fetchCollection,
@@ -58,6 +60,7 @@ const PengantarLombaView = lazy(() => import('../components/PengantarLombaView')
 const DispenSiswaView = lazy(() => import('../components/DispenSiswaView'));
 const SertifikatGuruTpaView = lazy(() => import('../components/SertifikatGuruTpaView'));
 const RekapitulasiView = lazy(() => import('../components/RekapitulasiView'));
+const KelolaSyaratKelulusanPanel = lazy(() => import('../components/KelolaSyaratKelulusanPanel'));
 
 const SWR_DYNAMIC_KEYS = [
   'surat_keluar',
@@ -238,18 +241,23 @@ export default function Dashboard({
   const isKepsek = user?.role === 'Kepala Sekolah';
   const isWaka = isWakaAccount(user);
   const isKepalaTU = isKepalaTuAccount(user);
+  const isPustakawan = isPustakawanAccount(user);
   const isReceiver = isDisposisiReceiver(user);
-  const isStafUnit = user?.role === 'Staf Unit' && !isWaka;
-  const isAdminTU = !isKepsek && !isStafUnit && !isWaka;
+  const isStafUnit = user?.role === 'Staf Unit' && !isWaka && !isPustakawan;
+  const isAdminTU = !isKepsek && !isStafUnit && !isWaka && !isPustakawan;
   const canApproveDisposisi = isKepsek || isWaka || isKepalaTU;
-  const canManageCrud = !isKepsek && !isStafUnit && !isWaka && isAuthorizedCrudAdmin(user);
-  const canCreateSurat = canManageCrud || isStafUnit || isWaka;
+  const canManageCrud =
+    !isKepsek && !isStafUnit && !isWaka && !isPustakawan && isAuthorizedCrudAdmin(user);
+  const canManagePerpustakaan = canManageCrud || isPustakawan;
+  const canCreateSurat = canManageCrud || isStafUnit || isWaka || isPustakawan;
   const canEditSurat = (surat) =>
     canManageCrud || (Boolean(user?.nip) && surat?.created_by === user.nip);
   const canManageAdmin = canManageCrud;
 
   const defaultHomeView = isKepsek
     ? 'meja-kepsek'
+    : isPustakawan
+    ? 'tagihan-perpustakaan'
     : isWaka
     ? 'disposisi-unit'
     : isStafUnit
@@ -267,6 +275,7 @@ export default function Dashboard({
       if (candidate === 'booking-fasilitas') return defaultHomeView;
       if (candidate === 'kelola-admin' && !canManageAdmin) return defaultHomeView;
       if (candidate === 'meja-kepsek' && !isKepsek) return defaultHomeView;
+      if (candidate === 'tagihan-perpustakaan' && !isPustakawan) return defaultHomeView;
       if (candidate === 'disposisi' && !isKepsek && !isWaka) {
         return isKepalaTU ? 'disposisi-unit' : defaultHomeView;
       }
@@ -276,6 +285,12 @@ export default function Dashboard({
       if (candidate === 'permohonan-tamu') return canManageCrud ? 'permintaan-surat' : defaultHomeView;
       if (candidate === 'permintaan-surat' && !canManageCrud) return defaultHomeView;
       if (isKepsek && !KEPSEK_ALLOWED_VIEWS.includes(candidate)) return 'meja-kepsek';
+      if (
+        isPustakawan &&
+        (candidate === 'agenda-masuk' || candidate === 'rekapitulasi' || candidate === 'dashboard')
+      ) {
+        return 'tagihan-perpustakaan';
+      }
       if (isStafUnit && (candidate === 'agenda-masuk' || candidate === 'rekapitulasi')) return 'agenda-keluar';
       return candidate;
     },
@@ -284,6 +299,7 @@ export default function Dashboard({
       canManageAdmin,
       canManageCrud,
       isKepsek,
+      isPustakawan,
       isWaka,
       isKepalaTU,
       isStafUnit,
@@ -2050,7 +2066,7 @@ export default function Dashboard({
   };
 
   const handleSaveSyaratKelulusan = async (record, { silent = false } = {}) => {
-    if (!canManageCrud || !record?.id) return null;
+    if ((!canManageCrud && !isPustakawan) || !record?.id) return null;
     try {
       const exists = syaratKelulusanList.some((r) => String(r.id) === String(record.id));
       let saved = null;
@@ -2068,6 +2084,8 @@ export default function Dashboard({
         saved = await createCollectionItem('syarat_kelulusan', record);
       }
       const finalRec = saved || record;
+      mutationEpochRef.current += 1;
+      lastDynamicSyncRef.current = Date.now();
       setSyaratKelulusanList((prev) => {
         const idx = prev.findIndex((r) => String(r.id) === String(finalRec.id));
         const next =
@@ -2086,6 +2104,8 @@ export default function Dashboard({
           'success',
           finalRec.id === 'settings-tracer-study'
             ? 'Link Tracer Study resmi sekolah berhasil disimpan & langsung aktif untuk siswa.'
+            : isPustakawan
+            ? `Status tagihan buku perpustakaan ${finalRec.nama || ''} berhasil disimpan.`
             : `Status tagihan & syarat kelulusan ${finalRec.nama || ''} berhasil disimpan.`
         );
       }
@@ -2096,6 +2116,38 @@ export default function Dashboard({
         showToast('error', error?.message || 'Gagal menyimpan data syarat kelulusan.');
       }
       return null;
+    }
+  };
+
+  const handleBulkSaveSyaratKelulusan = async (records, scope = 'all') => {
+    if ((!canManageCrud && !isPustakawan) || !Array.isArray(records) || records.length === 0) {
+      return null;
+    }
+    try {
+      const effectiveScope = isPustakawan ? 'perpustakaan' : scope;
+      const result = await bulkUpsertSyaratKelulusan(records, effectiveScope);
+      const nextItems = Array.isArray(result?.items) ? result.items : null;
+      if (nextItems) {
+        mutationEpochRef.current += 1;
+        lastDynamicSyncRef.current = Date.now();
+        setSyaratKelulusanList(nextItems);
+        try {
+          window.localStorage.setItem('smktelkom_syarat_kelulusan_v1', JSON.stringify(nextItems));
+        } catch {
+          // ignore
+        }
+      }
+      const updated = Number(result?.updatedCount || 0);
+      const created = Number(result?.createdCount || 0);
+      showToast(
+        'success',
+        `Upload tagihan berhasil disimpan (${updated} diperbarui, ${created} data baru).`
+      );
+      return result;
+    } catch (error) {
+      console.error('Gagal mengunggah data tagihan secara massal:', error);
+      showToast('error', error?.message || 'Gagal mengunggah data tagihan.');
+      throw error;
     }
   };
 
@@ -3079,10 +3131,24 @@ export default function Dashboard({
     });
   }, []);
 
+  const tagihanPerpusPendingCount = useMemo(
+    () =>
+      (syaratKelulusanList || []).filter(
+        (r) =>
+          r &&
+          r.id !== 'settings-tracer-study' &&
+          r.record_type !== 'config' &&
+          r.perpustakaan_status === 'ada_tagihan'
+      ).length,
+    [syaratKelulusanList]
+  );
+
   // Label breadcrumb header atas
   const currentBreadcrumbLabel =
     activeView === 'meja-kepsek'
       ? 'Meja Kepala Sekolah'
+      : activeView === 'tagihan-perpustakaan'
+      ? 'Tagihan Buku Perpus'
       : activeView === 'pengajuan-surat'
       ? 'Pengajuan Surat'
       : activeView === 'pengantar-lomba'
@@ -3124,8 +3190,10 @@ export default function Dashboard({
         isKepsek={isKepsek}
         isWaka={isWaka}
         isKepalaTU={isKepalaTU}
+        isPustakawan={isPustakawan}
         isStafUnit={isStafUnit}
         canManageAdmin={canManageAdmin}
+        tagihanPerpusCount={tagihanPerpusPendingCount}
         suratMasukCount={stats.totalMasuk}
         suratKeluarCount={stats.totalKeluar}
         unitCountsMasuk={stats.masukUnitCounts}
@@ -3346,6 +3414,18 @@ export default function Dashboard({
                 onPreviewAttachment={setPreviewAttachment}
                 onPrintDisposisi={handlePrintDisposisi}
               />
+            ) : activeView === 'tagihan-perpustakaan' && isPustakawan ? (
+              <KelolaSyaratKelulusanPanel
+                mode="perpustakaan"
+                currentUser={user}
+                syaratKelulusanList={syaratKelulusanList}
+                siswaIndividuList={dataSiswaIndividuList}
+                pegawaiList={adminList}
+                canCrud={canManagePerpustakaan}
+                onSaveSyaratRecord={handleSaveSyaratKelulusan}
+                onBulkUploadSyaratRecords={handleBulkSaveSyaratKelulusan}
+                onPrintKartu={handlePrintPermintaanTicket}
+              />
             ) : activeView === 'pengajuan-surat' ? (
               <PengajuanSuratGuruView
                 user={user}
@@ -3395,7 +3475,7 @@ export default function Dashboard({
                 sertifikatList={sertifikatList}
                 guruList={dataGuruList}
                 canCrud={canManageCrud}
-                isStafUnit={isStafUnit || isWaka}
+                isStafUnit={isStafUnit || isWaka || isPustakawan}
                 onCreateSertifikat={handleCreateSertifikat}
                 onUpdateSertifikat={handleUpdateSertifikat}
                 onVerifySertifikat={handleVerifySertifikat}
@@ -3588,7 +3668,9 @@ export default function Dashboard({
                 pegawaiList={adminList}
                 siswaIndividuList={dataSiswaIndividuList}
                 syaratKelulusanList={syaratKelulusanList}
+                currentUser={user}
                 onSaveSyaratKelulusan={handleSaveSyaratKelulusan}
+                onBulkUploadSyaratKelulusan={handleBulkSaveSyaratKelulusan}
                 loading={loading}
                 onUpdateTicket={handleUpdateGuestTicket}
                 onDeleteTicket={handleDeleteGuestTicket}
@@ -3861,7 +3943,9 @@ export default function Dashboard({
         activeView={activeView}
         isKepsek={isKepsek}
         isWaka={isWaka}
+        isPustakawan={isPustakawan}
         isStafUnit={isStafUnit}
+        tagihanPerpusCount={tagihanPerpusPendingCount}
         notifBadges={notifBadges}
         myPendingSuratCount={myPendingSuratCount}
         mobileNavOpen={mobileNavOpen}

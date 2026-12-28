@@ -6,6 +6,7 @@ import { neon } from '@neondatabase/serverless';
 import {
   DEFAULT_PEGAWAI_DIRECTORY,
   mergeDefaultPegawai,
+  PUSTAKAWAN_CONFIG,
 } from '../src/seeds/pegawaiDirectory.js';
 import {
   INITIAL_DEMO_BOOKING,
@@ -772,6 +773,7 @@ export async function syncCollectionsFromCloud(
 
   let touchedRekapSource = false;
   let guruUpgradedFromSeed = false;
+  let pegawaiUpgradedFromSeed = false;
   const syncedNow = Date.now();
   for (const col of toFetch) {
     cloudLastSyncAt.set(col, syncedNow);
@@ -782,8 +784,18 @@ export async function syncCollectionsFromCloud(
       if (rows.length === 0) {
         const { list: mergedPegawai } = mergeDefaultPegawai(rows);
         state.collections.pegawai = mergedPegawai as StoredRecord[];
+        pegawaiUpgradedFromSeed = true;
       } else {
-        state.collections.pegawai = rows;
+        const pustakawanNip = PUSTAKAWAN_CONFIG.nip.toLowerCase();
+        const hasPustakawan = rows.some(
+          (r) => String(r?.nip || '').trim().toLowerCase() === pustakawanNip
+        );
+        if (!hasPustakawan) {
+          state.collections.pegawai = [...rows, { ...PUSTAKAWAN_CONFIG } as StoredRecord];
+          pegawaiUpgradedFromSeed = true;
+        } else {
+          state.collections.pegawai = rows;
+        }
       }
     } else if (col === 'data_guru') {
       const { list: mergedGuru, changed: guruChanged } = mergeSeedDataGuru(rows);
@@ -800,11 +812,17 @@ export async function syncCollectionsFromCloud(
     }
   }
 
-  if (guruUpgradedFromSeed) {
+  const upgradedSeedCollections: CollectionName[] = [];
+  if (guruUpgradedFromSeed) upgradedSeedCollections.push('data_guru');
+  if (pegawaiUpgradedFromSeed) upgradedSeedCollections.push('pegawai');
+  if (upgradedSeedCollections.length > 0) {
     try {
-      await flushCollectionsToCloud(['data_guru']);
+      await flushCollectionsToCloud(upgradedSeedCollections);
     } catch (err) {
-      console.warn('Gagal menyinkronkan upgrade data_guru ke cloud (tetap aktif di memori):', err);
+      console.warn(
+        `Gagal menyinkronkan upgrade ${upgradedSeedCollections.join(', ')} ke cloud (tetap aktif di memori):`,
+        err
+      );
     }
   }
 
