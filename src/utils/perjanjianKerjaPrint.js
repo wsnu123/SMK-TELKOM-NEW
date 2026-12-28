@@ -177,7 +177,7 @@ function renderKopHeaderSection({
   kopTopCm = 4.2,
   showKopGuide = false,
   kopMode = 'fisik',
-  logoDataUrl = '',
+  kopDataUrl = '',
 } = {}) {
   const parsedTop = Number(kopTopCm);
   // Default 4.2cm pas dengan kertas kop fisik SMK Telkom Purwokerto (dikurangi margin atas cetak 1.5cm)
@@ -188,27 +188,10 @@ function renderKopHeaderSection({
   const topLabel = safeTopCm.toFixed(1).replace('.', ',');
 
   if (kopMode === 'digital') {
-    const logoSrc = logoDataUrl || '/logo-smk-telkom.png';
+    const kopSrc = kopDataUrl || '/kop-surat-smktelkom.png';
     return `
       <div class="kop-digital-wrap">
-        <div class="kop-digital-ribbon"></div>
-        <table class="kop-digital-table">
-          <tr>
-            <td class="kop-digital-logo-cell">
-              <img src="${escapeHtml(logoSrc)}" alt="SMK Telkom Purwokerto" class="kop-digital-logo" />
-            </td>
-            <td class="kop-digital-text-cell">
-              <div class="kop-ypt">YAYASAN PENDIDIKAN TELKOM</div>
-              <div class="kop-school">SMK Telkom Purwokerto</div>
-              <div class="kop-akred">Terakreditasi A</div>
-              <div class="kop-prodi">Program Studi Keahlian :</div>
-              <div class="kop-prodi-list">(1) Pengembangan Perangkat Lunak dan Gim (PPLG) &nbsp;(2) Teknik Jaringan Komputer dan Telekomunikasi (TJKT)</div>
-              <div class="kop-addr">Jl. DI Panjaitan No. 128 Purwokerto 53147 Telp. 0281 - 632138</div>
-              <div class="kop-web">http://www.smktelkom-pwt.sch.id &nbsp;&nbsp; e: office@smktelkom-pwt.sch.id</div>
-            </td>
-          </tr>
-        </table>
-        <div class="kop-digital-line"></div>
+        <img src="${escapeHtml(kopSrc)}" alt="Kop Surat Resmi SMK Telkom Purwokerto" class="kop-digital-img" />
       </div>
     `;
   }
@@ -311,25 +294,16 @@ const SHARED_PRINT_CSS = `
       font-size: 8.5pt;
       color: #71717a;
     }
-    .kop-digital-wrap { margin: 0 0 8px 0; }
-    .kop-digital-ribbon {
-      height: 13px;
-      background: linear-gradient(90deg, #e5e7eb 0%, #e5e7eb 14%, #b91c1c 18%, #c8102e 100%);
-      margin-bottom: 5px;
-      border-radius: 2px;
+    .kop-digital-wrap {
+      margin: -15mm -18mm 8px -18mm;
+      width: calc(100% + 36mm);
+      line-height: 0;
     }
-    .kop-digital-table { width: 100%; border-collapse: collapse; }
-    .kop-digital-logo-cell { width: 68px; vertical-align: middle; text-align: left; padding-right: 8px; }
-    .kop-digital-logo { max-width: 62px; max-height: 54px; object-fit: contain; }
-    .kop-digital-text-cell { text-align: center; vertical-align: middle; line-height: 1.22; color: #111; }
-    .kop-ypt { font-size: 8pt; font-weight: 700; letter-spacing: 0.04em; }
-    .kop-school { font-size: 14.5pt; font-weight: 800; margin: 1px 0; }
-    .kop-akred { font-size: 8pt; font-weight: 700; }
-    .kop-prodi { font-size: 7.2pt; font-weight: 700; margin-top: 1px; }
-    .kop-prodi-list { font-size: 7pt; }
-    .kop-addr { font-size: 7.2pt; margin-top: 1px; }
-    .kop-web { font-size: 7.2pt; font-weight: 600; }
-    .kop-digital-line { border-top: 2px solid #c8102e; margin-top: 5px; }
+    .kop-digital-img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
     .doc-title {
       text-align: center;
       font-weight: 700;

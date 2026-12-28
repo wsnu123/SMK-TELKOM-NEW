@@ -18,8 +18,19 @@ import PenandatanganFieldset, {
 } from './PenandatanganFieldset';
 
 const KOP_TOP_STORAGE_KEY = 'smktel_kop_surat_top_cm';
+const KOP_MODE_STORAGE_KEY = 'smktel_kop_surat_mode';
 const PRINT_FONT_SCALE_STORAGE_KEY = 'smktel_print_font_scale';
 const PRINT_PAPER_SIZE_STORAGE_KEY = 'smktel_print_paper_size';
+
+function readSavedKopMode() {
+  try {
+    const raw = window.localStorage.getItem(KOP_MODE_STORAGE_KEY);
+    if (raw === 'digital' || raw === 'fisik') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'fisik';
+}
 
 const JUDUL_SURAT_PRESETS = [
   'SURAT TUGAS',
@@ -86,8 +97,18 @@ export default function PrintPreviewModal({
   const [kartuBlankoMode, setKartuBlankoMode] = useState(false);
   const [kartuCopies, setKartuCopies] = useState(1);
   const [kartuVerif, setKartuVerif] = useState(null);
-  const [pkKopMode, setPkKopMode] = useState('fisik'); // 'fisik' | 'digital'
+  const [kopMode, setKopMode] = useState(() => readSavedKopMode()); // 'fisik' | 'digital'
   const [pkKopTopCm, setPkKopTopCm] = useState(4.2);
+
+  const updateKopMode = (nextMode) => {
+    const valid = nextMode === 'digital' ? 'digital' : 'fisik';
+    setKopMode(valid);
+    try {
+      window.localStorage.setItem(KOP_MODE_STORAGE_KEY, valid);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const updateKopTopCm = (nextVal) => {
     const clamped = Math.min(8.0, Math.max(1.0, Math.round(Number(nextVal) * 10) / 10));
@@ -124,6 +145,7 @@ export default function PrintPreviewModal({
       suratContext?.surat?.jenis_template === 'kartu_syarat_ijazah'
   );
   const isPerjanjianKerja = suratContext?.mode === 'perjanjian_kerja';
+  const isSuratMasuk = suratContext?.mode === 'masuk';
 
   useEffect(() => {
     if (!open) return;
@@ -210,7 +232,7 @@ export default function PrintPreviewModal({
       const pkHtml = buildPerjanjianKerjaPrintHtml(suratContext.surat, {
         kopTopCm: pkKopTopCm,
         showKopGuide: true,
-        kopMode: pkKopMode,
+        kopMode,
       });
       return applyPrintLayoutEnhancements(pkHtml, {
         paperSize: effectivePaperSize,
@@ -233,6 +255,7 @@ export default function PrintPreviewModal({
       showKopGuide: true,
       fontScale: effectiveFontScale,
       paperSize: effectivePaperSize,
+      kopMode,
     });
   }, [
     html,
@@ -243,7 +266,7 @@ export default function PrintPreviewModal({
     effectiveFontScale,
     effectivePaperSize,
     isPerjanjianKerja,
-    pkKopMode,
+    kopMode,
   ]);
 
   const printReadyHtml = useMemo(() => {
@@ -251,7 +274,7 @@ export default function PrintPreviewModal({
       const pkHtml = buildPerjanjianKerjaPrintHtml(suratContext.surat, {
         kopTopCm: pkKopTopCm,
         showKopGuide: false,
-        kopMode: pkKopMode,
+        kopMode,
       });
       return applyPrintLayoutEnhancements(pkHtml, {
         paperSize: effectivePaperSize,
@@ -274,6 +297,7 @@ export default function PrintPreviewModal({
       showKopGuide: false,
       fontScale: effectiveFontScale,
       paperSize: effectivePaperSize,
+      kopMode,
     });
   }, [
     html,
@@ -284,7 +308,7 @@ export default function PrintPreviewModal({
     effectiveFontScale,
     effectivePaperSize,
     isPerjanjianKerja,
-    pkKopMode,
+    kopMode,
   ]);
 
   if (!open) return null;
@@ -372,30 +396,31 @@ export default function PrintPreviewModal({
       }
     }
 
-    if (isPerjanjianKerja && suratContext?.surat) {
-      let logoDataUrl = '';
-      if (pkKopMode === 'digital') {
-        try {
-          const res = await fetch('/logo-smk-telkom.png');
-          if (res.ok) {
-            const blob = await res.blob();
-            logoDataUrl = await new Promise((resolve) => {
-              const reader = new FileReader();
-              reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-              reader.onerror = () => resolve('');
-              reader.readAsDataURL(blob);
-            });
-          }
-        } catch {
-          // fallback
+    let kopDataUrl = '';
+    if (kopMode === 'digital' && !isKartuSyaratIjazah) {
+      try {
+        const res = await fetch('/kop-surat-smktelkom.png');
+        if (res.ok) {
+          const blob = await res.blob();
+          kopDataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(blob);
+          });
         }
+      } catch {
+        // fallback to relative URL
       }
+    }
+
+    if (isPerjanjianKerja && suratContext?.surat) {
       const pkWordHtml = applyPrintLayoutEnhancements(
         buildPerjanjianKerjaPrintHtml(suratContext.surat, {
           kopTopCm: pkKopTopCm,
           showKopGuide: false,
-          kopMode: pkKopMode,
-          logoDataUrl,
+          kopMode,
+          kopDataUrl,
         }),
         {
           paperSize: effectivePaperSize,
@@ -417,6 +442,8 @@ export default function PrintPreviewModal({
           forWord: true,
           fontScale: effectiveFontScale,
           paperSize: effectivePaperSize,
+          kopMode,
+          kopDataUrl,
         })
       : applyPrintLayoutEnhancements(html, {
           paperSize: effectivePaperSize,
@@ -739,8 +766,8 @@ export default function PrintPreviewModal({
                     </p>
                   </div>
 
-                  {/* Mode Kop Surat khusus Perjanjian Kerja (Kop Fisik vs Kop Digital) */}
-                  {isPerjanjianKerja && (
+                  {/* Mode Kop Surat untuk SEMUA surat yang memakai kop (Kertas Kop Fisik vs Kop Digital resmi) */}
+                  {!isSuratMasuk && (
                     <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
                         <FileText className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
@@ -749,9 +776,9 @@ export default function PrintPreviewModal({
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => setPkKopMode('fisik')}
+                          onClick={() => updateKopMode('fisik')}
                           className={`h-9 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                            pkKopMode === 'fisik'
+                            kopMode === 'fisik'
                               ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
                               : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
                           }`}
@@ -760,9 +787,9 @@ export default function PrintPreviewModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPkKopMode('digital')}
+                          onClick={() => updateKopMode('digital')}
                           className={`h-9 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                            pkKopMode === 'digital'
+                            kopMode === 'digital'
                               ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
                               : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
                           }`}
@@ -771,15 +798,15 @@ export default function PrintPreviewModal({
                         </button>
                       </div>
                       <p className="text-[10.5px] text-zinc-500 leading-snug">
-                        {pkKopMode === 'fisik'
+                        {kopMode === 'fisik'
                           ? 'Menyediakan ruang kosong di atas Halaman 1 agar pas dicetak di kertas kop surat SMK Telkom.'
-                          : 'Menampilkan kop surat resmi SMK Telkom Purwokerto secara digital untuk cetak di kertas HVS polos / PDF.'}
+                          : 'Menampilkan kop surat resmi SMK Telkom Purwokerto secara digital di Halaman 1 untuk cetak di HVS polos / PDF / Word.'}
                       </p>
                     </div>
                   )}
 
                   {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
-                  {(!isPerjanjianKerja || pkKopMode === 'fisik') && (
+                  {!isSuratMasuk && kopMode === 'fisik' && (
                     <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">

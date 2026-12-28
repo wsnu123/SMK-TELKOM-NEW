@@ -1393,11 +1393,54 @@ export function applyPrintLayoutEnhancements(
     paperSize = DEFAULT_PAPER_SIZE,
     fontScale = DEFAULT_PRINT_FONT_SCALE,
     forWord = false,
+    kopMode = 'fisik',
+    kopDataUrl = '',
   } = {}
 ) {
   if (!html || typeof html !== 'string') return html;
   const paper = resolvePaperSize(paperSize);
   let out = applyPrintFontScale(html, fontScale);
+
+  // Suntik Kop Surat Digital resmi SMK Telkom Purwokerto (Halaman 1 saja) ke seluruh surat resmi berbasis .page-sheet
+  if (kopMode === 'digital' && /<div class="page-sheet\b/i.test(out)) {
+    const safeKopSrc = String(kopDataUrl || '/kop-surat-smktelkom.png').replace(/"/g, '&quot;');
+    if (forWord) {
+      out = out.replace(
+        /(@page\s+WordSection1\s*\{[^}]*margin\s*:\s*)[0-9.]+cm/i,
+        '$10.3cm'
+      );
+      out = out.replace(
+        /(<div class="page-sheet[^"]*">)/i,
+        `$1<div style="margin:0 -1.6cm 10pt -1.6cm;text-align:center;"><img src="${safeKopSrc}" width="720" style="width:100%;height:auto;display:block;" alt="Kop Surat SMK Telkom Purwokerto" /></div>`
+      );
+    } else {
+      const digitalKopCss = `
+    .page-sheet { position: relative !important; }
+    .kop-guide { display: none !important; }
+    .smktel-digital-kop {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      line-height: 0;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .smktel-digital-kop img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }`;
+      if (/<\/style>/i.test(out)) {
+        out = out.replace(/<\/style>/i, `${digitalKopCss}\n  </style>`);
+      }
+      out = out.replace(
+        /(<div class="page-sheet[^"]*">)/i,
+        `$1<div class="smktel-digital-kop"><img src="${safeKopSrc}" alt="Kop Surat SMK Telkom Purwokerto" /></div>`
+      );
+    }
+  }
 
   if (forWord) {
     if (paper.id === 'f4') {
@@ -4508,55 +4551,148 @@ export function buildSuratResmiPrintHtml({
   forWord = false,
   fontScale = DEFAULT_PRINT_FONT_SCALE,
   paperSize = DEFAULT_PAPER_SIZE,
+  kopMode = 'fisik',
+  kopDataUrl = '',
 }) {
-  const withScale = (docHtml) =>
-    applyPrintLayoutEnhancements(docHtml, { paperSize, fontScale, forWord });
+  const effectiveKopTopCm =
+    kopMode === 'digital' ? Math.max(4.6, Number(kopTopCm) || DEFAULT_KOP_SURAT_TOP_CM) : kopTopCm;
+  const effectiveShowKopGuide = kopMode === 'digital' ? false : showKopGuide;
+  const withScale = (docHtml, allowDigitalKop = true) =>
+    applyPrintLayoutEnhancements(docHtml, {
+      paperSize,
+      fontScale,
+      forWord,
+      kopMode: allowDigitalKop ? kopMode : 'fisik',
+      kopDataUrl,
+    });
 
   if (mode === 'pengantar_lomba' || surat?.jenis_template === 'pengantar_lomba') {
-    return withScale(buildSuratPengantarLombaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratPengantarLombaPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'dispen_siswa' || surat?.jenis_template === 'dispen_siswa') {
-    return withScale(buildSuratDispenSiswaPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratDispenSiswaPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'tidak_ada_un' || surat?.jenis_template === 'tidak_ada_un') {
-    return withScale(buildSuratTidakAdaUnPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratTidakAdaUnPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'mahasiswa_observasi' || surat?.jenis_template === 'mahasiswa_observasi') {
-    return withScale(buildSuratMahasiswaObservasiPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratMahasiswaObservasiPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'mahasiswa_penelitian' || surat?.jenis_template === 'mahasiswa_penelitian') {
-    return withScale(buildSuratMahasiswaPenelitianPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratMahasiswaPenelitianPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'skkb_alumni' || surat?.jenis_template === 'skkb_alumni') {
-    return withScale(buildSuratSkkbAlumniPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratSkkbAlumniPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'kartu_syarat_ijazah' || surat?.jenis_template === 'kartu_syarat_ijazah') {
-    return withScale(buildKartuSyaratIjazahPrintHtml({ surat, qrSvg, forWord }));
+    return withScale(buildKartuSyaratIjazahPrintHtml({ surat, qrSvg, forWord }), false);
   }
   if (mode === 'skkb_telu' || surat?.jenis_template === 'skkb_telu') {
-    return withScale(buildSuratSkkbTeluPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratSkkbTeluPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'skkb_utbk' || surat?.jenis_template === 'skkb_utbk') {
-    return withScale(buildSuratSkkbUtbkPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratSkkbUtbkPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (mode === 'siswa_aktif' || surat?.jenis_template === 'siswa_aktif') {
-    return withScale(buildSuratSiswaAktifPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratSiswaAktifPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   if (
     mode === 'pengganti_kartu_pelajar' ||
     surat?.jenis_template === 'pengganti_kartu_pelajar'
   ) {
-    return withScale(buildSuratPenggantiKartuPelajarPrintHtml({
-      surat,
-      qrSvg,
-      kopTopCm,
-      showKopGuide,
-      forWord,
-    }));
+    return withScale(
+      buildSuratPenggantiKartuPelajarPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
   // Gunakan template resmi bersih (dengan judul dinamis, maks. 10 pegawai, & penandatangan KS/Waka/POH KS) untuk SEMUA Surat Keluar
   if (mode !== 'masuk') {
-    return withScale(buildSuratTugasPrintHtml({ surat, qrSvg, kopTopCm, showKopGuide, forWord }));
+    return withScale(
+      buildSuratTugasPrintHtml({
+        surat,
+        qrSvg,
+        kopTopCm: effectiveKopTopCm,
+        showKopGuide: effectiveShowKopGuide,
+        forWord,
+      })
+    );
   }
 
   const isMasuk = mode === 'masuk';
@@ -4663,7 +4799,7 @@ export function buildSuratResmiPrintHtml({
     }
   </div>
 </body>
-</html>`);
+</html>`, false);
 }
 
 export function buildLembarDisposisiPrintHtml({ disposisi, qrSvg = '' }) {
