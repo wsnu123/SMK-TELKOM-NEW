@@ -95,7 +95,7 @@ function createBaseContractDefaults(jenis = 'full_time', noUrut = '001') {
     tempat_tanggal_lahir: '',
     umur: '',
     profesi: 'Guru',
-    profesi_fungsional: 'Guru dan Wali Kelas',
+    profesi_fungsional: 'Guru',
     pendidikan: '',
     nuptk: '-',
     status_sertifikat_pendidik: 'Belum memiliki',
@@ -159,7 +159,7 @@ function buildAutoContractFromGuru(guru, seqNo, savedOverride = null) {
       : defaults.jenis_kelamin;
   const isGuruCategory = String(guru.kategori || 'Guru').toLowerCase().includes('guru');
   const profesiLabel = String(guru.profesi || guru.kategori || 'Guru').trim();
-  const profesiFungsional = isGuruCategory ? 'Guru dan Wali Kelas' : profesiLabel;
+  const profesiFungsional = isGuruCategory ? 'Guru' : profesiLabel;
 
   const autoFilled = {
     ...defaults,
@@ -1374,9 +1374,21 @@ export default function PerjanjianKerjaView({
                         type="text"
                         value={form.tunjangan_walas}
                         onChange={(e) => setForm((p) => ({ ...p, tunjangan_walas: e.target.value }))}
-                        placeholder="-"
+                        placeholder="Kosongkan jika bukan Wali Kelas"
                         className="w-full h-9 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                       />
+                      <p className="text-[10px] mt-1 text-zinc-500 leading-snug">
+                        {String(form.tunjangan_walas || '').trim() &&
+                        !['-', '0', 'rp 0', 'rp0', 'nihil', 'tidak', 'tidak ada'].includes(
+                          String(form.tunjangan_walas || '').trim().toLowerCase()
+                        ) ? (
+                          <span className="text-emerald-700 font-semibold">
+                            ✓ Bagian Tugas &amp; Tunjangan Wali Kelas otomatis muncul di kontrak
+                          </span>
+                        ) : (
+                          <span>Kosong = bagian Wali Kelas otomatis tidak ditampilkan</span>
+                        )}
+                      </p>
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-zinc-700 mb-1">

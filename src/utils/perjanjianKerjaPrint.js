@@ -131,22 +131,37 @@ export function generateAutoNomorPerjanjian(noUrut, isoDate) {
   return `SMKTEL.${safeUrut}/SDM000/KS-00/${month}/${year}`;
 }
 
-function renderParafBox(label1 = 'PIHAK PERTAMA', label2 = 'PIHAK KEDUA') {
+function hasWaliKelasFilled(rec) {
+  const raw = String(rec?.tunjangan_walas ?? '').trim().toLowerCase();
+  if (!raw) return false;
+  if (raw === '-' || raw === '0' || raw === 'rp 0' || raw === 'rp0' || raw === 'nihil' || raw === 'tidak' || raw === 'tidak ada') {
+    return false;
+  }
+  return true;
+}
+
+function renderParafFooterRow(label1 = 'PIHAK PERTAMA', label2 = 'PIHAK KEDUA') {
   return `
-    <div class="paraf-wrap">
-      <table class="paraf-table">
-        <tr>
-          <td class="paraf-label">${escapeHtml(label1)}</td>
-          <td class="paraf-colon">:</td>
-          <td class="paraf-cell"></td>
-        </tr>
-        <tr>
-          <td class="paraf-label">${escapeHtml(label2)}</td>
-          <td class="paraf-colon">:</td>
-          <td class="paraf-cell"></td>
-        </tr>
-      </table>
-    </div>
+    <tfoot>
+      <tr>
+        <td class="doc-print-foot">
+          <div class="paraf-wrap">
+            <table class="paraf-table">
+              <tr>
+                <td class="paraf-label">${escapeHtml(label1)}</td>
+                <td class="paraf-colon">:</td>
+                <td class="paraf-cell"></td>
+              </tr>
+              <tr>
+                <td class="paraf-label">${escapeHtml(label2)}</td>
+                <td class="paraf-colon">:</td>
+                <td class="paraf-cell"></td>
+              </tr>
+            </table>
+          </div>
+        </td>
+      </tr>
+    </tfoot>
   `;
 }
 
@@ -269,10 +284,28 @@ const KOP_SHARED_CSS = `
     }
     @page Section1 {
       size: 21cm 29.7cm;
-      margin: 1.8cm 2.0cm 2.0cm 2.0cm;
+      margin: 1.8cm 2.0cm 1.6cm 2.0cm;
     }
     div.Section1 {
       page: Section1;
+    }
+    .doc-print-shell {
+      width: 100%;
+      border-collapse: collapse;
+      border: 0;
+    }
+    .doc-print-shell > tbody > tr > td.doc-print-body {
+      padding: 0;
+      border: 0;
+      vertical-align: top;
+    }
+    .doc-print-shell > tfoot {
+      display: table-footer-group;
+    }
+    .doc-print-shell > tfoot > tr > td.doc-print-foot {
+      padding: 10px 0 0 0;
+      border: 0;
+      vertical-align: bottom;
     }
     @media print {
       .kop-guide-box { display: none !important; }
@@ -296,7 +329,13 @@ function buildFullTimeHtml(rec, kopOptions = {}) {
   const nip = rec.nip || '-';
   const ttl = rec.tempat_tanggal_lahir || '-';
   const profesi = rec.profesi || 'Guru';
-  const profesiPertelaan = rec.profesi_fungsional || 'Guru dan Wali Kelas';
+  const includeWaliKelas = hasWaliKelasFilled(rec);
+  const baseProfesiClean = String(rec.profesi_fungsional || profesi || 'Guru')
+    .replace(/\s*dan\s+wali\s+kelas/gi, '')
+    .trim() || 'Guru';
+  const profesiPertelaan = includeWaliKelas
+    ? `${baseProfesiClean} dan Wali Kelas`
+    : baseProfesiClean;
   const pendidikan = rec.pendidikan || '-';
   const alamat = rec.alamat || '-';
   const posisiJabatan = rec.posisi_jabatan || '-';
@@ -325,7 +364,7 @@ function buildFullTimeHtml(rec, kopOptions = {}) {
   <meta charset="UTF-8" />
   <title>Perjanjian Kerja Full Time - ${escapeHtml(nama)}</title>
   <style>
-    @page { size: A4 portrait; margin: 18mm 20mm 20mm 20mm; }
+    @page { size: A4 portrait; margin: 18mm 20mm 16mm 20mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -461,7 +500,7 @@ function buildFullTimeHtml(rec, kopOptions = {}) {
     .paraf-wrap {
       display: flex;
       justify-content: flex-end;
-      margin-top: 14px;
+      margin-top: 4px;
       page-break-inside: avoid;
       break-inside: avoid;
     }
@@ -522,6 +561,11 @@ ${KOP_SHARED_CSS}
 </head>
 <body data-smktel-multipage="true">
   <div class="sheet Section1">
+    <table class="doc-print-shell">
+      ${renderParafFooterRow('PIHAK PERTAMA', 'PIHAK KEDUA')}
+      <tbody>
+        <tr>
+          <td class="doc-print-body">
     ${renderKopHeaderSection(kopOptions)}
     <div class="doc-title">
       PERJANJIAN KERJA<br />
@@ -622,7 +666,7 @@ ${KOP_SHARED_CSS}
           PIHAK PERTAMA memberikan tugas pekerjaan kepada PIHAK KEDUA sebagaimana PIHAK KEDUA menerima tugas pekerjaan dari
           PIHAK PERTAMA sebagai <strong>Tenaga Profesional Full Time</strong> untuk melaksanakan tugas sebagai
           <strong>${escapeHtml(profesiPertelaan)}</strong> dengan lingkup pekerjaan sebagai berikut:
-          <p style="margin-top:6px;margin-bottom:3px;"><strong>A. Tugas sebagai Guru</strong></p>
+          <p style="margin-top:6px;margin-bottom:3px;"><strong>${includeWaliKelas ? 'A. Tugas sebagai Guru' : 'Tugas sebagai Guru'}</strong></p>
           <ol class="alpha-list">
             <li>Membuat perangkat pembelajaran Alur Tujuan Pembelajaran (ATP) dan Tujuan Pembelajaran, alat evaluasi, alat peraga, media pembelajaran modul atau kelengkapan lain untuk efektifnya proses KBM.</li>
             <li>Melaksanakan proses KBM sesuai jadwal yang ditetapkan.</li>
@@ -645,6 +689,9 @@ ${KOP_SHARED_CSS}
             <li>Berperan aktif sesuai unit penugasannya.</li>
           </ol>
 
+          ${
+            includeWaliKelas
+              ? `
           <p style="margin-top:6px;margin-bottom:3px;"><strong>B. Tugas Sebagai Wali Kelas</strong></p>
           <ol class="alpha-list">
             <li>Menyelenggarakan administrasi kelas;</li>
@@ -659,6 +706,9 @@ ${KOP_SHARED_CSS}
             <li>Mengarahkan siswa agar peduli terhadap kebersihan dan peduli terhadap lingkungan;</li>
             <li>Membuat laporan tertulis secara rutin setiap bulan.</li>
           </ol>
+          `
+              : ''
+          }
         </td>
       </tr>
       <tr>
@@ -882,11 +932,18 @@ ${KOP_SHARED_CSS}
         <li>Perjanjian Kerja Rangkap kedua, Materai ditempel pada kolom tanda tangan Pihak Pertama dan disimpan sebagai Arsip oleh Pihak Kedua.</li>
       </ol>
     </div>
-
-    ${renderParafBox('PIHAK PERTAMA', 'PIHAK KEDUA')}
+          </td>
+        </tr>
+      </tbody>
+    </table>
 
     <!-- LAMPIRAN PERTELAAN -->
     <div class="page-break"></div>
+    <table class="doc-print-shell">
+      ${renderParafFooterRow('PIHAK PERTAMA', 'PIHAK KEDUA')}
+      <tbody>
+        <tr>
+          <td class="doc-print-body">
     <div class="doc-title">
       PERTELAAN PERJANJIAN KERJA<br />
       TENAGA PROFESIONAL
@@ -937,7 +994,7 @@ ${KOP_SHARED_CSS}
             <tr><td style="padding-top:6px;"><strong>Tunjangan Tidak Tetap :</strong></td></tr>
             <tr><td class="sub-indent">Tunjangan Fungsional</td></tr>
             <tr><td class="sub-indent">Tunjangan Struktural</td></tr>
-            <tr><td class="sub-indent">Tunjangan Wali Kelas</td></tr>
+            ${includeWaliKelas ? '<tr><td class="sub-indent">Tunjangan Wali Kelas</td></tr>' : ''}
           </table>
         </td>
         <td>
@@ -949,7 +1006,7 @@ ${KOP_SHARED_CSS}
             <tr><td style="padding-top:6px;">&nbsp;</td></tr>
             <tr><td>${escapeHtml(tunjanganFungsional)}</td></tr>
             <tr><td>${escapeHtml(tunjanganStruktural)}</td></tr>
-            <tr><td>${escapeHtml(tunjanganWalas)}</td></tr>
+            ${includeWaliKelas ? `<tr><td>${escapeHtml(tunjanganWalas)}</td></tr>` : ''}
           </table>
         </td>
       </tr>
@@ -998,8 +1055,10 @@ ${KOP_SHARED_CSS}
         </td>
       </tr>
     </table>
-
-    ${renderParafBox('PIHAK PERTAMA', 'PIHAK KEDUA')}
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </body>
 </html>`;
@@ -1068,7 +1127,7 @@ function buildParuhWaktuHtml(rec, kopOptions = {}) {
   <meta charset="UTF-8" />
   <title>Perjanjian Kerja Paruh Waktu - ${escapeHtml(nama)}</title>
   <style>
-    @page { size: A4 portrait; margin: 18mm 20mm 20mm 20mm; }
+    @page { size: A4 portrait; margin: 18mm 20mm 16mm 20mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -1195,7 +1254,7 @@ function buildParuhWaktuHtml(rec, kopOptions = {}) {
     .paraf-wrap {
       display: flex;
       justify-content: flex-end;
-      margin-top: 14px;
+      margin-top: 4px;
       page-break-inside: avoid;
       break-inside: avoid;
     }
@@ -1233,6 +1292,11 @@ ${KOP_SHARED_CSS}
 </head>
 <body data-smktel-multipage="true">
   <div class="sheet Section1">
+    <table class="doc-print-shell">
+      ${renderParafFooterRow('Paraf PIHAK PERTAMA', 'Paraf PIHAK KEDUA')}
+      <tbody>
+        <tr>
+          <td class="doc-print-body">
     ${renderKopHeaderSection(kopOptions)}
     <div class="doc-title">
       PERJANJIAN KERJA<br />
@@ -1745,11 +1809,18 @@ ${KOP_SHARED_CSS}
         </td>
       </tr>
     </table>
-
-    ${renderParafBox('Paraf PIHAK PERTAMA', 'Paraf PIHAK KEDUA')}
+          </td>
+        </tr>
+      </tbody>
+    </table>
 
     <!-- LAMPIRAN PERTELAAN -->
     <div class="page-break"></div>
+    <table class="doc-print-shell">
+      ${renderParafFooterRow('Paraf PIHAK PERTAMA', 'Paraf PIHAK KEDUA')}
+      <tbody>
+        <tr>
+          <td class="doc-print-body">
     <div class="doc-title">
       LAMPIRAN<br />
       PERTELAAN PERJANJIAN KERJA<br />
@@ -1859,8 +1930,10 @@ ${KOP_SHARED_CSS}
         </td>
       </tr>
     </table>
-
-    ${renderParafBox('Paraf PIHAK PERTAMA', 'Paraf PIHAK KEDUA')}
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </body>
 </html>`;
