@@ -194,7 +194,7 @@ function renderKopHeaderSection({
     <div class="kop-fisik-spacer" style="height:${spacerCm}cm;">
       ${
         showKopGuide
-          ? `<div class="kop-guide-box">Area Kop Surat Fisik SMK Telkom Purwokerto (${escapeHtml(topLabel)} cm dari tepi atas kertas — otomatis kosong saat dicetak di kertas kop)</div>`
+          ? `<div class="kop-guide-box">Area Kop Surat Fisik — Halaman 1 Saja (${escapeHtml(topLabel)} cm dari tepi atas kertas · Halaman 2 dst. polos tanpa kop)</div>`
           : ''
       }
     </div>
@@ -207,7 +207,7 @@ const KOP_SHARED_CSS = `
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 4px;
+      margin: 0 0 4px 0;
     }
     .kop-guide-box {
       width: 100%;
@@ -226,7 +226,7 @@ const KOP_SHARED_CSS = `
       color: #71717a;
     }
     .kop-digital-wrap {
-      margin-bottom: 10px;
+      margin: 0 0 10px 0;
     }
     .kop-digital-ribbon {
       height: 14px;
@@ -267,8 +267,17 @@ const KOP_SHARED_CSS = `
       border-top: 2px solid #c8102e;
       margin-top: 6px;
     }
+    @page Section1 {
+      size: 21cm 29.7cm;
+      margin: 1.8cm 2.0cm 2.0cm 2.0cm;
+    }
+    div.Section1 {
+      page: Section1;
+    }
     @media print {
       .kop-guide-box { display: none !important; }
+      body { background: #fff !important; padding: 0 !important; }
+      .sheet { max-width: none !important; padding: 0 !important; box-shadow: none !important; }
     }
 `;
 
@@ -511,8 +520,8 @@ ${KOP_SHARED_CSS}
     }
   </style>
 </head>
-<body>
-  <div class="sheet">
+<body data-smktel-multipage="true">
+  <div class="sheet Section1">
     ${renderKopHeaderSection(kopOptions)}
     <div class="doc-title">
       PERJANJIAN KERJA<br />
@@ -1222,8 +1231,8 @@ ${KOP_SHARED_CSS}
     }
   </style>
 </head>
-<body>
-  <div class="sheet">
+<body data-smktel-multipage="true">
+  <div class="sheet Section1">
     ${renderKopHeaderSection(kopOptions)}
     <div class="doc-title">
       PERJANJIAN KERJA<br />
