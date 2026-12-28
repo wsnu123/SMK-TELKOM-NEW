@@ -2263,9 +2263,9 @@ export default function Dashboard({
     setPrintPreview({
       open: true,
       title: `Perjanjian Kerja — ${record?.nama || ''}`,
-      subtitle: `${jenisLabel} · ${record?.nomor_surat || 'SMK Telkom Purwokerto'}`,
+      subtitle: `${jenisLabel} · ${record?.nomor_surat || 'SMK Telkom Purwokerto'} · Atur Kop Surat & Kertas`,
       html,
-      suratContext: null,
+      suratContext: { surat: record, mode: 'perjanjian_kerja' },
     });
   }, []);
 

@@ -12,6 +12,7 @@ import {
   printHtmlViaIframe,
   resolveJudulSurat,
 } from '../utils/exportAndPrint';
+import { buildPerjanjianKerjaPrintHtml } from '../utils/perjanjianKerjaPrint';
 import PenandatanganFieldset, {
   createDefaultPenandatangan,
 } from './PenandatanganFieldset';
@@ -85,6 +86,7 @@ export default function PrintPreviewModal({
   const [kartuBlankoMode, setKartuBlankoMode] = useState(false);
   const [kartuCopies, setKartuCopies] = useState(1);
   const [kartuVerif, setKartuVerif] = useState(null);
+  const [pkKopMode, setPkKopMode] = useState('fisik'); // 'fisik' | 'digital'
 
   const updateKopTopCm = (nextVal) => {
     const clamped = Math.min(8.0, Math.max(1.0, Math.round(Number(nextVal) * 10) / 10));
@@ -120,6 +122,7 @@ export default function PrintPreviewModal({
     suratContext?.mode === 'kartu_syarat_ijazah' ||
       suratContext?.surat?.jenis_template === 'kartu_syarat_ijazah'
   );
+  const isPerjanjianKerja = suratContext?.mode === 'perjanjian_kerja';
 
   useEffect(() => {
     if (!open) return;
@@ -202,6 +205,18 @@ export default function PrintPreviewModal({
   const effectiveFontScale = isKartuSyaratIjazah || !canEditSignatory ? DEFAULT_PRINT_FONT_SCALE : fontScale;
 
   const effectiveHtml = useMemo(() => {
+    if (isPerjanjianKerja && suratContext?.surat) {
+      const pkHtml = buildPerjanjianKerjaPrintHtml(suratContext.surat, {
+        kopTopCm,
+        showKopGuide: true,
+        kopMode: pkKopMode,
+      });
+      return applyPrintLayoutEnhancements(pkHtml, {
+        paperSize: effectivePaperSize,
+        fontScale: effectiveFontScale,
+        forWord: false,
+      });
+    }
     if (!effectiveSuratPayload) {
       return applyPrintLayoutEnhancements(html, {
         paperSize: effectivePaperSize,
@@ -218,9 +233,30 @@ export default function PrintPreviewModal({
       fontScale: effectiveFontScale,
       paperSize: effectivePaperSize,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm, effectiveFontScale, effectivePaperSize]);
+  }, [
+    html,
+    effectiveSuratPayload,
+    suratContext,
+    kopTopCm,
+    effectiveFontScale,
+    effectivePaperSize,
+    isPerjanjianKerja,
+    pkKopMode,
+  ]);
 
   const printReadyHtml = useMemo(() => {
+    if (isPerjanjianKerja && suratContext?.surat) {
+      const pkHtml = buildPerjanjianKerjaPrintHtml(suratContext.surat, {
+        kopTopCm,
+        showKopGuide: false,
+        kopMode: pkKopMode,
+      });
+      return applyPrintLayoutEnhancements(pkHtml, {
+        paperSize: effectivePaperSize,
+        fontScale: effectiveFontScale,
+        forWord: false,
+      });
+    }
     if (!effectiveSuratPayload) {
       return applyPrintLayoutEnhancements(html, {
         paperSize: effectivePaperSize,
@@ -237,7 +273,16 @@ export default function PrintPreviewModal({
       fontScale: effectiveFontScale,
       paperSize: effectivePaperSize,
     });
-  }, [html, effectiveSuratPayload, suratContext, kopTopCm, effectiveFontScale, effectivePaperSize]);
+  }, [
+    html,
+    effectiveSuratPayload,
+    suratContext,
+    kopTopCm,
+    effectiveFontScale,
+    effectivePaperSize,
+    isPerjanjianKerja,
+    pkKopMode,
+  ]);
 
   if (!open) return null;
   const isPengantarLombaTemplate = Boolean(
@@ -261,7 +306,8 @@ export default function PrintPreviewModal({
       suratContext?.surat?.jenis_template === 'siswa_aktif' ||
       suratContext?.mode === 'pengganti_kartu_pelajar' ||
       suratContext?.surat?.jenis_template === 'pengganti_kartu_pelajar' ||
-      isKartuSyaratIjazah
+      isKartuSyaratIjazah ||
+      isPerjanjianKerja
   );
 
   const handlePrint = () => {
@@ -321,6 +367,41 @@ export default function PrintPreviewModal({
       } catch {
         // fallback to relative URL
       }
+    }
+
+    if (isPerjanjianKerja && suratContext?.surat) {
+      let logoDataUrl = '';
+      if (pkKopMode === 'digital') {
+        try {
+          const res = await fetch('/logo-smk-telkom.png');
+          if (res.ok) {
+            const blob = await res.blob();
+            logoDataUrl = await new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+              reader.onerror = () => resolve('');
+              reader.readAsDataURL(blob);
+            });
+          }
+        } catch {
+          // fallback
+        }
+      }
+      const pkWordHtml = applyPrintLayoutEnhancements(
+        buildPerjanjianKerjaPrintHtml(suratContext.surat, {
+          kopTopCm,
+          showKopGuide: false,
+          kopMode: pkKopMode,
+          logoDataUrl,
+        }),
+        {
+          paperSize: effectivePaperSize,
+          fontScale: effectiveFontScale,
+          forWord: true,
+        }
+      );
+      downloadHtmlAsWordDoc(pkWordHtml, `${safeName}.doc`);
+      return;
     }
 
     const wordHtml = payloadForWord
@@ -655,46 +736,87 @@ export default function PrintPreviewModal({
                     </p>
                   </div>
 
-                  {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
-                  <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
-                    <div className="flex items-center justify-between gap-2">
+                  {/* Mode Kop Surat khusus Perjanjian Kerja (Kop Fisik vs Kop Digital) */}
+                  {isPerjanjianKerja && (
+                    <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-                        <ArrowDownToLine className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
-                        <span>Jarak Atas Kop Surat</span>
+                        <FileText className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                        <span>Mode Kop Surat Halaman 1</span>
                       </span>
-                      {kopTopCm !== DEFAULT_KOP_SURAT_TOP_CM && (
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => updateKopTopCm(DEFAULT_KOP_SURAT_TOP_CM)}
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
+                          onClick={() => setPkKopMode('fisik')}
+                          className={`h-9 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            pkKopMode === 'fisik'
+                              ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                          }`}
                         >
-                          <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                          <span>Reset 5,0 cm</span>
+                          Kertas Kop Fisik
                         </button>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateKopTopCm(kopTopCm - 0.2)}
-                        aria-label="Kurangi jarak atas kop surat"
-                        className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <div className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50/70 flex items-center justify-center text-xs font-bold text-zinc-900 tabular-nums">
-                        {kopTopCm.toFixed(1).replace('.', ',')} cm
+                        <button
+                          type="button"
+                          onClick={() => setPkKopMode('digital')}
+                          className={`h-9 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            pkKopMode === 'digital'
+                              ? 'bg-red-50 border-[#CD0B20] text-[#CD0B20]'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                          }`}
+                        >
+                          Kop Digital (HVS)
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => updateKopTopCm(kopTopCm + 0.2)}
-                        aria-label="Tambah jarak atas kop surat"
-                        className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
+                      <p className="text-[10.5px] text-zinc-500 leading-snug">
+                        {pkKopMode === 'fisik'
+                          ? 'Menyediakan ruang kosong di atas Halaman 1 agar pas dicetak di kertas kop surat SMK Telkom.'
+                          : 'Menampilkan kop surat resmi SMK Telkom Purwokerto secara digital untuk cetak di kertas HVS polos / PDF.'}
+                      </p>
                     </div>
-                  </div>
+                  )}
+
+                  {/* Pengatur Jarak Atas untuk Kertas Kop Surat Fisik */}
+                  {(!isPerjanjianKerja || pkKopMode === 'fisik') && (
+                    <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                          <ArrowDownToLine className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                          <span>Jarak Atas Kop Surat</span>
+                        </span>
+                        {kopTopCm !== DEFAULT_KOP_SURAT_TOP_CM && (
+                          <button
+                            type="button"
+                            onClick={() => updateKopTopCm(DEFAULT_KOP_SURAT_TOP_CM)}
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                            <span>Reset 5,0 cm</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateKopTopCm(kopTopCm - 0.2)}
+                          aria-label="Kurangi jarak atas kop surat"
+                          className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <div className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50/70 flex items-center justify-center text-xs font-bold text-zinc-900 tabular-nums">
+                          {kopTopCm.toFixed(1).replace('.', ',')} cm
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => updateKopTopCm(kopTopCm + 0.2)}
+                          aria-label="Tambah jarak atas kop surat"
+                          className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Pengatur Ukuran Huruf Cetak (A4 / F4 Folio) */}
                   <div className="rounded-xl border border-zinc-200/90 bg-white p-3.5 space-y-2.5 shadow-2xs">
@@ -754,13 +876,15 @@ export default function PrintPreviewModal({
                   </div>
 
                   {/* Penandatangan Surat (TTD) */}
-                  <PenandatanganFieldset
-                    value={signatory}
-                    onChange={setSignatory}
-                    pegawaiList={pegawaiList}
-                    compact
-                    stacked
-                  />
+                  {!isPerjanjianKerja && (
+                    <PenandatanganFieldset
+                      value={signatory}
+                      onChange={setSignatory}
+                      pegawaiList={pegawaiList}
+                      compact
+                      stacked
+                    />
+                  )}
                 </>
               )}
             </aside>

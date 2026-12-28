@@ -150,7 +150,129 @@ function renderParafBox(label1 = 'PIHAK PERTAMA', label2 = 'PIHAK KEDUA') {
   `;
 }
 
-function buildFullTimeHtml(rec) {
+function renderKopHeaderSection({
+  kopTopCm = 5.0,
+  showKopGuide = false,
+  kopMode = 'fisik',
+  logoDataUrl = '',
+} = {}) {
+  const parsedTop = Number(kopTopCm);
+  const safeTopCm = Number.isFinite(parsedTop)
+    ? Math.min(8.0, Math.max(1.0, Math.round(parsedTop * 10) / 10))
+    : 5.0;
+  // Halaman 1 memiliki @page margin-top 1.8cm; sisanya diisi spacer agar judul pas di bawah kop fisik
+  const spacerCm = Math.max(0.2, Math.round((safeTopCm - 1.8) * 100) / 100);
+  const topLabel = safeTopCm.toFixed(1).replace('.', ',');
+
+  if (kopMode === 'digital') {
+    const logoSrc = logoDataUrl || '/logo-smk-telkom.png';
+    return `
+      <div class="kop-digital-wrap">
+        <div class="kop-digital-ribbon"></div>
+        <table class="kop-digital-table">
+          <tr>
+            <td class="kop-digital-logo-cell">
+              <img src="${escapeHtml(logoSrc)}" alt="SMK Telkom Purwokerto" class="kop-digital-logo" />
+            </td>
+            <td class="kop-digital-text-cell">
+              <div class="kop-ypt">YAYASAN PENDIDIKAN TELKOM</div>
+              <div class="kop-school">SMK Telkom Purwokerto</div>
+              <div class="kop-akred">Terakreditasi A</div>
+              <div class="kop-prodi">Program Studi Keahlian :</div>
+              <div class="kop-prodi-list">(1) Pengembangan Perangkat Lunak dan Gim (PPLG) &nbsp;(2) Teknik Jaringan Komputer dan Telekomunikasi (TJKT)</div>
+              <div class="kop-addr">Jl. DI Panjaitan No. 128 Purwokerto 53147 Telp. 0281 - 632138</div>
+              <div class="kop-web">http://www.smktelkom-pwt.sch.id &nbsp;&nbsp; e: office@smktelkom-pwt.sch.id</div>
+            </td>
+          </tr>
+        </table>
+        <div class="kop-digital-line"></div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="kop-fisik-spacer" style="height:${spacerCm}cm;">
+      ${
+        showKopGuide
+          ? `<div class="kop-guide-box">Area Kop Surat Fisik SMK Telkom Purwokerto (${escapeHtml(topLabel)} cm dari tepi atas kertas — otomatis kosong saat dicetak di kertas kop)</div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+const KOP_SHARED_CSS = `
+    .kop-fisik-spacer {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+    .kop-guide-box {
+      width: 100%;
+      height: calc(100% - 6px);
+      min-height: 26px;
+      border: 1.5px dashed #d4d4d8;
+      border-radius: 6px;
+      background: repeating-linear-gradient(-45deg, #fafafa, #fafafa 6px, #f4f4f5 6px, #f4f4f5 12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 4px 10px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 8.5pt;
+      color: #71717a;
+    }
+    .kop-digital-wrap {
+      margin-bottom: 10px;
+    }
+    .kop-digital-ribbon {
+      height: 14px;
+      background: linear-gradient(90deg, #e5e7eb 0%, #e5e7eb 14%, #b91c1c 18%, #c8102e 100%);
+      margin-bottom: 6px;
+      border-radius: 2px;
+    }
+    .kop-digital-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .kop-digital-logo-cell {
+      width: 72px;
+      vertical-align: middle;
+      text-align: left;
+      padding-right: 8px;
+    }
+    .kop-digital-logo {
+      max-width: 66px;
+      max-height: 58px;
+      object-fit: contain;
+    }
+    .kop-digital-text-cell {
+      text-align: center;
+      vertical-align: middle;
+      font-family: Arial, Calibri, sans-serif;
+      line-height: 1.24;
+      color: #111;
+    }
+    .kop-ypt { font-size: 8.5pt; font-weight: 700; letter-spacing: 0.04em; }
+    .kop-school { font-size: 15pt; font-weight: 800; letter-spacing: 0.01em; margin: 1px 0; }
+    .kop-akred { font-size: 8.5pt; font-weight: 700; }
+    .kop-prodi { font-size: 7.5pt; font-weight: 700; margin-top: 1px; }
+    .kop-prodi-list { font-size: 7.3pt; }
+    .kop-addr { font-size: 7.5pt; margin-top: 1px; }
+    .kop-web { font-size: 7.5pt; font-weight: 600; }
+    .kop-digital-line {
+      border-top: 2px solid #c8102e;
+      margin-top: 6px;
+    }
+    @media print {
+      .kop-guide-box { display: none !important; }
+    }
+`;
+
+function buildFullTimeHtml(rec, kopOptions = {}) {
   const tgl = parseIsoDateParts(rec.tanggal_perjanjian);
   const tglMulai = parseIsoDateParts(rec.tanggal_mulai);
   const tglSelesai = parseIsoDateParts(rec.tanggal_selesai);
@@ -378,6 +500,7 @@ function buildFullTimeHtml(rec) {
       padding: 1.5px 0 !important;
     }
     .sub-indent { padding-left: 16px !important; }
+${KOP_SHARED_CSS}
     @media screen {
       body { background: #f4f4f5; padding: 14px 0; }
       .sheet {
@@ -390,6 +513,7 @@ function buildFullTimeHtml(rec) {
 </head>
 <body>
   <div class="sheet">
+    ${renderKopHeaderSection(kopOptions)}
     <div class="doc-title">
       PERJANJIAN KERJA<br />
       ANTARA<br />
@@ -872,7 +996,7 @@ function buildFullTimeHtml(rec) {
 </html>`;
 }
 
-function buildParuhWaktuHtml(rec) {
+function buildParuhWaktuHtml(rec, kopOptions = {}) {
   const tgl = parseIsoDateParts(rec.tanggal_perjanjian);
   const tglMulai = parseIsoDateParts(rec.tanggal_mulai);
   const tglSelesai = parseIsoDateParts(rec.tanggal_selesai);
@@ -1087,6 +1211,7 @@ function buildParuhWaktuHtml(rec) {
     .pertelaan-key { width: 34%; text-align: left !important; }
     .inner-kv { width: 100%; border-collapse: collapse; }
     .inner-kv td { border: none !important; padding: 1.5px 0 !important; text-align: left !important; }
+${KOP_SHARED_CSS}
     @media screen {
       body { background: #f4f4f5; padding: 14px 0; }
       .sheet {
@@ -1099,6 +1224,7 @@ function buildParuhWaktuHtml(rec) {
 </head>
 <body>
   <div class="sheet">
+    ${renderKopHeaderSection(kopOptions)}
     <div class="doc-title">
       PERJANJIAN KERJA<br />
       TENAGA PENDIDIK PARUH WAKTU<br />
@@ -1731,9 +1857,9 @@ function buildParuhWaktuHtml(rec) {
 </html>`;
 }
 
-export function buildPerjanjianKerjaPrintHtml(record = {}) {
+export function buildPerjanjianKerjaPrintHtml(record = {}, options = {}) {
   if (String(record?.jenis_kontrak || '').toLowerCase() === 'paruh_waktu') {
-    return buildParuhWaktuHtml(record);
+    return buildParuhWaktuHtml(record, options);
   }
-  return buildFullTimeHtml(record);
+  return buildFullTimeHtml(record, options);
 }
