@@ -87,6 +87,7 @@ export default function PrintPreviewModal({
   const [kartuCopies, setKartuCopies] = useState(1);
   const [kartuVerif, setKartuVerif] = useState(null);
   const [pkKopMode, setPkKopMode] = useState('fisik'); // 'fisik' | 'digital'
+  const [pkKopTopCm, setPkKopTopCm] = useState(4.2);
 
   const updateKopTopCm = (nextVal) => {
     const clamped = Math.min(8.0, Math.max(1.0, Math.round(Number(nextVal) * 10) / 10));
@@ -207,7 +208,7 @@ export default function PrintPreviewModal({
   const effectiveHtml = useMemo(() => {
     if (isPerjanjianKerja && suratContext?.surat) {
       const pkHtml = buildPerjanjianKerjaPrintHtml(suratContext.surat, {
-        kopTopCm,
+        kopTopCm: pkKopTopCm,
         showKopGuide: true,
         kopMode: pkKopMode,
       });
@@ -238,6 +239,7 @@ export default function PrintPreviewModal({
     effectiveSuratPayload,
     suratContext,
     kopTopCm,
+    pkKopTopCm,
     effectiveFontScale,
     effectivePaperSize,
     isPerjanjianKerja,
@@ -247,7 +249,7 @@ export default function PrintPreviewModal({
   const printReadyHtml = useMemo(() => {
     if (isPerjanjianKerja && suratContext?.surat) {
       const pkHtml = buildPerjanjianKerjaPrintHtml(suratContext.surat, {
-        kopTopCm,
+        kopTopCm: pkKopTopCm,
         showKopGuide: false,
         kopMode: pkKopMode,
       });
@@ -278,6 +280,7 @@ export default function PrintPreviewModal({
     effectiveSuratPayload,
     suratContext,
     kopTopCm,
+    pkKopTopCm,
     effectiveFontScale,
     effectivePaperSize,
     isPerjanjianKerja,
@@ -389,7 +392,7 @@ export default function PrintPreviewModal({
       }
       const pkWordHtml = applyPrintLayoutEnhancements(
         buildPerjanjianKerjaPrintHtml(suratContext.surat, {
-          kopTopCm,
+          kopTopCm: pkKopTopCm,
           showKopGuide: false,
           kopMode: pkKopMode,
           logoDataUrl,
@@ -783,32 +786,44 @@ export default function PrintPreviewModal({
                           <ArrowDownToLine className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
                           <span>Jarak Atas Kop Surat</span>
                         </span>
-                        {kopTopCm !== DEFAULT_KOP_SURAT_TOP_CM && (
+                        {(isPerjanjianKerja ? pkKopTopCm !== 4.2 : kopTopCm !== DEFAULT_KOP_SURAT_TOP_CM) && (
                           <button
                             type="button"
-                            onClick={() => updateKopTopCm(DEFAULT_KOP_SURAT_TOP_CM)}
+                            onClick={() =>
+                              isPerjanjianKerja
+                                ? setPkKopTopCm(4.2)
+                                : updateKopTopCm(DEFAULT_KOP_SURAT_TOP_CM)
+                            }
                             className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 hover:text-[#CD0B20] cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                            <span>Reset 5,0 cm</span>
+                            <span>Reset {isPerjanjianKerja ? '4,2' : '5,0'} cm</span>
                           </button>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => updateKopTopCm(kopTopCm - 0.2)}
+                          onClick={() =>
+                            isPerjanjianKerja
+                              ? setPkKopTopCm((v) => Math.max(1.5, Math.round((v - 0.2) * 10) / 10))
+                              : updateKopTopCm(kopTopCm - 0.2)
+                          }
                           aria-label="Kurangi jarak atas kop surat"
                           className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
                         <div className="flex-1 h-9 px-2.5 rounded-lg border border-zinc-200 bg-zinc-50/70 flex items-center justify-center text-xs font-bold text-zinc-900 tabular-nums">
-                          {kopTopCm.toFixed(1).replace('.', ',')} cm
+                          {(isPerjanjianKerja ? pkKopTopCm : kopTopCm).toFixed(1).replace('.', ',')} cm
                         </div>
                         <button
                           type="button"
-                          onClick={() => updateKopTopCm(kopTopCm + 0.2)}
+                          onClick={() =>
+                            isPerjanjianKerja
+                              ? setPkKopTopCm((v) => Math.min(8.0, Math.round((v + 0.2) * 10) / 10))
+                              : updateKopTopCm(kopTopCm + 0.2)
+                          }
                           aria-label="Tambah jarak atas kop surat"
                           className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
                         >
