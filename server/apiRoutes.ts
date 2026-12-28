@@ -175,6 +175,13 @@ function filterCollectionForUser(
     return [];
   }
 
+  if (col === 'perjanjian_kerja') {
+    if (isServerCrudAdmin(user) || isServerKepsek(user) || isServerWakaOrKepalaTu(user)) {
+      return rows;
+    }
+    return [];
+  }
+
   if (isServerCrudAdmin(user)) {
     return rows;
   }
@@ -788,6 +795,11 @@ export function createApiRouter() {
               'syarat_kelulusan',
               getCollection('syarat_kelulusan')
             ),
+            perjanjian_kerja: filterCollectionForUser(
+              user,
+              'perjanjian_kerja',
+              getCollection('perjanjian_kerja')
+            ),
           },
         });
         return;
@@ -858,6 +870,11 @@ export function createApiRouter() {
             user,
             'syarat_kelulusan',
             getCollection('syarat_kelulusan')
+          ),
+          perjanjian_kerja: filterCollectionForUser(
+            user,
+            'perjanjian_kerja',
+            getCollection('perjanjian_kerja')
           ),
         },
       });

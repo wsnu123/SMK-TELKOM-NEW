@@ -40,6 +40,7 @@ import {
   buildSuratResmiPrintHtml,
   generateQrSvg,
 } from '../utils/exportAndPrint';
+import { buildPerjanjianKerjaPrintHtml } from '../utils/perjanjianKerjaPrint';
 
 const SuratKeluarPengajuanView = lazy(() => import('../components/SuratKeluarPengajuanView'));
 const PermohonanTamuAdminView = lazy(() => import('../components/PermohonanTamuAdminView'));
@@ -61,6 +62,7 @@ const DispenSiswaView = lazy(() => import('../components/DispenSiswaView'));
 const SertifikatGuruTpaView = lazy(() => import('../components/SertifikatGuruTpaView'));
 const RekapitulasiView = lazy(() => import('../components/RekapitulasiView'));
 const KelolaSyaratKelulusanPanel = lazy(() => import('../components/KelolaSyaratKelulusanPanel'));
+const PerjanjianKerjaView = lazy(() => import('../components/PerjanjianKerjaView'));
 
 const SWR_DYNAMIC_KEYS = [
   'surat_keluar',
@@ -73,6 +75,7 @@ const SWR_DYNAMIC_KEYS = [
   'sertifikat_guru',
   'rekap_arsip',
   'syarat_kelulusan',
+  'perjanjian_kerja',
   'data_siswa',
   'data_guru',
   'pegawai',
@@ -277,6 +280,7 @@ export default function Dashboard({
       if (candidate === 'meja-kepsek' && !isKepsek) return defaultHomeView;
       if (candidate === 'tagihan-perpustakaan' && !isPustakawan) return defaultHomeView;
       if (candidate === 'kelola-tagihan' && !canManageCrud) return defaultHomeView;
+      if (candidate === 'perjanjian-kerja' && !canManageCrud) return defaultHomeView;
       if (candidate === 'disposisi' && !isKepsek && !isWaka) {
         return isKepalaTU ? 'disposisi-unit' : defaultHomeView;
       }
@@ -343,6 +347,7 @@ export default function Dashboard({
   const [dispenSiswaList, setDispenSiswaList] = useState([]);
   const [rekapArsipList, setRekapArsipList] = useState([]);
   const [syaratKelulusanList, setSyaratKelulusanList] = useState([]);
+  const [perjanjianKerjaList, setPerjanjianKerjaList] = useState([]);
   const [rekapLoaded, setRekapLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -489,6 +494,9 @@ export default function Dashboard({
           } catch {
             // ignore storage errors
           }
+          break;
+        case 'perjanjian_kerja':
+          updateListIfChanged(setPerjanjianKerjaList, safeRows);
           break;
         default:
           break;
@@ -693,6 +701,7 @@ export default function Dashboard({
       booking_fasilitas: bookingList,
       rekap_arsip: rekapArsipList,
       syarat_kelulusan: syaratKelulusanList,
+      perjanjian_kerja: perjanjianKerjaList,
     });
   }, [
     loading,
@@ -708,6 +717,7 @@ export default function Dashboard({
     bookingList,
     rekapArsipList,
     syaratKelulusanList,
+    perjanjianKerjaList,
   ]);
 
   const handleDeleteRekapArsip = useCallback(
@@ -2182,6 +2192,83 @@ export default function Dashboard({
     }
   };
 
+  const handleCreatePerjanjianKerja = async (payload) => {
+    if (!canManageCrud) return null;
+    try {
+      const saved = await createCollectionItem('perjanjian_kerja', {
+        ...payload,
+        created_by: user?.nip || '',
+      });
+      if (saved) {
+        mutationEpochRef.current += 1;
+        lastDynamicSyncRef.current = Date.now();
+        setPerjanjianKerjaList((prev) => [
+          saved,
+          ...prev.filter((item) => String(item.id) !== String(saved.id)),
+        ]);
+      }
+      showToast('success', `Perjanjian Kerja "${payload.nama}" berhasil disimpan.`);
+      return saved;
+    } catch (error) {
+      console.error('Gagal membuat Perjanjian Kerja:', error);
+      showToast('error', error?.message || 'Gagal menyimpan Perjanjian Kerja.');
+      throw error;
+    }
+  };
+
+  const handleUpdatePerjanjianKerja = async (id, payload) => {
+    if (!canManageCrud || !id) return null;
+    try {
+      const saved = await updateCollectionItem('perjanjian_kerja', id, payload);
+      if (saved) {
+        mutationEpochRef.current += 1;
+        lastDynamicSyncRef.current = Date.now();
+        setPerjanjianKerjaList((prev) =>
+          prev.map((item) => (String(item.id) === String(id) ? saved : item))
+        );
+      }
+      showToast('success', `Perjanjian Kerja "${payload.nama}" berhasil diperbarui.`);
+      return saved;
+    } catch (error) {
+      console.error('Gagal memperbarui Perjanjian Kerja:', error);
+      showToast('error', error?.message || 'Gagal memperbarui Perjanjian Kerja.');
+      throw error;
+    }
+  };
+
+  const handleDeletePerjanjianKerja = async (item) => {
+    if (!canManageCrud || !item?.id) return;
+    const targetId = String(item.id);
+    const snapshot = perjanjianKerjaList;
+    markPendingDelete('perjanjian_kerja', targetId);
+    setPerjanjianKerjaList((prev) => prev.filter((r) => String(r.id) !== targetId));
+    try {
+      await deleteCollectionItem('perjanjian_kerja', targetId);
+      mutationEpochRef.current += 1;
+      lastDynamicSyncRef.current = Date.now();
+      showToast('success', `Perjanjian Kerja "${item.nama || ''}" berhasil dihapus permanen.`);
+    } catch (error) {
+      clearPendingDelete('perjanjian_kerja', targetId);
+      setPerjanjianKerjaList(snapshot);
+      showToast('error', error?.message || 'Gagal menghapus Perjanjian Kerja.');
+    }
+  };
+
+  const handlePrintPerjanjianKerja = useCallback((record) => {
+    const html = buildPerjanjianKerjaPrintHtml(record);
+    const jenisLabel =
+      record?.jenis_kontrak === 'paruh_waktu'
+        ? 'Tenaga Pendidik Paruh Waktu (17 Pasal + Pertelaan)'
+        : 'Tenaga Profesional Full Time (10 Pasal + Pertelaan)';
+    setPrintPreview({
+      open: true,
+      title: `Perjanjian Kerja — ${record?.nama || ''}`,
+      subtitle: `${jenisLabel} · ${record?.nomor_surat || 'SMK Telkom Purwokerto'}`,
+      html,
+      suratContext: null,
+    });
+  }, []);
+
   const handleCreateGuestLog = async (payload) => {
     if (!canManageCrud) return null;
     try {
@@ -3198,6 +3285,8 @@ export default function Dashboard({
       ? 'Tagihan Buku Perpus'
       : activeView === 'kelola-tagihan'
       ? 'Kelola Tagihan & Link Tracer Study'
+      : activeView === 'perjanjian-kerja'
+      ? 'Perjanjian Kerja'
       : activeView === 'pengajuan-surat'
       ? 'Pengajuan Surat'
       : activeView === 'pengantar-lomba'
@@ -3491,6 +3580,17 @@ export default function Dashboard({
                 onBulkUploadSyaratRecords={handleBulkSaveSyaratKelulusan}
                 onPreviewAttachment={setPreviewAttachment}
                 onPrintKartu={handlePrintPermintaanTicket}
+              />
+            ) : activeView === 'perjanjian-kerja' && canManageCrud ? (
+              <PerjanjianKerjaView
+                perjanjianList={perjanjianKerjaList}
+                guruList={dataGuruList}
+                loading={loading}
+                canCrud={canManageCrud}
+                onCreatePerjanjian={handleCreatePerjanjianKerja}
+                onUpdatePerjanjian={handleUpdatePerjanjianKerja}
+                onDeletePerjanjian={handleDeletePerjanjianKerja}
+                onPrintPerjanjian={handlePrintPerjanjianKerja}
               />
             ) : activeView === 'pengajuan-surat' ? (
               <PengajuanSuratGuruView

@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   FileCheck2,
   FilePlus2,
+  FileSignature,
   FileText,
   GraduationCap,
   Inbox,
@@ -539,6 +540,21 @@ export default function DashboardSidebar({
                     <span className="truncate">Kelola Tagihan</span>
                   </span>
                   {renderPendingBadge(kelolaTagihanCount, activeView === 'kelola-tagihan')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('perjanjian-kerja')}
+                  aria-current={activeView === 'perjanjian-kerja' ? 'page' : undefined}
+                  className={navItemClass(activeView === 'perjanjian-kerja')}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FileSignature
+                      className={navIconClass(activeView === 'perjanjian-kerja')}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">Perjanjian Kerja</span>
+                  </span>
                 </button>
 
                 <button

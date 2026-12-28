@@ -35,7 +35,8 @@ export type CollectionName =
   | 'data_guru'
   | 'pegawai'
   | 'rekap_arsip'
-  | 'syarat_kelulusan';
+  | 'syarat_kelulusan'
+  | 'perjanjian_kerja';
 
 export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
   'surat_keluar',
@@ -52,6 +53,7 @@ export const ALLOWED_COLLECTIONS: ReadonlySet<CollectionName> = new Set<Collecti
   'pegawai',
   'rekap_arsip',
   'syarat_kelulusan',
+  'perjanjian_kerja',
 ]);
 
 export const REKAP_SOURCE_COLLECTIONS: ReadonlySet<CollectionName> = new Set<CollectionName>([
@@ -80,6 +82,7 @@ export const DYNAMIC_COLLECTIONS: readonly CollectionName[] = [
   'sertifikat_guru',
   'rekap_arsip',
   'syarat_kelulusan',
+  'perjanjian_kerja',
 ];
 
 const DIRECTORY_COLLECTION_SET: ReadonlySet<CollectionName> = new Set<CollectionName>(
@@ -235,6 +238,7 @@ function createInitialState(): DatabaseState {
           updated_at: new Date().toISOString(),
         },
       ],
+      perjanjian_kerja: [],
     },
   };
 }

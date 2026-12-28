@@ -17,6 +17,7 @@ export const DASHBOARD_VIEW_TO_SLUG = {
   'permintaan-surat': 'permintaan-surat',
   'permohonan-tamu': 'layanan-tamu',
   'kelola-tagihan': 'kelola-tagihan',
+  'perjanjian-kerja': 'perjanjian-kerja',
   'tagihan-perpustakaan': 'tagihan-perpustakaan',
   rekapitulasi: 'rekapitulasi',
   'data-siswa': 'data-siswa',
