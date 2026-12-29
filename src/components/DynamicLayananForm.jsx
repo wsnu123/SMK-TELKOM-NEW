@@ -599,23 +599,23 @@ export default function DynamicLayananForm({
               key={schema.id}
               type="button"
               onClick={() => handleSelectSchema(schema)}
-              className="group w-full text-left cursor-pointer bg-white rounded-xl border border-zinc-200 hover:border-[#CD0B20] hover:bg-red-50/20 hover:shadow-xs p-5 flex flex-col justify-between gap-4 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CD0B20]"
+              className="group w-full text-left cursor-pointer bg-white rounded-2xl border border-zinc-200/95 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)] hover:border-[#CD0B20] hover:bg-red-50/20 hover:shadow-[0_12px_26px_-14px_rgba(205,11,32,0.28)] hover:-translate-y-0.5 active:scale-[0.99] p-5 flex flex-col justify-between gap-4 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CD0B20]"
             >
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono font-semibold text-[#CD0B20]">
+                  <span className="font-mono font-bold text-[#CD0B20] bg-red-50 border border-red-200/80 px-2.5 py-0.5 rounded-lg">
                     {schema.kodeRingkas}
                   </span>
-                  <span className="text-zinc-400">
+                  <span className="text-[11px] font-medium text-zinc-500 bg-zinc-100/90 px-2.5 py-0.5 rounded-lg">
                     Unit {schema.unit_tujuan.split('/')[0]}
                   </span>
                 </div>
 
                 <div>
-                  <h3 className="font-display text-[15px] font-semibold text-zinc-900 group-hover:text-[#CD0B20] transition-colors leading-snug">
+                  <h3 className="font-display text-[15.5px] font-bold text-zinc-950 group-hover:text-[#CD0B20] transition-colors leading-snug">
                     {schema.title}
                   </h3>
-                  <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">
+                  <p className="text-xs text-zinc-600 mt-1.5 leading-relaxed">
                     {schema.shortDesc}
                   </p>
                   {Array.isArray(schema.highlights) && schema.highlights.length > 0 && (
@@ -633,13 +633,15 @@ export default function DynamicLayananForm({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs font-semibold text-[#CD0B20] w-full">
+              <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs font-bold text-[#CD0B20] w-full">
                 <span>
                   {schema.id === 'kartu-syarat-ijazah'
                     ? 'Login Nama & NISN · Cek Tagihan & Link'
                     : 'Isi Formulir Pengajuan'}
                 </span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                <span className="w-7 h-7 rounded-full bg-red-50 group-hover:bg-[#CD0B20] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
               </div>
             </button>
           ))}
@@ -669,49 +671,54 @@ export default function DynamicLayananForm({
       noValidate
       className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden"
     >
-      {/* Header Formulir */}
-      <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1 min-w-0">
+      {/* Header Formulir — 2 Tingkat Rapi dengan Tombol Kembali Besar & Mudah Ditekan */}
+      <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-200/90 bg-gradient-to-b from-[#FAFAFB] to-white space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <button
             type="button"
             onClick={handleBackToGrid}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-zinc-300/95 shadow-2xs text-xs sm:text-sm font-bold text-zinc-800 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-[0.98] transition-all cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Kembali pilih jenis surat</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Kembali ke Daftar Surat</span>
           </button>
+
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-bold text-[#CD0B20] bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
+            {selectedSchema.id === 'kartu-syarat-ijazah' && onPreviewKartuIjazah && (
+              <button
+                type="button"
+                onClick={() =>
+                  onPreviewKartuIjazah({
+                    kode_formulir: 'kartu-syarat-ijazah',
+                    jenis_layanan: selectedSchema.title,
+                    nama_pengirim: values.nama || '',
+                    ...values,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs sm:text-sm font-bold text-[#CD0B20] bg-red-50 hover:bg-red-100/80 border border-red-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                <span>Pratinjau &amp; Cetak Kartu</span>
+              </button>
+            )}
+            <span className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs font-medium text-zinc-600 bg-zinc-100/80 border border-zinc-200/90 rounded-xl whitespace-nowrap">
+              Unit Tujuan: <strong className="text-zinc-950 font-bold">{selectedSchema.unit_tujuan}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="pt-1 border-t border-zinc-100 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-xs font-bold text-[#CD0B20] bg-red-50 border border-red-200/90 px-2.5 py-1 rounded-lg">
               Form {selectedSchema.kodeRingkas}
             </span>
-            <h2 className="font-display text-lg font-bold text-zinc-950">
+            <h2 className="font-display text-lg sm:text-xl font-extrabold text-zinc-950 tracking-tight">
               {selectedSchema.title}
             </h2>
           </div>
-          <p className="text-xs text-zinc-500">{selectedSchema.shortDesc}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {selectedSchema.id === 'kartu-syarat-ijazah' && onPreviewKartuIjazah && (
-            <button
-              type="button"
-              onClick={() =>
-                onPreviewKartuIjazah({
-                  kode_formulir: 'kartu-syarat-ijazah',
-                  jenis_layanan: selectedSchema.title,
-                  nama_pengirim: values.nama || '',
-                  ...values,
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#CD0B20] bg-red-50 hover:bg-red-100/80 border border-red-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Pratinjau &amp; Cetak Kartu</span>
-            </button>
-          )}
-          <span className="text-xs font-medium text-zinc-600 bg-white border border-zinc-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
-            Unit Tujuan: <strong className="text-zinc-900">{selectedSchema.unit_tujuan}</strong>
-          </span>
+          <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+            {selectedSchema.shortDesc}
+          </p>
         </div>
       </div>
 

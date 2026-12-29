@@ -208,7 +208,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
             <button
               type="button"
               onClick={onBackToLobby}
-              className="inline-flex items-center gap-2 text-[13px] font-semibold text-zinc-600 hover:text-[#CD0B20] transition-colors py-1.5 cursor-pointer"
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-zinc-300/95 shadow-2xs text-xs sm:text-sm font-bold text-zinc-800 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-[0.98] transition-all cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Beranda</span>

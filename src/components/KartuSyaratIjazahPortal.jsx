@@ -1018,9 +1018,9 @@ export default function KartuSyaratIjazahPortal({
               <button
                 type="button"
                 onClick={onBack}
-                className="w-full inline-flex items-center justify-center gap-1.5 h-10 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-white border border-zinc-300/95 shadow-2xs text-xs sm:text-sm font-bold text-zinc-800 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Kembali ke Menu Siswa &amp; Alumni</span>
               </button>
             )}
@@ -1275,50 +1275,53 @@ export default function KartuSyaratIjazahPortal({
         {renderStudentHeader()}
 
         <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
-          <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-200/90 bg-gradient-to-b from-[#FAFAFB] to-white space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <button
                 type="button"
                 onClick={() => setActivePage('menu')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-zinc-300/95 shadow-2xs text-xs sm:text-sm font-bold text-zinc-800 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Kembali ke Menu 3 Syarat</span>
               </button>
-              <div className="flex items-center gap-2.5">
-                <Wallet className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
-                <h3 className="font-display text-lg font-bold text-zinc-950">
-                  Halaman Administrasi
-                </h3>
-              </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border ${
+                  adminStatus === 'ada_tagihan'
+                    ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                    : adminStatus === 'lunas'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-zinc-100 text-zinc-700 border-zinc-200'
+                }`}
+              >
+                {adminStatus === 'ada_tagihan' ? (
+                  <>
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Ada Tagihan</span>
+                  </>
+                ) : adminStatus === 'lunas' ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Lunas / Bebas Tagihan</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Menunggu Verifikasi</span>
+                  </>
+                )}
+              </span>
             </div>
 
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                adminStatus === 'ada_tagihan'
-                  ? 'bg-red-50 text-[#CD0B20] border-red-200'
-                  : adminStatus === 'lunas'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-zinc-100 text-zinc-700 border-zinc-200'
-              }`}
-            >
-              {adminStatus === 'ada_tagihan' ? (
-                <>
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>Ada Tagihan</span>
-                </>
-              ) : adminStatus === 'lunas' ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Lunas / Bebas Tagihan</span>
-                </>
-              ) : (
-                <>
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Menunggu Verifikasi</span>
-                </>
-              )}
-            </span>
+            <div className="flex items-center gap-2.5 pt-1 border-t border-zinc-100">
+              <span className="w-9 h-9 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
+                <Wallet className="w-4.5 h-4.5" aria-hidden="true" />
+              </span>
+              <h3 className="font-display text-lg sm:text-xl font-extrabold text-zinc-950">
+                Halaman Administrasi
+              </h3>
+            </div>
           </div>
 
           <div className="p-5 sm:p-6 space-y-4">
@@ -1374,50 +1377,53 @@ export default function KartuSyaratIjazahPortal({
         {renderStudentHeader()}
 
         <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
-          <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-200/90 bg-gradient-to-b from-[#FAFAFB] to-white space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <button
                 type="button"
                 onClick={() => setActivePage('menu')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-zinc-300/95 shadow-2xs text-xs sm:text-sm font-bold text-zinc-800 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Kembali ke Menu 3 Syarat</span>
               </button>
-              <div className="flex items-center gap-2.5">
-                <BookOpen className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
-                <h3 className="font-display text-lg font-bold text-zinc-950">
-                  Halaman Perpustakaan
-                </h3>
-              </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border ${
+                  perpusStatus === 'ada_tagihan'
+                    ? 'bg-red-50 text-[#CD0B20] border-red-200'
+                    : perpusStatus === 'bebas'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-zinc-100 text-zinc-700 border-zinc-200'
+                }`}
+              >
+                {perpusStatus === 'ada_tagihan' ? (
+                  <>
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Ada Tagihan Buku</span>
+                  </>
+                ) : perpusStatus === 'bebas' ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Bebas Perpustakaan</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Menunggu Verifikasi</span>
+                  </>
+                )}
+              </span>
             </div>
 
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                perpusStatus === 'ada_tagihan'
-                  ? 'bg-red-50 text-[#CD0B20] border-red-200'
-                  : perpusStatus === 'bebas'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-zinc-100 text-zinc-700 border-zinc-200'
-              }`}
-            >
-              {perpusStatus === 'ada_tagihan' ? (
-                <>
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>Ada Tagihan Buku</span>
-                </>
-              ) : perpusStatus === 'bebas' ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Bebas Perpustakaan</span>
-                </>
-              ) : (
-                <>
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Menunggu Verifikasi</span>
-                </>
-              )}
-            </span>
+            <div className="flex items-center gap-2.5 pt-1 border-t border-zinc-100">
+              <span className="w-9 h-9 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
+                <BookOpen className="w-4.5 h-4.5" aria-hidden="true" />
+              </span>
+              <h3 className="font-display text-lg sm:text-xl font-extrabold text-zinc-950">
+                Halaman Perpustakaan
+              </h3>
+            </div>
           </div>
 
           <div className="p-5 sm:p-6 space-y-4">
@@ -1470,50 +1476,53 @@ export default function KartuSyaratIjazahPortal({
       {renderStudentHeader()}
 
       <section className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-[#FAFAFB] flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-zinc-200/90 bg-gradient-to-b from-[#FAFAFB] to-white space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={() => setActivePage('menu')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-[#CD0B20] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-zinc-300/95 shadow-2xs text-xs sm:text-sm font-bold text-zinc-800 hover:border-[#CD0B20] hover:text-[#CD0B20] hover:bg-red-50/50 active:scale-[0.98] transition-all cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Menu 3 Syarat</span>
             </button>
-            <div className="flex items-center gap-2.5">
-              <Link2 className="w-5 h-5 text-[#CD0B20]" aria-hidden="true" />
-              <h3 className="font-display text-lg font-bold text-zinc-950">
-                Halaman Tracer Study
-              </h3>
-            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border ${
+                tracerStatus === 'selesai'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : tracerStatus === 'menunggu_verifikasi'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-sky-50 text-sky-700 border-sky-200'
+              }`}
+            >
+              {tracerStatus === 'selesai' ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Sudah Mengisi &amp; Terverifikasi</span>
+                </>
+              ) : tracerStatus === 'menunggu_verifikasi' ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Menunggu Verifikasi</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  <span>Belum Mengisi</span>
+                </>
+              )}
+            </span>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-              tracerStatus === 'selesai'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : tracerStatus === 'menunggu_verifikasi'
-                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                : 'bg-sky-50 text-sky-700 border-sky-200'
-            }`}
-          >
-            {tracerStatus === 'selesai' ? (
-              <>
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Sudah Mengisi &amp; Terverifikasi</span>
-              </>
-            ) : tracerStatus === 'menunggu_verifikasi' ? (
-              <>
-                <Clock className="w-3.5 h-3.5" />
-                <span>Menunggu Verifikasi</span>
-              </>
-            ) : (
-              <>
-                <AlertCircle className="w-3.5 h-3.5" />
-                <span>Belum Mengisi</span>
-              </>
-            )}
-          </span>
+          <div className="flex items-center gap-2.5 pt-1 border-t border-zinc-100">
+            <span className="w-9 h-9 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
+              <Link2 className="w-4.5 h-4.5" aria-hidden="true" />
+            </span>
+            <h3 className="font-display text-lg sm:text-xl font-extrabold text-zinc-950">
+              Halaman Tracer Study
+            </h3>
+          </div>
         </div>
 
         <div className="p-5 sm:p-6 space-y-4">
