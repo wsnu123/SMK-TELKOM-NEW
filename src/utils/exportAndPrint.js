@@ -25,7 +25,7 @@ export const KOP_SEKOLAH = {
   namaSekolah: 'SMK TELKOM PURWOKERTO',
   akreditasi: 'TERAKREDITASI A · TELKOM SCHOOLS',
   alamat: 'Jl. D.I. Panjaitan No. 128, Purwokerto Selatan, Kab. Banyumas, Jawa Tengah 53147',
-  kontak: 'Telp. (0281) 632138 · Website: smktelkom-pwt.sch.id · Email: info@smktelkom-pwt.sch.id',
+  kontak: 'Telp. (0281) 632138 · Website: smktelkom-pwt.sch.id · Email: office@smktelkom-pwt.sch.id',
   kepalaSekolah: 'Aris Puji Santoso, S.Kom., M.M',
   nipKepalaSekolah: '07790022',
   kota: 'Purwokerto',

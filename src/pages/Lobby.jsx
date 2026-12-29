@@ -319,8 +319,8 @@ const RIGHT_CHANNELS = [
   {
     id: 'tu',
     name: 'Layanan Tata Usaha',
-    handle: 'info@smktelkom-pwt.sch.id',
-    href: 'mailto:info@smktelkom-pwt.sch.id',
+    handle: 'office@smktelkom-pwt.sch.id',
+    href: 'mailto:office@smktelkom-pwt.sch.id',
     iconBg: 'bg-[#16A34A] text-white',
     glyph: 'mail',
     offsetClass: 'lg:translate-x-2',
@@ -2258,10 +2258,10 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
                 <li className="flex items-center gap-3">
                   <Mail className="w-4 h-4 text-[#CD0B20] shrink-0" aria-hidden="true" />
                   <a
-                    href="mailto:info@smktelkom-pwt.sch.id"
+                    href="mailto:office@smktelkom-pwt.sch.id"
                     className="hover:text-[#CD0B20] transition-colors"
                   >
-                    info@smktelkom-pwt.sch.id
+                    office@smktelkom-pwt.sch.id
                   </a>
                 </li>
                 <li className="flex items-center gap-3">

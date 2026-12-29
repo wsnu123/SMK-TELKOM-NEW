@@ -394,7 +394,7 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
     "nip": "123456",
     "nama": "Admin Tata Usaha",
     "unit": "Umum/UM",
-    "email": "tu@smktelkom-pwt.sch.id",
+    "email": "office@smktelkom-pwt.sch.id",
     "role": "Admin TU",
     "aktif": true,
     "passwordHash": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",

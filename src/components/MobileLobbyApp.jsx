@@ -875,7 +875,7 @@ export default function MobileLobbyApp({
               </button>
 
               <a
-                href="mailto:info@smktelkom-pwt.sch.id"
+                href="mailto:office@smktelkom-pwt.sch.id"
                 className="inline-flex items-center justify-center h-10 px-4 rounded-full bg-white border border-zinc-300 text-xs font-semibold text-zinc-700 active:scale-95 transition-transform"
               >
                 Hubungi TU
