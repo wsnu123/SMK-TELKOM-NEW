@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   Pencil,
@@ -53,6 +56,7 @@ export default function KelolaAdminView({
   const [formError, setFormError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const [form, setForm] = useState({
     nama: '',
@@ -95,12 +99,13 @@ export default function KelolaAdminView({
   const openCreateModal = () => {
     setEditingAdmin(null);
     setFormError('');
+    setShowPassword(false);
     setForm({
       nama: '',
       nip: '',
       email: '',
       unit: 'Umum/UM',
-      role: 'Admin TU',
+      role: 'Staf Unit',
       aktif: true,
       password: '',
     });
@@ -110,6 +115,7 @@ export default function KelolaAdminView({
   const openEditModal = (adminItem) => {
     setEditingAdmin(adminItem);
     setFormError('');
+    setShowPassword(false);
     setForm({
       nama: adminItem.nama || '',
       nip: adminItem.nip || '',
@@ -135,11 +141,7 @@ export default function KelolaAdminView({
       return;
     }
     if (!/^[A-Za-z0-9._-]{3,32}$/.test(cleanNip)) {
-      setFormError('NIP harus 3–32 karakter (huruf, angka, titik, atau tanda hubung).');
-      return;
-    }
-    if (!isDemoMode && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
-      setFormError('Email Google resmi yang valid wajib diisi pada mode Cloud Firestore.');
+      setFormError('NIP / Username harus 3–32 karakter (huruf, angka, titik, atau tanda hubung).');
       return;
     }
     if (
@@ -149,26 +151,31 @@ export default function KelolaAdminView({
       setFormError('Format email tidak valid.');
       return;
     }
-    if (isDemoMode && !editingAdmin && form.password.trim().length < 5) {
-      setFormError('Password login NIP wajib diisi minimal 5 karakter.');
-      return;
-    }
-    if (isDemoMode && editingAdmin && form.password.trim() && form.password.trim().length < 5) {
-      setFormError('Password baru minimal 5 karakter.');
+    if (form.password.trim() && form.password.trim().length < 4) {
+      setFormError('Password baru minimal 4 karakter.');
       return;
     }
 
-    // Cek duplikasi NIP / Email saat tambah baru
-    if (!editingAdmin) {
-      const dupNip = admins.some((a) => a.nip === cleanNip);
-      if (dupNip) {
-        setFormError(`NIP "${cleanNip}" sudah terdaftar.`);
-        return;
-      }
-      if (cleanEmail && admins.some((a) => String(a.email || '').toLowerCase() === cleanEmail)) {
-        setFormError(`Email "${cleanEmail}" sudah terdaftar sebagai admin.`);
-        return;
-      }
+    // Cek duplikasi NIP / Email
+    const dupNip = admins.some(
+      (a) =>
+        (!editingAdmin || a.id !== editingAdmin.id) &&
+        String(a.nip || '').trim().toLowerCase() === cleanNip.toLowerCase()
+    );
+    if (dupNip) {
+      setFormError(`NIP / Username "${cleanNip}" sudah digunakan akun lain.`);
+      return;
+    }
+    if (
+      cleanEmail &&
+      admins.some(
+        (a) =>
+          (!editingAdmin || a.id !== editingAdmin.id) &&
+          String(a.email || '').toLowerCase() === cleanEmail
+      )
+    ) {
+      setFormError(`Email "${cleanEmail}" sudah terdaftar pada akun lain.`);
+      return;
     }
 
     setSaving(true);
@@ -572,14 +579,14 @@ export default function KelolaAdminView({
                     htmlFor="admin-nip"
                     className="block text-xs font-semibold text-zinc-800 mb-1.5"
                   >
-                    NIP Pegawai *
+                    NIP / Username Login *
                   </label>
                   <input
                     id="admin-nip"
                     type="text"
                     value={form.nip}
                     onChange={(e) => setForm((p) => ({ ...p, nip: e.target.value }))}
-                    placeholder="Contoh: 123458"
+                    placeholder="Contoh: 23940003"
                     className="w-full h-10 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />
                 </div>
@@ -646,26 +653,66 @@ export default function KelolaAdminView({
                 </div>
               </div>
 
-              {isDemoMode && (
-                <div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="admin-password"
-                    className="block text-xs font-semibold text-zinc-800 mb-1.5"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
                   >
-                    {editingAdmin
-                      ? 'Password Baru (Kosongkan jika tidak ingin diubah)'
-                      : 'Password Login NIP *'}
+                    <KeyRound className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                    <span>
+                      {editingAdmin
+                        ? 'Password Baru (Opsional)'
+                        : 'Password Awal (Kosongkan = Sama dengan NIP)'}
+                    </span>
                   </label>
+                  {form.nip.trim().length >= 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, password: p.nip.trim() }))}
+                      className="text-[11px] font-semibold text-[#CD0B20] hover:underline"
+                    >
+                      Samakan dengan NIP
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
                   <input
                     id="admin-password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     value={form.password}
                     onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                    placeholder="Minimal 5 karakter"
-                    className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                    placeholder={
+                      editingAdmin
+                        ? 'Isi password baru atau biarkan kosong'
+                        : 'Kosongkan agar otomatis sama dengan NIP'
+                    }
+                    className="w-full h-10 pl-3 pr-10 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 p-1"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
-              )}
+                {editingAdmin &&
+                form.nip.trim() &&
+                form.nip.trim().toLowerCase() !== String(editingAdmin.nip || '').trim().toLowerCase() ? (
+                  <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                    <strong>NIP / Username diubah:</strong> Password login akan{' '}
+                    <strong>otomatis diganti mengikuti NIP baru ({form.nip.trim()})</strong>, kecuali Anda menuliskan password khusus di atas.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-zinc-500 leading-snug">
+                    {editingAdmin
+                      ? 'Ubah NIP di atas untuk mengganti username & password sekaligus secara otomatis, atau isi kolom ini untuk mengganti password saja.'
+                      : 'Jika dikosongkan, password awal akun akan otomatis disamakan dengan NIP / Username.'}
+                  </p>
+                )}
+              </div>
 
               <label className="flex items-center gap-2.5 text-xs font-medium text-zinc-800 cursor-pointer pt-1">
                 <input

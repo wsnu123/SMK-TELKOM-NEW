@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   Download,
   Eye,
+  EyeOff,
   GraduationCap,
+  KeyRound,
   MapPin,
   Pencil,
   Phone,
@@ -91,6 +93,7 @@ const EMPTY_GURU_FORM = {
   tmt_posisi: '',
   posisi_fungsional: '',
   type_profesional: '',
+  login_password: '',
 };
 
 export default function DataGuruView({
@@ -118,6 +121,7 @@ export default function DataGuruView({
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState(EMPTY_GURU_FORM);
+  const [showLoginPwd, setShowLoginPwd] = useState(false);
 
   const stats = useMemo(() => {
     const pegtapCapeg = guruList.filter(
@@ -169,6 +173,7 @@ export default function DataGuruView({
   const openCreateModal = () => {
     setEditingItem(null);
     setFormError('');
+    setShowLoginPwd(false);
     setForm(EMPTY_GURU_FORM);
     setModalOpen(true);
   };
@@ -176,9 +181,11 @@ export default function DataGuruView({
   const openEditModal = (item) => {
     setEditingItem(item);
     setFormError('');
+    setShowLoginPwd(false);
     setForm({
       ...EMPTY_GURU_FORM,
       ...item,
+      login_password: '',
     });
     setModalOpen(true);
   };
@@ -192,6 +199,11 @@ export default function DataGuruView({
     }
     if (form.profesi.trim().length < 2) {
       setFormError('Profesi / Mata Pelajaran yang diampu wajib diisi.');
+      return;
+    }
+    const cleanLoginPassword = String(form.login_password || '').trim();
+    if (cleanLoginPassword && cleanLoginPassword.length < 4) {
+      setFormError('Password login baru minimal 4 karakter.');
       return;
     }
 
@@ -226,6 +238,7 @@ export default function DataGuruView({
       tmt_posisi: form.tmt_posisi.trim(),
       posisi_fungsional: form.posisi_fungsional.trim(),
       type_profesional: form.type_profesional.trim(),
+      ...(cleanLoginPassword ? { login_password: cleanLoginPassword } : {}),
     };
 
     try {
@@ -1001,7 +1014,9 @@ export default function DataGuruView({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-zinc-800 mb-1">NIP</label>
+                  <label className="block font-semibold text-zinc-800 mb-1">
+                    NIP / Username Login
+                  </label>
                   <input
                     type="text"
                     value={form.nip}
@@ -1009,6 +1024,57 @@ export default function DataGuruView({
                     placeholder="Contoh: 23940003"
                     className="w-full h-9 px-3 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
                   />
+                  {editingItem &&
+                  form.nip.trim() &&
+                  form.nip.trim() !== '-' &&
+                  form.nip.trim().toLowerCase() !== String(editingItem.nip || '').trim().toLowerCase() ? (
+                    <p className="mt-1 text-[10.5px] text-emerald-700 leading-snug">
+                      NIP berubah: Username &amp; Password login guru otomatis ikut diperbarui ke{' '}
+                      <strong className="font-mono">{form.nip.trim()}</strong>.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[10.5px] text-zinc-500 leading-snug">
+                      Mengubah NIP otomatis memperbarui username &amp; password login guru.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="inline-flex items-center gap-1 font-semibold text-zinc-800">
+                      <KeyRound className="w-3 h-3 text-[#CD0B20]" aria-hidden="true" />
+                      <span>Password Login (Opsional)</span>
+                    </label>
+                    {form.nip.trim().length >= 3 && form.nip.trim() !== '-' && (
+                      <button
+                        type="button"
+                        onClick={() => setForm((p) => ({ ...p, login_password: p.nip.trim() }))}
+                        className="text-[10.5px] font-semibold text-[#CD0B20] hover:underline"
+                      >
+                        Reset = NIP
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showLoginPwd ? 'text' : 'password'}
+                      value={form.login_password || ''}
+                      onChange={(e) => setForm((p) => ({ ...p, login_password: e.target.value }))}
+                      placeholder="Kosongkan jika ikut NIP"
+                      className="w-full h-9 pl-3 pr-9 text-sm font-mono bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPwd((prev) => !prev)}
+                      aria-label={showLoginPwd ? 'Sembunyikan password' : 'Lihat password'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 p-0.5"
+                    >
+                      {showLoginPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-zinc-500 leading-snug">
+                    Isi jika ingin menetapkan password khusus (min. 4 karakter).
+                  </p>
                 </div>
 
                 <div>

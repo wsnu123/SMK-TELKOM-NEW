@@ -1294,20 +1294,29 @@ ATURAN KETAT:
       }
 
       await syncCollectionsFromCloud(
-        REKAP_SOURCE_COLLECTIONS.has(col) ? [col, 'rekap_arsip'] : [col]
+        col === 'pegawai' || col === 'data_guru'
+          ? ['pegawai', 'data_guru']
+          : REKAP_SOURCE_COLLECTIONS.has(col)
+            ? [col, 'rekap_arsip']
+            : [col]
       );
 
       if (col === 'pegawai') {
         const raw = (req.body ?? {}) as Record<string, unknown>;
         const nip = sanitizeString(raw.nip, 40);
         const nama = sanitizeString(raw.nama, 120);
-        const plainPassword = sanitizeString(raw.password, 128);
+        const rawPassword = sanitizeString(raw.password, 128);
+        const plainPassword = rawPassword || nip;
         if (!nip || !nama) {
-          res.status(400).json({ error: 'NIP dan Nama pegawai wajib diisi.' });
+          res.status(400).json({ error: 'NIP / Username dan Nama pegawai wajib diisi.' });
           return;
         }
-        if (plainPassword.length < 4) {
+        if (rawPassword && rawPassword.length < 4) {
           res.status(400).json({ error: 'Password awal minimal 4 karakter.' });
+          return;
+        }
+        if (plainPassword.length < 3) {
+          res.status(400).json({ error: 'NIP / Username atau Password minimal 3 karakter.' });
           return;
         }
 
@@ -1427,8 +1436,53 @@ ATURAN KETAT:
         }
       }
 
+      const rawBodyObj = (req.body ?? {}) as Record<string, unknown>;
+      const guruLoginPassword =
+        col === 'data_guru' ? sanitizeString(rawBodyObj.login_password, 128) : '';
+      if (col === 'data_guru' && guruLoginPassword && guruLoginPassword.length < 4) {
+        res.status(400).json({ error: 'Password login guru minimal 4 karakter.' });
+        return;
+      }
+      if ('login_password' in record) {
+        delete record.login_password;
+      }
+
       const saved = upsertRecord(col, record, { prepend: true });
-      await flushCollectionsToCloud([col]);
+      const colsToFlush: CollectionName[] = [col];
+
+      // Saat Admin menambahkan Data Guru baru dengan NIP valid, otomatis buatkan akun login (username = NIP, password = NIP atau password kustom)
+      if (col === 'data_guru') {
+        const guruNip = sanitizeString(saved.nip, 40);
+        const guruNama = sanitizeString(saved.nama, 120);
+        if (guruNip && guruNip !== '-' && guruNip.length >= 3 && guruNama) {
+          const allPegawai = getCollection('pegawai', { includeSecrets: true });
+          const exists = allPegawai.some(
+            (p) => String(p.nip || '').trim().toLowerCase() === guruNip.toLowerCase()
+          );
+          if (!exists) {
+            const initialPwd = guruLoginPassword.length >= 4 ? guruLoginPassword : guruNip;
+            upsertRecord(
+              'pegawai',
+              {
+                id: `pegawai-guru-${guruNip.replace(/[^A-Za-z0-9_-]/g, '') || crypto.randomUUID().slice(0, 8)}`,
+                nip: guruNip,
+                nama: guruNama,
+                unit: 'Kurikulum/KUR',
+                email: '',
+                role: 'Staf Unit',
+                jabatan: sanitizeString(saved.posisi_struktural, 80) || '',
+                aktif: true,
+                passwordHash: hashPasswordScrypt(initialPwd),
+                created_at: new Date().toISOString(),
+              },
+              { prepend: false }
+            );
+            colsToFlush.push('pegawai');
+          }
+        }
+      }
+
+      await flushCollectionsToCloud(colsToFlush);
       res.status(201).json({ item: saved });
     })
   );
@@ -1448,7 +1502,11 @@ ATURAN KETAT:
       }
 
       await syncCollectionsFromCloud(
-        REKAP_SOURCE_COLLECTIONS.has(col) ? [col, 'rekap_arsip'] : [col]
+        col === 'pegawai' || col === 'data_guru'
+          ? ['pegawai', 'data_guru']
+          : REKAP_SOURCE_COLLECTIONS.has(col)
+            ? [col, 'rekap_arsip']
+            : [col]
       );
 
       const currentRows = getCollection(col, { includeSecrets: col === 'pegawai' });
@@ -1492,6 +1550,19 @@ ATURAN KETAT:
           return;
         }
 
+        const prevNip = String(existing.nip || '').trim();
+        const nipChanged = prevNip.toLowerCase() !== nextNip.toLowerCase();
+        const syncPasswordWithNip = raw.syncPasswordWithNip === true;
+        let nextPasswordHash = existing.passwordHash;
+        let passwordAutoSynced = false;
+        if (nextPassword.length >= 4) {
+          nextPasswordHash = hashPasswordScrypt(nextPassword);
+        } else if (nipChanged || syncPasswordWithNip) {
+          // Otomatis samakan password dengan NIP baru setiap kali Admin mengubah NIP akun
+          nextPasswordHash = hashPasswordScrypt(nextNip);
+          passwordAutoSynced = true;
+        }
+
         const updatedRecord: StoredRecord = {
           ...existing,
           nip: nextNip,
@@ -1501,15 +1572,30 @@ ATURAN KETAT:
           role: raw.role !== undefined ? sanitizeString(raw.role, 40) : existing.role,
           jabatan: raw.jabatan !== undefined ? sanitizeString(raw.jabatan, 80) : existing.jabatan,
           aktif: raw.aktif !== undefined ? Boolean(raw.aktif) : existing.aktif,
-          passwordHash:
-            nextPassword.length >= 4
-              ? hashPasswordScrypt(nextPassword)
-              : existing.passwordHash,
+          passwordHash: nextPasswordHash,
           updated_at: new Date().toISOString(),
         };
         const saved = upsertRecord('pegawai', updatedRecord);
-        await flushCollectionsToCloud(['pegawai']);
-        res.json({ item: stripSecretFields(saved) });
+        const colsToFlush: CollectionName[] = ['pegawai'];
+
+        // Sinkronkan juga NIP pada koleksi data_guru jika NIP berubah
+        if (nipChanged && prevNip) {
+          const guruRows = getCollection('data_guru');
+          const matchedGuru = guruRows.find(
+            (g) => String(g.nip || '').trim().toLowerCase() === prevNip.toLowerCase()
+          );
+          if (matchedGuru) {
+            upsertRecord('data_guru', {
+              ...matchedGuru,
+              nip: nextNip,
+              updated_at: new Date().toISOString(),
+            });
+            colsToFlush.push('data_guru');
+          }
+        }
+
+        await flushCollectionsToCloud(colsToFlush);
+        res.json({ item: stripSecretFields(saved), passwordAutoSynced });
         return;
       }
 
@@ -1582,15 +1668,117 @@ ATURAN KETAT:
         sanitizedPatch = sanitizePustakawanSyaratPatch(existing, cleaned, user);
       }
 
+      const rawUpdateBody = (req.body ?? {}) as Record<string, unknown>;
+      const guruUpdatePassword =
+        col === 'data_guru' ? sanitizeString(rawUpdateBody.login_password, 128) : '';
+      if (col === 'data_guru' && guruUpdatePassword && guruUpdatePassword.length < 4) {
+        res.status(400).json({ error: 'Password login baru minimal 4 karakter.' });
+        return;
+      }
+      if ('login_password' in sanitizedPatch) {
+        delete sanitizedPatch.login_password;
+      }
+
       const updated: StoredRecord = {
         ...existing,
         ...sanitizedPatch,
         id: existing.id,
         updated_at: new Date().toISOString(),
       };
+
+      // Sinkronkan NIP & Password login di koleksi pegawai saat Admin mengubah NIP / Password pada Data Guru
+      const colsToFlush: CollectionName[] = [col];
+      let pegawaiLoginSynced = false;
+      if (col === 'data_guru') {
+        const prevGuruNip = String(existing.nip || '').trim();
+        const nextGuruNip = String(updated.nip || '').trim();
+        const validNextNip = Boolean(nextGuruNip && nextGuruNip !== '-' && nextGuruNip.length >= 3);
+        const nipChanged = validNextNip && prevGuruNip.toLowerCase() !== nextGuruNip.toLowerCase();
+        const shouldSyncLogin = nipChanged || guruUpdatePassword.length >= 4;
+
+        if (shouldSyncLogin) {
+          const pegawaiRows = getCollection('pegawai', { includeSecrets: true });
+          const normName = (s: unknown) =>
+            String(s || '')
+              .toLowerCase()
+              .replace(/[.,]/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+          const prevNameKey = normName(existing.nama);
+
+          const linkedPegawai =
+            (prevGuruNip && prevGuruNip !== '-'
+              ? pegawaiRows.find(
+                  (p) => String(p.nip || '').trim().toLowerCase() === prevGuruNip.toLowerCase()
+                )
+              : null) ||
+            (prevNameKey
+              ? pegawaiRows.find(
+                  (p) =>
+                    normName(p.nama) === prevNameKey &&
+                    String(p.nip || '').trim().toLowerCase() !== 'wisnu'
+                )
+              : null) ||
+            null;
+
+          if (validNextNip) {
+            const dupPegawai = pegawaiRows.find(
+              (p) =>
+                (!linkedPegawai || String(p.id) !== String(linkedPegawai.id)) &&
+                String(p.nip || '').trim().toLowerCase() === nextGuruNip.toLowerCase()
+            );
+            if (dupPegawai) {
+              res.status(409).json({
+                error: `NIP "${nextGuruNip}" sudah digunakan akun login pegawai lain (${String(dupPegawai.nama || dupPegawai.nip)}).`,
+              });
+              return;
+            }
+          }
+
+          if (linkedPegawai) {
+            const resolvedNip = validNextNip ? nextGuruNip : String(linkedPegawai.nip || '');
+            const nextPwdHash =
+              guruUpdatePassword.length >= 4
+                ? hashPasswordScrypt(guruUpdatePassword)
+                : nipChanged
+                  ? hashPasswordScrypt(nextGuruNip)
+                  : linkedPegawai.passwordHash;
+            upsertRecord('pegawai', {
+              ...linkedPegawai,
+              nip: resolvedNip,
+              nama: sanitizeString(updated.nama, 120) || linkedPegawai.nama,
+              passwordHash: nextPwdHash,
+              updated_at: new Date().toISOString(),
+            });
+            colsToFlush.push('pegawai');
+            pegawaiLoginSynced = true;
+          } else if (validNextNip) {
+            const initialPwd = guruUpdatePassword.length >= 4 ? guruUpdatePassword : nextGuruNip;
+            upsertRecord(
+              'pegawai',
+              {
+                id: `pegawai-guru-${nextGuruNip.replace(/[^A-Za-z0-9_-]/g, '') || crypto.randomUUID().slice(0, 8)}`,
+                nip: nextGuruNip,
+                nama: sanitizeString(updated.nama, 120) || 'Guru SMK Telkom',
+                unit: 'Kurikulum/KUR',
+                email: '',
+                role: 'Staf Unit',
+                jabatan: sanitizeString(updated.posisi_struktural, 80) || '',
+                aktif: true,
+                passwordHash: hashPasswordScrypt(initialPwd),
+                created_at: new Date().toISOString(),
+              },
+              { prepend: false }
+            );
+            colsToFlush.push('pegawai');
+            pegawaiLoginSynced = true;
+          }
+        }
+      }
+
       const saved = upsertRecord(col, updated);
-      await flushCollectionsToCloud([col]);
-      res.json({ item: saved });
+      await flushCollectionsToCloud(colsToFlush);
+      res.json({ item: saved, pegawaiLoginSynced });
     })
   );
 

@@ -2457,6 +2457,10 @@ export default function Dashboard({
       showToast('error', 'Akses ditolak. Hanya Petugas Administrasi resmi yang dapat mengubah akun.');
       return;
     }
+    const prevNip = String(adminItem?.nip || '').trim();
+    const nextNip = String(payload?.nip || '').trim();
+    const nipChanged = Boolean(nextNip && prevNip.toLowerCase() !== nextNip.toLowerCase());
+    const hasCustomPwd = Boolean(String(payload?.password || '').trim());
     try {
       const saved = await updateCollectionItem('pegawai', adminItem.id, {
         nama: payload.nama,
@@ -2470,7 +2474,21 @@ export default function Dashboard({
       if (saved) {
         setAdminList((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
       }
-      showToast('success', `Data akun "${payload.nama}" diperbarui.`);
+      if (nipChanged) {
+        setDataGuruList((prev) =>
+          prev.map((g) =>
+            String(g.nip || '').trim().toLowerCase() === prevNip.toLowerCase()
+              ? { ...g, nip: nextNip }
+              : g
+          )
+        );
+      }
+      const syncMsg = hasCustomPwd
+        ? `Akun & password baru "${payload.nama}" berhasil disimpan.`
+        : nipChanged
+          ? `NIP "${payload.nama}" diubah ke ${nextNip} — username & password login otomatis ikut diperbarui.`
+          : `Data akun "${payload.nama}" diperbarui.`;
+      showToast('success', syncMsg);
     } catch (error) {
       console.error('Gagal memperbarui akun:', error);
       showToast('error', error?.message || 'Gagal memperbarui akun pegawai.');
@@ -2612,7 +2630,19 @@ export default function Dashboard({
         ...payload,
       });
       if (saved) setDataGuruList((prev) => [...prev, saved]);
-      showToast('success', `Data guru "${payload.nama}" berhasil ditambahkan.`);
+      if (payload?.nip && payload.nip.trim() !== '-') {
+        fetchCollection('pegawai')
+          .then((rows) => {
+            if (Array.isArray(rows)) setAdminList(rows);
+          })
+          .catch(() => {});
+      }
+      showToast(
+        'success',
+        payload?.nip && payload.nip.trim() !== '-'
+          ? `Data guru "${payload.nama}" & akun login (NIP ${payload.nip.trim()}) berhasil ditambahkan.`
+          : `Data guru "${payload.nama}" berhasil ditambahkan.`
+      );
       return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal menambah data guru.');
@@ -2622,10 +2652,26 @@ export default function Dashboard({
 
   const handleUpdateGuru = async (target, payload) => {
     mutationEpochRef.current += 1;
+    const prevNip = String(target?.nip || '').trim();
+    const nextNip = String(payload?.nip || '').trim();
+    const nipChanged = Boolean(nextNip && nextNip !== '-' && prevNip.toLowerCase() !== nextNip.toLowerCase());
+    const hasCustomPwd = Boolean(String(payload?.login_password || '').trim());
     try {
       const saved = await updateCollectionItem('data_guru', target.id, payload);
       if (saved) setDataGuruList((prev) => prev.map((g) => (g.id === saved.id ? saved : g)));
-      showToast('success', `Data guru "${payload.nama}" berhasil diperbarui.`);
+      if (nipChanged || hasCustomPwd) {
+        fetchCollection('pegawai')
+          .then((rows) => {
+            if (Array.isArray(rows)) setAdminList(rows);
+          })
+          .catch(() => {});
+      }
+      const msg = hasCustomPwd
+        ? `Data & password login guru "${payload.nama}" berhasil diperbarui.`
+        : nipChanged
+          ? `NIP guru "${payload.nama}" diubah ke ${nextNip} — username & password login otomatis ikut diperbarui.`
+          : `Data guru "${payload.nama}" berhasil diperbarui.`;
+      showToast('success', msg);
       return saved;
     } catch (error) {
       showToast('error', error?.message || 'Gagal mengubah data guru.');

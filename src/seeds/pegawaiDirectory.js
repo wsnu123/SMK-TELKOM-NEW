@@ -785,14 +785,18 @@ export const DEFAULT_PEGAWAI_DIRECTORY = [
 export function mergeDefaultPegawai(existingList = []) {
   const list = Array.isArray(existingList) ? [...existingList] : [];
   const existingNips = new Set(list.map((p) => String(p?.nip || "").trim().toLowerCase()));
+  const existingIds = new Set(list.map((p) => String(p?.id || "").trim()).filter(Boolean));
   let changed = false;
   for (const def of DEFAULT_PEGAWAI_DIRECTORY) {
     const key = String(def.nip || "").trim().toLowerCase();
-    if (!existingNips.has(key)) {
-      list.push({ ...def });
-      existingNips.add(key);
-      changed = true;
+    const defId = String(def.id || "").trim();
+    if ((defId && existingIds.has(defId)) || existingNips.has(key)) {
+      continue;
     }
+    list.push({ ...def });
+    existingNips.add(key);
+    if (defId) existingIds.add(defId);
+    changed = true;
   }
   return { list, changed };
 }
