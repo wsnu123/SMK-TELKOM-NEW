@@ -736,69 +736,76 @@ export default function DynamicLayananForm({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Baris Penomoran Surat Otomatis Berurutan & Anti-Bentrok */}
-          <div className="sm:col-span-2 p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor={`dyn-${selectedSchema.id}-auto-nomor`}
-                  className="text-xs font-bold text-zinc-900"
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
+          {/* Penomoran Surat Otomatis — hanya ditampilkan untuk mode Guru/Internal agar formulir Siswa & Tamu tetap bersih dan tidak membingungkan */}
+          {selectedSchema.kategori === 'guru' && (
+            <div className="sm:col-span-2 p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor={`dyn-${selectedSchema.id}-auto-nomor`}
+                    className="text-xs font-bold text-zinc-900"
+                  >
+                    Nomor Surat Otomatis
+                  </label>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">
+                    Otomatis Urut
+                  </span>
+                </div>
+                <p className="text-[11px] text-emerald-800">
+                  Nomor dihitung berurutan dari arsip terakhir agar tidak bentrok.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
+                <input
+                  id={`dyn-${selectedSchema.id}-auto-nomor`}
+                  type="text"
+                  value={autoNomorSurat}
+                  onChange={(e) => setAutoNomorSurat(e.target.value)}
+                  className="w-full sm:w-64 h-9 px-3 text-xs font-mono font-bold bg-white border border-emerald-300 rounded-lg focus:border-[#CD0B20] outline-none text-zinc-900"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAutoNomorSurat(
+                      generateAutoNomorSuratTamu({
+                        unitTujuan: selectedSchema.unit_tujuan || 'Umum/UM',
+                        kategori:
+                          selectedSchema.id === 'guru-surat-tugas'
+                            ? 'guru-surat-tugas'
+                            : selectedSchema.kategori,
+                        kodeRingkas: selectedSchema.kodeRingkas || 'INST',
+                      })
+                    )
+                  }
+                  title="Generate ulang nomor urut berikutnya"
+                  className="inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-zinc-100 border border-emerald-300 rounded-lg transition-colors shrink-0"
                 >
-                  Nomor Surat / Nomor Registrasi Otomatis (Berurutan &amp; Anti-Bentrok)
-                </label>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">
-                  Otomatis Urut
+                  <RotateCcw className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
+                  <span>Urutkan</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Isi Cepat dari Data Siswa (1 Baris Rapi, Tanpa Input Ganda yang Membingungkan) */}
+          {selectedSchema.kategori === 'siswa-alumni' && allStudents.length > 0 && (
+            <div className="sm:col-span-2 p-4 rounded-xl bg-zinc-50/90 border border-zinc-200/90 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="text-xs font-bold text-zinc-900">
+                  Isi Otomatis dari Data Siswa <span className="font-normal text-zinc-500">(Opsional)</span>
+                </p>
+                <span className="text-[11px] text-zinc-500">
+                  Pilih nama siswa atau langsung ketik manual di bawah
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-800">
-                Nomor surat dihitung berurutan dari arsip terakhir agar tidak pernah bentrok dengan surat lain.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
-              <input
-                id={`dyn-${selectedSchema.id}-auto-nomor`}
-                type="text"
-                value={autoNomorSurat}
-                onChange={(e) => setAutoNomorSurat(e.target.value)}
-                className="w-full sm:w-72 h-9 px-3 text-xs font-mono font-bold bg-white border border-emerald-300 rounded-lg focus:border-[#CD0B20] outline-none text-zinc-900"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setAutoNomorSurat(
-                    generateAutoNomorSuratTamu({
-                      unitTujuan: selectedSchema.unit_tujuan || 'Umum/UM',
-                      kategori:
-                        selectedSchema.id === 'guru-surat-tugas'
-                          ? 'guru-surat-tugas'
-                          : selectedSchema.kategori,
-                      kodeRingkas: selectedSchema.kodeRingkas || 'INST',
-                    })
-                  )
-                }
-                title="Generate ulang nomor urut berikutnya"
-                className="inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-zinc-100 border border-emerald-300 rounded-lg transition-colors shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#CD0B20]" aria-hidden="true" />
-                <span>Urutkan</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Pilih Cepat Siswa (Auto Nama, NIS/NISN & Kelas) */}
-          {selectedSchema.kategori === 'siswa-alumni' && allStudents.length > 0 && (
-            <div className="sm:col-span-2 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
-              <p className="text-xs font-bold text-zinc-900">
-                Pilih Cepat Siswa (Auto Nama, NIS/NISN &amp; Kelas)
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div className="sm:col-span-4">
                   <select
                     value={quickKelasFilter}
                     onChange={(e) => setQuickKelasFilter(e.target.value)}
                     aria-label="Filter kelas siswa"
-                    className="w-full h-10 px-3 text-xs font-medium bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+                    className="w-full h-10 px-3 text-xs font-medium bg-white border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none cursor-pointer"
                   >
                     <option value="">Semua Kelas ({kelasOptions.length})</option>
                     {kelasOptions.map((kls) => (
@@ -816,10 +823,10 @@ export default function DynamicLayananForm({
                       if (picked) setValues((prev) => applyMatchedStudent(prev, picked));
                     }}
                     aria-label="Pilih siswa untuk auto-isi formulir"
-                    className="w-full h-10 px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none cursor-pointer"
+                    className="w-full h-10 px-3 text-xs bg-white border border-zinc-200 rounded-xl focus:border-[#CD0B20] outline-none cursor-pointer"
                   >
                     <option value="">
-                      + Pilih siswa ({quickFilteredStudents.length} siswa)...
+                      Pilih nama siswa ({quickFilteredStudents.length} terdaftar)...
                     </option>
                     {quickFilteredStudents.map((s) => (
                       <option key={`dyn-sq-${s.id}`} value={s.id}>
@@ -829,22 +836,6 @@ export default function DynamicLayananForm({
                   </select>
                 </div>
               </div>
-              <datalist id={`dyn-${selectedSchema.id}-siswa-nama`}>
-                {allStudents.map((s) => (
-                  <option key={`dyn-sn-${s.id}`} value={s.nama}>
-                    {s.kelas} · NIS {formatStudentNisNisn(s)}
-                  </option>
-                ))}
-              </datalist>
-              <datalist id={`dyn-${selectedSchema.id}-siswa-nis`}>
-                {allStudents
-                  .filter((s) => s.nis || s.nisn)
-                  .map((s) => (
-                    <option key={`dyn-si-${s.id}`} value={s.nis || s.nisn}>
-                      {s.nama} · {s.kelas}
-                    </option>
-                  ))}
-              </datalist>
             </div>
           )}
 
@@ -980,7 +971,7 @@ export default function DynamicLayananForm({
                       onChange={(e) => handleFieldChange(field.name, e.target.value)}
                       onBlur={() => handleFieldBlur(field)}
                       placeholder={field.placeholder || ''}
-                      className="w-full p-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none resize-y"
+                      className="w-full p-3.5 text-sm bg-zinc-50/40 focus:bg-white border border-zinc-200/95 rounded-xl focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none resize-y transition-all"
                     />
                     {field.helper && (
                       <p className="text-[11px] text-zinc-400 mt-1">{field.helper}</p>
@@ -1089,18 +1080,6 @@ export default function DynamicLayananForm({
                   <input
                     id={inputId}
                     type={field.type || 'text'}
-                    list={
-                      selectedSchema.kategori === 'siswa-alumni' && field.name === 'nama'
-                        ? `dyn-${selectedSchema.id}-siswa-nama`
-                        : selectedSchema.kategori === 'siswa-alumni' &&
-                          (field.name === 'nis_nisn' || field.name === 'nis')
-                        ? `dyn-${selectedSchema.id}-siswa-nis`
-                        : selectedSchema.kategori === 'guru' && field.name === 'nama'
-                        ? `dyn-${selectedSchema.id}-guru-nama`
-                        : selectedSchema.kategori === 'guru' && field.name === 'nip'
-                        ? `dyn-${selectedSchema.id}-guru-nip`
-                        : undefined
-                    }
                     autoCapitalize={
                       field.type === 'text' || !field.type
                         ? ['nip', 'nis', 'nis_nisn', 'no_hp', 'npsn', 'link_tracer_study'].includes(
@@ -1126,7 +1105,7 @@ export default function DynamicLayananForm({
                     onChange={(e) => handleFieldChange(field.name, e.target.value)}
                     onBlur={() => handleFieldBlur(field)}
                     placeholder={field.placeholder || ''}
-                    className="w-full h-10 px-3 text-sm bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
+                    className="w-full h-11 px-3.5 text-sm bg-zinc-50/40 focus:bg-white border border-zinc-200/95 rounded-xl focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
                   />
                   {field.helper && (
                     <p className="text-[11px] text-zinc-400 mt-1">{field.helper}</p>
@@ -1136,27 +1115,26 @@ export default function DynamicLayananForm({
             );
           })}
 
-          {/* Slot Tambahan: Link File Template / Dokumen Pendukung (Menyusul / Opsional) */}
-          <div className="sm:col-span-2 pt-2 border-t border-zinc-100">
-            <label
-              htmlFor={`dyn-${selectedSchema.id}-link-template`}
-              className="block text-xs font-semibold text-zinc-800 mb-1.5 inline-flex items-center gap-1.5"
-            >
-              <Link2 className="w-3.5 h-3.5 text-[#CD0B20]" />
-              <span>Slot Link File Template / Draf Surat (Google Drive / Docs — Opsional)</span>
-            </label>
-            <input
-              id={`dyn-${selectedSchema.id}-link-template`}
-              type="url"
-              value={templateLinkSubmission}
-              onChange={(e) => setTemplateLinkSubmission(e.target.value)}
-              placeholder="Contoh: https://docs.google.com/document/d/... (isi jika melampirkan link file template)"
-              className="w-full h-10 px-3 text-sm bg-zinc-50/70 border border-zinc-300 rounded-lg focus:bg-white focus:border-[#CD0B20] focus:ring-2 focus:ring-red-100 outline-none"
-            />
-            <p className="text-[11px] text-zinc-400 mt-1">
-              Gunakan slot ini apabila file template surat yang sudah diisi disimpan di Google Drive/Docs atau menyusul.
-            </p>
-          </div>
+          {/* Slot Tambahan: Link File Template / Dokumen Pendukung (khusus pengajuan internal guru) */}
+          {selectedSchema.kategori === 'guru' && (
+            <div className="sm:col-span-2 pt-2 border-t border-zinc-100">
+              <label
+                htmlFor={`dyn-${selectedSchema.id}-link-template`}
+                className="block text-xs font-semibold text-zinc-800 mb-1.5 inline-flex items-center gap-1.5"
+              >
+                <Link2 className="w-3.5 h-3.5 text-[#CD0B20]" />
+                <span>Link File Draf / Dokumen Pendukung (Google Drive / Docs — Opsional)</span>
+              </label>
+              <input
+                id={`dyn-${selectedSchema.id}-link-template`}
+                type="url"
+                value={templateLinkSubmission}
+                onChange={(e) => setTemplateLinkSubmission(e.target.value)}
+                placeholder="Contoh: https://docs.google.com/document/d/..."
+                className="w-full h-11 px-3.5 text-sm bg-zinc-50/40 focus:bg-white border border-zinc-200/95 rounded-xl focus:border-[#CD0B20] focus:ring-4 focus:ring-red-500/10 outline-none transition-all"
+              />
+            </div>
+          )}
         </div>
 
         {/* Footer Submit */}

@@ -260,6 +260,8 @@ export default function KelolaSyaratKelulusanPanel({
         tracer_study_status: String(matched?.tracer_study_status || 'belum'),
         tracer_study_link_override: String(matched?.tracer_study_link_override || ''),
         tracer_study_bukti_catatan: String(matched?.tracer_study_bukti_catatan || ''),
+        tracer_study_bukti_url: String(matched?.tracer_study_bukti_url || ''),
+        tracer_study_bukti_nama: String(matched?.tracer_study_bukti_nama || ''),
         tanggal_tracer_study: String(matched?.tanggal_tracer_study || ''),
         petugas_tracer_study: String(matched?.petugas_tracer_study || ''),
         hasCustomRecord: Boolean(matched),
@@ -295,6 +297,8 @@ export default function KelolaSyaratKelulusanPanel({
         tracer_study_status: String(r.tracer_study_status || 'belum'),
         tracer_study_link_override: String(r.tracer_study_link_override || ''),
         tracer_study_bukti_catatan: String(r.tracer_study_bukti_catatan || ''),
+        tracer_study_bukti_url: String(r.tracer_study_bukti_url || ''),
+        tracer_study_bukti_nama: String(r.tracer_study_bukti_nama || ''),
         tanggal_tracer_study: String(r.tanggal_tracer_study || ''),
         petugas_tracer_study: String(r.petugas_tracer_study || ''),
         hasCustomRecord: true,
@@ -761,6 +765,8 @@ export default function KelolaSyaratKelulusanPanel({
         tracer_study_status: editingRow.tracer_study_status || 'belum',
         tracer_study_link_override: String(editingRow.tracer_study_link_override || '').trim(),
         tracer_study_bukti_catatan: String(editingRow.tracer_study_bukti_catatan || '').trim(),
+        tracer_study_bukti_url: String(editingRow.tracer_study_bukti_url || '').trim(),
+        tracer_study_bukti_nama: String(editingRow.tracer_study_bukti_nama || '').trim(),
         tanggal_tracer_study: String(editingRow.tanggal_tracer_study || '').trim(),
         petugas_tracer_study: String(editingRow.petugas_tracer_study || '').trim(),
         updated_at: new Date().toISOString(),
@@ -1941,6 +1947,34 @@ export default function KelolaSyaratKelulusanPanel({
                       />
                     </div>
                   </div>
+
+                  {editingRow.tracer_study_bukti_url && (
+                    <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-emerald-900">
+                          Bukti Pengisian Tracer Study dari Siswa
+                        </p>
+                        <p className="text-[11px] text-emerald-700 truncate">
+                          {editingRow.tracer_study_bukti_nama || 'Bukti Terlampir'}
+                          {editingRow.tracer_study_bukti_catatan
+                            ? ` · ${editingRow.tracer_study_bukti_catatan}`
+                            : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenPreviewDoc(
+                            editingRow.tracer_study_bukti_url,
+                            editingRow.tracer_study_bukti_nama || 'Bukti Tracer Study'
+                          )
+                        }
+                        className="h-8 px-3 rounded-lg bg-white border border-emerald-300 text-xs font-bold text-emerald-700 hover:bg-emerald-50 shrink-0 cursor-pointer"
+                      >
+                        Lihat Bukti
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </form>

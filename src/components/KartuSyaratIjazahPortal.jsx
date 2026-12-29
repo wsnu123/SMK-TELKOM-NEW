@@ -10,6 +10,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  FileText,
   GraduationCap,
   Link2,
   Loader2,
@@ -18,13 +19,19 @@ import {
   LogOut,
   Printer,
   RefreshCw,
+  Upload,
   User,
   Wallet,
   X,
 } from 'lucide-react';
 import { INITIAL_SISWA_INDIVIDU } from '../seeds/siswaIndividuSeed';
 import { buildStudentDirectory } from '../utils/directoryAutoFill';
-import { fetchKelulusanDirectory, loginKelulusanSiswa } from '../services/apiClient';
+import {
+  fetchKelulusanDirectory,
+  loginKelulusanSiswa,
+  submitKelulusanKonfirmasi,
+  uploadAttachmentFile,
+} from '../services/apiClient';
 
 const LOCAL_KELULUSAN_STORAGE_KEY = 'smktelkom_syarat_kelulusan_v1';
 
@@ -324,6 +331,8 @@ function fallbackLocalLogin({ nama, nisn, siswaIndividuList = [] }) {
     tracer_study_status: String(matchedSyarat?.tracer_study_status || 'belum'),
     tracer_study_link_override: String(matchedSyarat?.tracer_study_link_override || ''),
     tracer_study_bukti_catatan: String(matchedSyarat?.tracer_study_bukti_catatan || ''),
+    tracer_study_bukti_url: String(matchedSyarat?.tracer_study_bukti_url || ''),
+    tracer_study_bukti_nama: String(matchedSyarat?.tracer_study_bukti_nama || ''),
     tanggal_tracer_study: String(matchedSyarat?.tanggal_tracer_study || ''),
     petugas_tracer_study: String(matchedSyarat?.petugas_tracer_study || ''),
   };
@@ -541,12 +550,65 @@ export default function KartuSyaratIjazahPortal({
   const [activePage, setActivePage] = useState('menu');
   const [refreshing, setRefreshing] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [tracerProofFile, setTracerProofFile] = useState(null);
+  const [tracerProofNote, setTracerProofNote] = useState('');
+  const [uploadingTracerProof, setUploadingTracerProof] = useState(false);
+  const [tracerProofError, setTracerProofError] = useState('');
+  const [tracerProofSuccess, setTracerProofSuccess] = useState('');
 
   const hydrateSession = (res, creds) => {
     setSessionCreds(creds);
     setStudent(res.student);
     setKelulusan(res.kelulusan);
     setTracerConfig(res.tracerConfig || {});
+    setTracerProofNote(String(res.kelulusan?.tracer_study_bukti_catatan || ''));
+  };
+
+  const handleUploadTracerProof = async (e) => {
+    e.preventDefault();
+    if (!sessionCreds || !student) return;
+    setTracerProofError('');
+    setTracerProofSuccess('');
+
+    if (!tracerProofFile && !kelulusan?.tracer_study_bukti_url) {
+      setTracerProofError('Pilih foto screenshot atau file PDF bukti pengisian Tracer Study terlebih dahulu.');
+      return;
+    }
+
+    setUploadingTracerProof(true);
+    try {
+      let uploaded = null;
+      if (tracerProofFile) {
+        uploaded = await uploadAttachmentFile(tracerProofFile);
+      }
+      const res = await submitKelulusanKonfirmasi({
+        nama: sessionCreds.nama || student.nama,
+        nisn: sessionCreds.nisn || student.nisn || student.nis,
+        tracer_sudah_isi: true,
+        tracer_bukti_catatan: tracerProofNote.trim(),
+        berkas_url: uploaded?.url || kelulusan?.tracer_study_bukti_url || '',
+        berkas_nama: uploaded?.name || kelulusan?.tracer_study_bukti_nama || '',
+        berkas_tipe: uploaded?.type || '',
+      });
+      if (res?.kelulusan) {
+        setKelulusan(res.kelulusan);
+      } else {
+        setKelulusan((prev) => ({
+          ...prev,
+          tracer_study_status:
+            prev?.tracer_study_status === 'selesai' ? 'selesai' : 'menunggu_verifikasi',
+          tracer_study_bukti_url: uploaded?.url || prev?.tracer_study_bukti_url || '',
+          tracer_study_bukti_nama: uploaded?.name || prev?.tracer_study_bukti_nama || '',
+          tracer_study_bukti_catatan: tracerProofNote.trim(),
+        }));
+      }
+      setTracerProofFile(null);
+      setTracerProofSuccess('Bukti pengisian Tracer Study berhasil diunggah & dikirim ke Tata Usaha.');
+    } catch (err) {
+      setTracerProofError(err?.message || 'Gagal mengunggah bukti Tracer Study. Silakan coba lagi.');
+    } finally {
+      setUploadingTracerProof(false);
+    }
   };
 
   const handleLogin = async (e) => {
@@ -1165,13 +1227,13 @@ export default function KartuSyaratIjazahPortal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             {menuItems.map(({ id, number, title, desc, Icon, badge }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setActivePage(id)}
-                className="group w-full text-left cursor-pointer bg-white rounded-2xl border border-zinc-200 hover:border-[#CD0B20] hover:bg-red-50/20 hover:shadow-sm p-5 sm:p-6 flex flex-col justify-between gap-5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CD0B20]"
+                className="group w-full text-left cursor-pointer bg-white rounded-2xl border border-zinc-200 hover:border-[#CD0B20] hover:bg-red-50/20 hover:shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CD0B20]"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
@@ -1514,6 +1576,159 @@ export default function KartuSyaratIjazahPortal({
                   : ''}
               </p>
             )}
+
+          {/* Upload Bukti Pengisian Tracer Study */}
+          <form
+            onSubmit={handleUploadTracerProof}
+            className="p-4 sm:p-5 rounded-2xl bg-white border border-zinc-200 space-y-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-display text-sm font-bold text-zinc-950">
+                  Upload Bukti Pengisian Tracer Study
+                </h4>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Unggah screenshot / foto halaman selesai atau PDF bukti bahwa Anda telah mengisi Tracer Study (PNG, JPG, WEBP, atau PDF, maks. 10 MB).
+                </p>
+              </div>
+              {kelulusan.tracer_study_bukti_url && (
+                <a
+                  href={kelulusan.tracer_study_bukti_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Lihat Bukti Terunggah</span>
+                </a>
+              )}
+            </div>
+
+            {kelulusan.tracer_study_bukti_url && (
+              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex items-center gap-3">
+                {/\.(png|jpe?g|webp)$/i.test(kelulusan.tracer_study_bukti_url) ? (
+                  <img
+                    src={kelulusan.tracer_study_bukti_url}
+                    alt="Bukti Pengisian Tracer Study"
+                    className="w-16 h-16 rounded-lg object-cover border border-emerald-200 bg-white shrink-0"
+                  />
+                ) : (
+                  <span className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-emerald-900 truncate">
+                    {kelulusan.tracer_study_bukti_nama || 'Bukti Pengisian Tracer Study'}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 mt-0.5">
+                    Bukti sudah tersimpan di server Tata Usaha. Anda dapat mengunggah ulang di bawah ini jika ingin mengganti berkas.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {tracerProofError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#CD0B20] flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{tracerProofError}</span>
+              </div>
+            )}
+
+            {tracerProofSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{tracerProofSuccess}</span>
+              </div>
+            )}
+
+            <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-xl border-2 border-dashed border-zinc-300 hover:border-[#CD0B20] hover:bg-red-50/25 cursor-pointer transition-colors text-center">
+              <span className="w-10 h-10 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center">
+                <Upload className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs sm:text-sm font-bold text-zinc-900">
+                  {tracerProofFile
+                    ? tracerProofFile.name
+                    : 'Klik untuk pilih Screenshot / Foto / PDF Bukti Tracer Study'}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  {tracerProofFile
+                    ? `${(tracerProofFile.size / 1024).toFixed(0)} KB · Siap dikirim`
+                    : 'Mendukung PNG, JPG, JPEG, WEBP, PDF — Maks. 10 MB'}
+                </p>
+              </div>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  setTracerProofError('');
+                  setTracerProofSuccess('');
+                  if (f && f.size > 10 * 1024 * 1024) {
+                    setTracerProofError('Ukuran berkas maksimal 10 MB.');
+                    setTracerProofFile(null);
+                    return;
+                  }
+                  setTracerProofFile(f);
+                }}
+                className="sr-only"
+              />
+            </label>
+
+            <div>
+              <label
+                htmlFor="tracer-proof-note"
+                className="block text-xs font-semibold text-zinc-700 mb-1"
+              >
+                Catatan / Keterangan Tambahan (Opsional)
+              </label>
+              <input
+                id="tracer-proof-note"
+                type="text"
+                value={tracerProofNote}
+                onChange={(e) => setTracerProofNote(e.target.value)}
+                placeholder="Contoh: Sudah mengisi Tracer Study pada tanggal hari ini"
+                className="w-full h-10 px-3 text-sm bg-zinc-50/60 focus:bg-white border border-zinc-300 rounded-xl focus:border-[#CD0B20] outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              {tracerProofFile && (
+                <button
+                  type="button"
+                  onClick={() => setTracerProofFile(null)}
+                  className="h-10 px-4 text-xs font-semibold text-zinc-600 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
+                >
+                  Hapus Pilihan
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={uploadingTracerProof || (!tracerProofFile && !kelulusan.tracer_study_bukti_url)}
+                className="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs sm:text-sm font-bold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-xl disabled:opacity-55 cursor-pointer"
+              >
+                {uploadingTracerProof ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Mengunggah Bukti...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {kelulusan.tracer_study_bukti_url
+                        ? 'Perbarui Bukti Tracer Study'
+                        : 'Upload & Kirim Bukti Tracer'}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
         </div>
       </section>
     </div>

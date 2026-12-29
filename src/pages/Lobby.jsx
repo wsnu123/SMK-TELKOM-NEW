@@ -754,7 +754,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
         <section
           id="beranda"
           aria-labelledby="home-hero-title"
-          className="hidden lg:flex relative min-h-[100svh] flex-col justify-between overflow-hidden bg-[#CD0B20] pt-40 pb-10"
+          className="hidden lg:flex relative h-[100dvh] min-h-[650px] max-h-[960px] flex-col justify-between overflow-hidden bg-[#CD0B20] pt-20 xl:pt-24 pb-4"
         >
           {/* Latar Arsitektur Kaca Modern Merah Telkom (#CD0B20) Tanpa Awan */}
           <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
@@ -778,15 +778,15 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
             aria-hidden="true"
           />
 
-          {/* Bagian Atas Hero: Judul Besar Berani Dua Warna (Putih + Emas Hangat) & Dua Tombol Aksi */}
-          <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-5 pt-2 sm:pt-4 lg:pt-6">
+          {/* Bagian Atas Hero: Judul Besar Berani Dua Warna (Putih + Emas Hangat) & Tombol Aksi Jelas */}
+          <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-3.5 xl:space-y-4 pt-2 xl:pt-4">
             <h1
               id="home-hero-title"
-              className="font-display font-extrabold tracking-[-0.03em] leading-[1.04] drop-shadow-[0_8px_30px_rgba(105,0,14,0.3)]"
-              style={{ fontSize: 'clamp(2.05rem, 5.4vw, 4.85rem)' }}
+              className="font-display font-extrabold tracking-[-0.03em] leading-[1.06] drop-shadow-[0_8px_30px_rgba(105,0,14,0.3)]"
+              style={{ fontSize: 'clamp(2.1rem, 3.9vw, 3.7rem)' }}
             >
               <span className="text-white block">Kelola Persuratan</span>
-              <span className="block mt-1">
+              <span className="block mt-0.5">
                 <span className="bg-gradient-to-r from-[#FFF3C4] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
                   Tertib &amp; Terintegrasi
                 </span>
@@ -794,9 +794,9 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
               </span>
             </h1>
 
-            <p className="text-[15px] sm:text-[17px] leading-relaxed text-white/95 max-w-2xl mx-auto text-balance drop-shadow-[0_2px_12px_rgba(95,0,12,0.28)]">
+            <p className="text-sm xl:text-base leading-relaxed text-white/95 max-w-xl mx-auto text-balance drop-shadow-[0_2px_12px_rgba(95,0,12,0.28)]">
               Portal Administrasi Tata Usaha SMK Telkom Purwokerto untuk Agenda Masuk, Agenda
-              Keluar, Disposisi Pimpinan, dan Booking Fasilitas sekolah.
+              Keluar, Disposisi Pimpinan, dan Layanan Surat Sekolah.
             </p>
 
             {/* Dual CTA Jelas per Peran (Agar Guru & Siswa Langsung Paham Tanpa Bingung) */}
@@ -834,8 +834,8 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
             </div>
           </div>
 
-          {/* Bagian Tengah-Bawah Hero: 7-Card 3D Curved Orbital Carousel Lebih Besar & Rapat Proporsional */}
-          <div className="relative z-20 w-full max-w-[1440px] mx-auto px-2 sm:px-6 pt-9 sm:pt-11 pb-2">
+          {/* Bagian Tengah-Bawah Hero: 7-Card 3D Curved Orbital Carousel — Fit Utuh 1 Layar Penuh Tanpa Terpotong */}
+          <div className="relative z-20 w-full max-w-[1440px] mx-auto px-2 sm:px-6 pt-3 xl:pt-5 pb-2">
             <div
               ref={orbitStageRef}
               onMouseEnter={() => {
@@ -850,7 +850,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
               onBlur={() => {
                 orbitPausedRef.current = false;
               }}
-              className="relative h-[242px] sm:h-[314px] w-full flex items-center justify-center overflow-hidden"
+              className="relative h-[262px] xl:h-[282px] w-full flex items-center justify-center overflow-x-clip overflow-y-visible"
               style={{ perspective: '1250px', transformStyle: 'preserve-3d' }}
             >
               {/* Kartu 1: Grafik Batang Agenda Keluar */}

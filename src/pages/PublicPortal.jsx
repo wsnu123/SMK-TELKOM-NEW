@@ -859,37 +859,36 @@ export default function PublicPortal({
         </div>
       </header>
 
-      {/* Hero Banner Layanan Publik Terpadu — Melengkung Halus di Mobile */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8A0514] text-white pb-8 sm:pb-0">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-5 sm:py-10">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6">
-            <div className="space-y-1.5 sm:space-y-2.5 max-w-2xl">
+      {/* Hero Banner Layanan Publik Terpadu — Ringkas & Proporsional Agar Konten Tidak Terpotong */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8A0514] text-white">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 sm:py-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
+            <div className="space-y-1 max-w-2xl">
               <div className="flex items-center gap-2">
-                <span className="w-5 h-[2px] rounded-full bg-[#FFE082]" aria-hidden="true" />
-                <p className="text-[10.5px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#FFE082]">
+                <span className="w-4 h-[2px] rounded-full bg-[#FFE082]" aria-hidden="true" />
+                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFE082]">
                   Layanan Persuratan · SMK Telkom Purwokerto
                 </p>
               </div>
-              <h1 className="font-display text-[22px] sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-tight">
+              <h1 className="font-display text-xl sm:text-2xl lg:text-[28px] font-extrabold tracking-tight text-white leading-tight">
                 Portal Layanan Surat &amp; Tamu
               </h1>
-              <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
-                Ajukan surat keterangan siswa, alumni, hingga surat observasi dan riset mahasiswa
-                secara online tanpa perlu login.
+              <p className="text-xs sm:text-[13px] text-white/85 leading-snug">
+                Ajukan surat keterangan siswa, alumni, hingga surat observasi &amp; riset mahasiswa tanpa perlu login.
               </p>
             </div>
 
-            <div className="hidden sm:flex items-center gap-2.5 text-xs text-red-100/95 bg-black/15 border border-white/15 rounded-xl px-4 py-3 shrink-0">
+            <div className="hidden lg:flex items-center gap-2 text-xs text-red-100/95 bg-black/15 border border-white/15 rounded-xl px-3.5 py-2.5 shrink-0">
               <ShieldCheck className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
-              <span>Data pribadi pemohon dilindungi &amp; hanya diakses oleh Petugas Administrasi</span>
+              <span>Data pemohon dilindungi &amp; hanya diakses Petugas TU</span>
             </div>
           </div>
 
-          {/* 3 Tab Segmented Control Ala Aplikasi Mobile */}
+          {/* 3 Tab Segmented Control Ringkas */}
           <div
             role="tablist"
             aria-label="Kategori layanan portal publik"
-            className="mt-5 sm:mt-7 p-1 sm:p-0 rounded-2xl sm:rounded-none bg-black/20 sm:bg-transparent grid grid-cols-3 gap-1 sm:gap-2.5"
+            className="mt-3.5 sm:mt-4 p-1 sm:p-0 rounded-2xl sm:rounded-none bg-black/20 sm:bg-transparent grid grid-cols-3 gap-1 sm:gap-2.5"
           >
             {[
               {
@@ -922,14 +921,14 @@ export default function PublicPortal({
                     setActiveTab(id);
                     setSubmittedReceipt(null);
                   }}
-                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-3 px-2 py-2.5 sm:px-4 sm:py-3.5 rounded-xl text-center sm:text-left transition-all active:scale-[0.98] border cursor-pointer ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2.5 px-2 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-center sm:text-left transition-all active:scale-[0.98] border cursor-pointer ${
                     isActive
                       ? 'bg-white text-zinc-950 border-white shadow-md'
                       : 'bg-transparent sm:bg-white/10 text-white/90 border-transparent sm:border-white/15 hover:bg-white/12'
                   }`}
                 >
                   <div
-                    className={`w-7 h-7 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                    className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 ${
                       isActive ? 'bg-red-50 text-[#CD0B20]' : 'bg-white/15 text-white'
                     }`}
                   >
