@@ -404,6 +404,11 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
       }
     };
 
+    const isDesktopViewport = () => typeof window !== 'undefined' && window.innerWidth >= 1024;
+    if (!isDesktopViewport()) {
+      return undefined;
+    }
+
     layoutCards();
     if (prefersReduced) {
       window.addEventListener('resize', layoutCards, { passive: true });
@@ -413,10 +418,10 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
     const tick = (now) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-      if (!orbitPausedRef.current) {
+      if (!orbitPausedRef.current && !document.hidden && isDesktopViewport()) {
         phase = (phase + dt * 0.19) % total;
+        layoutCards();
       }
-      layoutCards();
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -435,10 +440,10 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return undefined;
+    if (prefersReduced || (typeof window !== 'undefined' && window.innerWidth < 768)) return undefined;
 
     const timer = window.setInterval(() => {
-      if (!facilityPausedRef.current) {
+      if (!facilityPausedRef.current && !document.hidden && window.innerWidth >= 768) {
         setActiveFacility((prev) => (prev + 1) % SCHOOL_FACILITIES.length);
       }
     }, 5500);
@@ -794,26 +799,37 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
               Keluar, Disposisi Pimpinan, dan Booking Fasilitas sekolah.
             </p>
 
-            {/* Dual CTA Pill (Kaca Putih Bening + Putih Solid Kontras Tajam) */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full max-w-[300px] sm:max-w-none mx-auto">
+            {/* Dual CTA Jelas per Peran (Agar Guru & Siswa Langsung Paham Tanpa Bingung) */}
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-3.5 w-full max-w-[320px] sm:max-w-none mx-auto">
               <button
                 type="button"
-                onClick={onGoToPublic || handlePrimaryAccess}
-                className="group order-1 sm:order-2 w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-3 h-11 sm:h-12 pl-6 pr-2 text-xs sm:text-sm font-bold tracking-[0.05em] uppercase text-[#CD0B20] bg-white hover:bg-red-50 rounded-full shadow-[0_14px_34px_-8px_rgba(90,0,10,0.4)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={handlePrimaryAccess}
+                className="group w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-3 h-11 sm:h-12 pl-6 pr-2 text-xs sm:text-sm font-bold tracking-[0.03em] text-[#CD0B20] bg-white hover:bg-red-50 rounded-full shadow-[0_14px_34px_-8px_rgba(90,0,10,0.42)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span className="mx-auto sm:mx-0">Mulai Sekarang</span>
-                <span className="w-8 h-8 rounded-full bg-[#18181B] group-hover:bg-[#CD0B20] text-white flex items-center justify-center transition-colors shrink-0">
+                <span className="mx-auto sm:mx-0">
+                  {user ? 'Buka Dashboard Saya' : 'Masuk Guru & Staf (NIP)'}
+                </span>
+                <span className="w-8 h-8 rounded-full bg-[#CD0B20] group-hover:bg-[#A8091A] text-white flex items-center justify-center transition-colors shrink-0">
                   <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 </span>
               </button>
 
               <button
                 type="button"
+                onClick={onGoToPublic || handlePrimaryAccess}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 sm:h-12 px-6 text-xs sm:text-sm font-bold tracking-[0.03em] text-white bg-[#18181B]/90 hover:bg-[#18181B] border border-white/25 rounded-full shadow-[0_10px_28px_-10px_rgba(0,0,0,0.45)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Layanan Siswa &amp; Tamu</span>
+                <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setVideoModalOpen(true)}
-                className="order-2 sm:order-1 w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-11 sm:h-12 px-6 text-xs sm:text-sm font-semibold tracking-[0.05em] uppercase text-white bg-white/15 hover:bg-white/25 border border-white/55 backdrop-blur-md rounded-full shadow-[0_10px_28px_-10px_rgba(80,0,10,0.35)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 sm:h-12 px-5 text-xs sm:text-sm font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/50 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
-                <span>Lihat Panduan</span>
+                <span>Panduan</span>
               </button>
             </div>
           </div>

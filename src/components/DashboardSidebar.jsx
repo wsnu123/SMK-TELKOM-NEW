@@ -627,10 +627,10 @@ export default function DashboardSidebar({
         )}
       </div>
 
-      {/* Footer Sidebar Bersih */}
-      <div className="p-3.5 border-t border-zinc-200/80 space-y-1 shrink-0 bg-zinc-50/40">
+      {/* Footer Sidebar Bersih — Tombol Ubah Sandi & Keluar selalu terlihat jelas */}
+      <div className="p-3.5 pb-5 lg:pb-3.5 border-t border-zinc-200/80 space-y-2 shrink-0 bg-zinc-50/70">
         {(onOpenTutorial || onGoToLobby) && (
-          <div className="lg:hidden grid grid-cols-2 gap-1.5 pb-2 mb-1.5 border-b border-zinc-100">
+          <div className="lg:hidden grid grid-cols-2 gap-1.5">
             {onOpenTutorial && (
               <button
                 type="button"
@@ -638,7 +638,7 @@ export default function DashboardSidebar({
                   onCloseMobileNav();
                   onOpenTutorial();
                 }}
-                className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#CD0B20] to-[#B5081B] text-white text-xs font-semibold shadow-xs transition-all"
+                className="h-9 px-3 rounded-xl bg-white border border-zinc-200 text-zinc-700 text-xs font-semibold hover:border-red-200 hover:text-[#CD0B20] transition-colors"
               >
                 Panduan
               </button>
@@ -657,26 +657,32 @@ export default function DashboardSidebar({
             )}
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobileNav();
-            onOpenChangePassword();
-          }}
-          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-zinc-950 hover:bg-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
-          <span>Ubah Kata Sandi</span>
-        </button>
 
-        <button
-          type="button"
-          onClick={onLogout}
-          className="w-full flex items-center gap-3 px-3.5 h-10 text-sm font-medium text-zinc-600 hover:text-[#CD0B20] hover:bg-red-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Keluar</span>
-        </button>
+        <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobileNav();
+              onOpenChangePassword();
+            }}
+            className="w-full inline-flex items-center justify-center lg:justify-start gap-2 lg:gap-3 px-2.5 lg:px-3.5 h-10 text-xs lg:text-sm font-semibold lg:font-medium text-zinc-700 bg-white lg:bg-transparent border border-zinc-200 lg:border-0 hover:text-zinc-950 hover:bg-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4 text-zinc-500 lg:text-zinc-400 shrink-0" aria-hidden="true" />
+            <span>Ubah Sandi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobileNav();
+              onLogout();
+            }}
+            className="w-full inline-flex items-center justify-center lg:justify-start gap-2 lg:gap-3 px-2.5 lg:px-3.5 h-10 text-xs lg:text-sm font-bold lg:font-medium text-[#CD0B20] lg:text-zinc-600 bg-red-50 lg:bg-transparent border border-red-200 lg:border-0 hover:text-[#CD0B20] hover:bg-red-100/80 lg:hover:bg-red-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Keluar</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -720,13 +726,13 @@ export default function DashboardSidebar({
       )}
 
       {mobileNavOpen && !isStafUnit && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[60] lg:hidden flex">
           <div
-            className="fixed inset-0 bg-zinc-950/45 backdrop-blur-[3px]"
+            className="fixed inset-0 bg-zinc-950/45"
             onClick={onCloseMobileNav}
             aria-hidden="true"
           />
-          <aside className="animate-drawer-in relative z-10 w-[292px] max-w-[86vw] bg-white text-zinc-800 h-full shadow-[16px_0_48px_-12px_rgba(15,23,42,0.35)] rounded-r-[26px] flex flex-col overflow-hidden pb-safe">
+          <aside className="animate-drawer-in relative z-10 w-[292px] max-w-[86vw] bg-white text-zinc-800 h-[100dvh] shadow-[16px_0_48px_-12px_rgba(15,23,42,0.35)] rounded-r-[26px] flex flex-col overflow-hidden pb-safe">
             <div className="h-15 px-5 border-b border-zinc-200/80 flex items-center justify-between gap-2 bg-gradient-to-r from-white via-white to-rose-50/50 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img

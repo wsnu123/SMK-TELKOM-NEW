@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Home, Inbox, Loader2, Menu, MessageSquareText, Play, Plus, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, Home, Inbox, Loader2, LogOut, Menu, MessageSquareText, Play, Plus, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   ensureUniqueSequentialSurat,
@@ -3613,6 +3613,17 @@ export default function Dashboard({
               </nav>
 
               <div className="hidden md:block h-5 w-px bg-zinc-200/90" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={logout}
+                aria-label="Keluar dari akun"
+                title="Keluar (Logout)"
+                className="lg:hidden inline-flex items-center gap-1 h-8.5 px-2.5 rounded-xl bg-red-50 border border-red-200/90 text-[#CD0B20] text-[11.5px] font-bold active:scale-95 transition-transform cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Keluar</span>
+              </button>
 
               <button
                 type="button"

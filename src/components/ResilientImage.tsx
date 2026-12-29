@@ -7,6 +7,7 @@ interface ResilientImageProps {
   className?: string;
   fallbackTitle?: string;
   fallbackSubtitle?: string;
+  eager?: boolean;
 }
 
 export function ResilientImage({
@@ -15,6 +16,7 @@ export function ResilientImage({
   className = '',
   fallbackTitle = 'SMK Telkom Purwokerto',
   fallbackSubtitle = 'Telkom Schools',
+  eager = false,
 }: ResilientImageProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -38,6 +40,8 @@ export function ResilientImage({
     <img
       src={src}
       alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}

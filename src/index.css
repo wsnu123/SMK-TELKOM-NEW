@@ -417,6 +417,27 @@ a:not(.absolute):not(.fixed)[class*="bg-[#CD0B20]"]::after {
   }
 }
 
+/* Optimasi 60-120fps di Mobile (< 1024px): matikan blur GPU berat & animasi latar terus-menerus agar bebas lag */
+@media (max-width: 1023px) {
+  .telkom-glass-card {
+    background: #FFFFFF;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .animate-orb-slow,
+  .animate-orb-slow-alt,
+  .animate-orbit-slow,
+  .animate-gentle-float,
+  .animate-beacon-red {
+    animation: none !important;
+  }
+
+  .telkom-sheen::after {
+    display: none;
+  }
+}
+
 /* Mode Mobile Ramah Lansia Khusus Karyawan Biasa (< 1024px) — Huruf Jelas, Kontras Tinggi, Target Sentuh 48px+ */
 @media (max-width: 1023px) {
   .karyawan-senior-ui form label {

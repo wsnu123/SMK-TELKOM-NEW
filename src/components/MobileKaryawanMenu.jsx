@@ -76,7 +76,7 @@ export default function MobileKaryawanMenu({
       role="dialog"
       aria-modal="true"
       aria-label="Menu Utama Karyawan"
-      className="fixed inset-0 z-50 lg:hidden bg-[#F7F8FA] flex flex-col pb-safe"
+      className="fixed inset-0 z-[60] lg:hidden bg-[#F7F8FA] flex flex-col h-[100dvh] pb-safe"
     >
       {/* Header Menu — Nama Jelas + Tombol Tutup Besar */}
       <div className="bg-white border-b border-zinc-200 px-5 py-4 flex items-center justify-between gap-3 shrink-0">
