@@ -861,7 +861,7 @@ export default function PublicPortal({
 
       {/* Hero Banner Layanan Publik Terpadu — Ringkas & Proporsional Agar Konten Tidak Terpotong */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8A0514] text-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 sm:py-5">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-4 pb-9 sm:py-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
             <div className="space-y-1 max-w-2xl">
               <div className="flex items-center gap-2">
@@ -951,8 +951,8 @@ export default function PublicPortal({
         </div>
       </section>
 
-      {/* Main Content — Sheet Melengkung Rapi di Mobile */}
-      <main className="relative z-10 -mt-5 sm:mt-0 rounded-t-[28px] sm:rounded-none bg-[#F5F6F8] flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 sm:py-9">
+      {/* Main Content — Sheet Melengkung Rapi di Mobile dengan Ruang Napas Cukup */}
+      <main className="relative z-10 -mt-4 sm:mt-0 rounded-t-[24px] sm:rounded-none bg-[#F5F6F8] flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-5 pb-24 sm:py-9">
         {/* ============================================================
             TAB 1 & 2: LAYANAN SISWA & ALUMNI (7 FORM) + MAHASISWA (2 FORM)
            ============================================================ */}

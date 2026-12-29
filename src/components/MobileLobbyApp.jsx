@@ -180,10 +180,10 @@ export default function MobileLobbyApp({
             </button>
             <button
               type="button"
-              onClick={onPrimaryAccess}
+              onClick={onGoToPublic || onPrimaryAccess}
               className="inline-flex items-center gap-2 h-10 pl-4 pr-1.5 rounded-full bg-white text-[#CD0B20] text-xs font-extrabold shadow-md active:scale-95 transition-transform cursor-pointer"
             >
-              <span>{user ? 'Buka Panel' : 'Mulai Sekarang'}</span>
+              <span>Mulai Sekarang</span>
               <span className="w-7 h-7 rounded-full bg-zinc-950 text-white flex items-center justify-center">
                 <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
               </span>
