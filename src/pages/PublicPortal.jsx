@@ -823,28 +823,28 @@ export default function PublicPortal({
             <button
               type="button"
               onClick={() => setTutorialOpen(true)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs sm:text-sm font-semibold text-[#CD0B20] bg-red-50/80 border border-red-200/80 hover:bg-red-100/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 text-xs sm:text-sm font-semibold text-[#CD0B20] bg-red-50/80 border border-red-200/80 hover:bg-red-100/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <PlayCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Panduan</span>
+              <span>Panduan</span>
             </button>
 
             <button
               type="button"
               onClick={onBackToLobby}
-              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs sm:text-sm font-medium text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 text-xs sm:text-sm font-medium text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Beranda</span>
+              <span>Beranda</span>
             </button>
 
             <button
               type="button"
               onClick={user ? onGoToDashboard : onGoToLogin}
-              className="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs sm:text-sm font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="sm:hidden">{user ? 'Dashboard' : 'Login'}</span>
+              <span className="sm:hidden">{user ? 'Panel' : 'Masuk'}</span>
               <span className="hidden sm:inline">{user ? 'Dashboard Admin' : 'Login Admin'}</span>
             </button>
 
@@ -1962,19 +1962,116 @@ export default function PublicPortal({
         )}
       </main>
 
-      <footer className="bg-white border-t border-zinc-200 py-4 px-4 sm:px-6">
+      <footer className="bg-white border-t border-zinc-200 pt-4 pb-24 lg:pb-4 px-4 sm:px-6">
         <div className="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
           <p>© 2026 Portal Layanan Publik &amp; Pelacakan Resi — SMK Telkom Purwokerto</p>
           <button
             type="button"
             onClick={onBackToLobby}
-            className="inline-flex items-center gap-1 font-semibold text-[#CD0B20] hover:underline"
+            className="hidden lg:inline-flex items-center gap-1 font-semibold text-[#CD0B20] hover:underline"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Kembali ke Halaman Utama</span>
           </button>
         </div>
       </footer>
+
+      {/* Bottom Navigation Bar Selalu Ada di Mobile — Konsisten dengan Beranda & Dashboard */}
+      <nav
+        aria-label="Navigasi Cepat Layanan Mobile"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
+      >
+        <div className="grid grid-cols-5 h-[62px] max-w-lg mx-auto px-1.5 items-end overflow-visible">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('siswa-alumni');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`relative h-full flex flex-col items-center justify-end pb-2 gap-1 cursor-pointer select-none ${
+              activeTab === 'siswa-alumni' ? 'text-[#CD0B20]' : 'text-zinc-500 hover:text-zinc-900'
+            }`}
+          >
+            <span
+              className={`inline-flex items-center justify-center w-9 h-7 rounded-xl ${
+                activeTab === 'siswa-alumni' ? 'bg-red-50' : ''
+              }`}
+            >
+              <GraduationCap className="w-[19px] h-[19px]" aria-hidden="true" />
+            </span>
+            <span className={`text-[10.5px] leading-none ${activeTab === 'siswa-alumni' ? 'font-bold' : 'font-medium'}`}>
+              Siswa
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('mahasiswa');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`relative h-full flex flex-col items-center justify-end pb-2 gap-1 cursor-pointer select-none ${
+              activeTab === 'mahasiswa' ? 'text-[#CD0B20]' : 'text-zinc-500 hover:text-zinc-900'
+            }`}
+          >
+            <span
+              className={`inline-flex items-center justify-center w-9 h-7 rounded-xl ${
+                activeTab === 'mahasiswa' ? 'bg-red-50' : ''
+              }`}
+            >
+              <BookOpen className="w-[19px] h-[19px]" aria-hidden="true" />
+            </span>
+            <span className={`text-[10.5px] leading-none ${activeTab === 'mahasiswa' ? 'font-bold' : 'font-medium'}`}>
+              Mhs
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToLobby}
+            aria-label="Kembali ke Beranda"
+            className="relative h-full flex flex-col items-center justify-end pb-2 group cursor-pointer select-none"
+          >
+            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-[52px] h-[52px] rounded-[17px] bg-gradient-to-br from-[#18181B] to-[#09090B] group-hover:from-[#CD0B20] group-hover:to-[#A8091A] border-[3.5px] border-white shadow-[0_8px_18px_-4px_rgba(15,23,42,0.3)] flex items-center justify-center transition-all">
+              <Home className="w-5 h-5 text-[#FFE082] group-hover:text-white stroke-[2.2]" aria-hidden="true" />
+            </span>
+            <span className="text-[10.5px] font-bold text-zinc-900 leading-none">Beranda</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('lacak-tiket');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`relative h-full flex flex-col items-center justify-end pb-2 gap-1 cursor-pointer select-none ${
+              activeTab === 'lacak-tiket' ? 'text-[#CD0B20]' : 'text-zinc-500 hover:text-zinc-900'
+            }`}
+          >
+            <span
+              className={`inline-flex items-center justify-center w-9 h-7 rounded-xl ${
+                activeTab === 'lacak-tiket' ? 'bg-red-50' : ''
+              }`}
+            >
+              <Search className="w-[19px] h-[19px]" aria-hidden="true" />
+            </span>
+            <span className={`text-[10.5px] leading-none ${activeTab === 'lacak-tiket' ? 'font-bold' : 'font-medium'}`}>
+              Cek Resi
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={user ? onGoToDashboard : onGoToLogin}
+            className="relative h-full flex flex-col items-center justify-end pb-2 gap-1 text-zinc-500 hover:text-[#CD0B20] cursor-pointer select-none"
+          >
+            <span className="inline-flex items-center justify-center w-9 h-7 rounded-xl">
+              <LogIn className="w-[19px] h-[19px]" aria-hidden="true" />
+            </span>
+            <span className="text-[10.5px] font-medium leading-none">{user ? 'Panel' : 'Masuk'}</span>
+          </button>
+        </div>
+      </nav>
 
       <PrintPreviewModal
         open={printPreview.open}

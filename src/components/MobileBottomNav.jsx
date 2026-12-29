@@ -107,12 +107,12 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="Navigasi Cepat Aplikasi Mobile"
-      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white border-t border-zinc-200 shadow-[0_-4px_16px_-8px_rgba(15,23,42,0.1)] pb-safe overflow-visible"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
     >
       <div
         className={`grid grid-cols-5 ${
-          isStafUnit ? 'h-[66px]' : 'h-[60px]'
-        } max-w-lg mx-auto px-1 items-end overflow-visible`}
+          isStafUnit ? 'h-[66px]' : 'h-[62px]'
+        } max-w-lg mx-auto px-1.5 items-end overflow-visible`}
       >
         {tabs.map((tab) => {
           const isMenuTab = tab.id === '__menu__';
@@ -133,9 +133,9 @@ export default function MobileBottomNav({
                 aria-label="Kembali ke Halaman Beranda"
                 className="relative h-full flex flex-col items-center justify-end pb-2 group active:scale-95 transition-transform cursor-pointer select-none"
               >
-                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-[50px] h-[50px] rounded-[16px] bg-[#14161B] group-hover:bg-[#CD0B20] border-[3.5px] border-white shadow-[0_4px_12px_-2px_rgba(15,23,42,0.24)] flex items-center justify-center transition-colors">
+                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-[52px] h-[52px] rounded-[17px] bg-gradient-to-br from-[#18181B] to-[#09090B] group-hover:from-[#CD0B20] group-hover:to-[#A8091A] border-[3.5px] border-white shadow-[0_8px_18px_-4px_rgba(15,23,42,0.3)] flex items-center justify-center transition-all">
                   <Icon
-                    className="w-5 h-5 text-[#FFE082] group-hover:text-white stroke-[2.1] transition-colors"
+                    className="w-5 h-5 text-[#FFE082] group-hover:text-white stroke-[2.2] transition-colors"
                     aria-hidden="true"
                   />
                 </span>
@@ -177,15 +177,19 @@ export default function MobileBottomNav({
                 }`}
               />
 
-              <span className="relative inline-flex items-center justify-center">
+              <span
+                className={`relative inline-flex items-center justify-center w-9 h-7 rounded-xl transition-colors ${
+                  isActive ? 'bg-red-50' : 'bg-transparent'
+                }`}
+              >
                 <Icon
-                  className={`${isStafUnit ? 'w-[21px] h-[21px]' : 'w-[19px] h-[19px]'} ${
+                  className={`${isStafUnit ? 'w-[20px] h-[20px]' : 'w-[19px] h-[19px]'} ${
                     isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'
                   }`}
                   aria-hidden="true"
                 />
                 {tab.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#CD0B20] text-white font-mono text-[9.5px] font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#CD0B20] text-white font-mono text-[9.5px] font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums">
                     {tab.badge > 99 ? '99+' : tab.badge}
                   </span>
                 )}

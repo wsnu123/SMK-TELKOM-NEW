@@ -76,77 +76,7 @@ export default function MobileLobbyApp({
 }) {
   const [posterIndex, setPosterIndex] = useState(Math.min(2, Math.max(0, posters.length - 1)));
   const [openStepId, setOpenStepId] = useState(workflowSteps[0]?.id || 'step-1');
-
-  const orbitStageRef = useRef(null);
-  const orbitCardRefs = useRef([]);
-  const orbitPausedRef = useRef(false);
   const posterTouchStartXRef = useRef(null);
-
-  useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    const total = 7;
-    let phase = 0;
-    let lastTime = performance.now();
-    let rafId = 0;
-
-    const layoutCards = () => {
-      const stageWidth = orbitStageRef.current?.clientWidth || 360;
-      const spacing = Math.min(160, Math.max(156, stageWidth * 0.4));
-
-      for (let i = 0; i < total; i += 1) {
-        const el = orbitCardRefs.current[i];
-        if (!el) continue;
-
-        let d = (i - 3 - phase) % total;
-        if (d > total / 2) d -= total;
-        if (d < -total / 2) d += total;
-
-        const absD = Math.abs(d);
-        const tx = d * spacing;
-        const rotY = -d * 8.5;
-        const tz = -absD * absD * 14;
-        const ty = absD * absD * 2.2;
-        const scale = Math.max(0.86, 1.0 - absD * 0.045);
-        const opacity = absD > 2.3 ? Math.max(0, 1 - (absD - 2.3) / 0.6) : 1;
-        const zIndex = Math.round(40 - absD * 10);
-
-        el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(
-          1
-        )}px) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-        el.style.opacity = opacity.toFixed(3);
-        el.style.zIndex = String(zIndex);
-        el.style.pointerEvents = opacity < 0.3 ? 'none' : 'auto';
-      }
-    };
-
-    layoutCards();
-    if (prefersReduced) {
-      window.addEventListener('resize', layoutCards, { passive: true });
-      return () => window.removeEventListener('resize', layoutCards);
-    }
-
-    const tick = (now) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-      if (!orbitPausedRef.current) {
-        phase = (phase + dt * 0.2) % total;
-      }
-      layoutCards();
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    window.addEventListener('resize', layoutCards, { passive: true });
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', layoutCards);
-    };
-  }, []);
 
   const handlePrevPoster = () => {
     setPosterIndex((prev) => (prev - 1 + posters.length) % posters.length);
@@ -202,46 +132,39 @@ export default function MobileLobbyApp({
         </button>
       </header>
 
-      {/* 2. HERO MERAH TELKOM ASLI (#CD0B20) + 7-CARD 3D ORBIT — RAPI, RAPAT, PROPORSIONAL */}
+      {/* 2. HERO MERAH TELKOM BERSIH & RINGKAS (RINGAN, TANPA ANIMASI 3D BERAT) */}
       <section
         aria-label="Beranda Utama Mobile"
-        className="relative overflow-hidden bg-[#CD0B20] pt-[74px] pb-5"
+        className="relative overflow-hidden bg-gradient-to-br from-[#B8091C] via-[#CD0B20] to-[#980716] pt-[74px] pb-12"
       >
-        <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
         <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
           <ResilientImage
             src={heroBgImg}
             alt=""
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-center opacity-25"
           />
-          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#CD0B20]/75 via-[#CD0B20]/25 to-transparent" />
-          <div className="absolute inset-0 bg-[#CD0B20]/10" />
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/20 to-transparent" />
         </div>
 
-        {/* Transisi lembut ke latar putih bersih di bawah */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white via-white/80 to-transparent"
-        />
-
-        {/* Judul & Penjelasan Ringkas Simetris + 2 Tombol Proporsional */}
-        <div className="relative z-10 max-w-[356px] mx-auto px-5 text-center">
-          <h1 className="font-display text-[28px] min-[390px]:text-[31px] font-bold tracking-[-0.025em] leading-[1.12] text-white drop-shadow-[0_2px_12px_rgba(95,0,12,0.22)]">
-            Kelola Persuratan
-            <span className="block bg-gradient-to-r from-[#FFF3C4] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
-              Tertib &amp; Terintegrasi.
-            </span>
+        {/* Judul & Penjelasan Ringkas Simetris + 1 Tombol Utama */}
+        <div className="relative z-10 max-w-[360px] mx-auto px-5 text-center">
+          <p className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[10.5px] font-bold tracking-[0.12em] uppercase text-[#FFE082] mb-3">
+            SMK Telkom Purwokerto
+          </p>
+          <h1 className="font-display text-[28px] min-[390px]:text-[30px] font-extrabold tracking-[-0.025em] leading-[1.12] text-white">
+            Layanan Persuratan
+            <span className="block text-[#FFE082]">Cepat &amp; Terintegrasi</span>
           </h1>
 
-          <p className="mt-2.5 text-[13px] leading-[1.55] text-white/92 max-w-[290px] mx-auto text-balance">
-            Portal Tata Usaha untuk Agenda Surat, Disposisi Pimpinan, dan Layanan Tamu.
+          <p className="mt-2.5 text-[13px] leading-[1.5] text-white/90 max-w-[295px] mx-auto text-balance">
+            Ajukan surat resmi, lacak resi, cek syarat ijazah, dan kelola disposisi dari satu pintu.
           </p>
 
-          <div className="mt-4 flex items-center justify-center">
+          <div className="mt-5 flex items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={onGoToPublic || onPrimaryAccess}
-              className="inline-flex items-center gap-2.5 h-10 pl-5 pr-1.5 rounded-full bg-white text-[#CD0B20] text-[12px] font-bold tracking-[0.04em] uppercase whitespace-nowrap shadow-[0_8px_22px_-6px_rgba(70,0,10,0.4)] active:scale-95 transition-transform cursor-pointer"
+              className="inline-flex items-center gap-2 h-11 pl-5 pr-2 rounded-full bg-white text-[#CD0B20] text-[12.5px] font-bold tracking-[0.02em] whitespace-nowrap shadow-[0_10px_24px_-6px_rgba(70,0,10,0.42)] active:scale-95 transition-transform cursor-pointer"
             >
               <span>Mulai Layanan</span>
               <span className="w-7 h-7 rounded-full bg-[#18181B] text-white flex items-center justify-center shrink-0">
@@ -250,243 +173,12 @@ export default function MobileLobbyApp({
             </button>
           </div>
         </div>
-
-        {/* 7-CARD 3D CURVED ORBITAL CAROUSEL — JARAK RAPAT & PRESISI */}
-        <div className="relative z-20 w-full mt-4">
-          <div
-            ref={orbitStageRef}
-            onTouchStart={() => {
-              orbitPausedRef.current = true;
-            }}
-            onTouchEnd={() => {
-              orbitPausedRef.current = false;
-            }}
-            className="relative h-[204px] w-full flex items-start justify-center pt-1.5 overflow-x-clip overflow-y-visible"
-            style={{ perspective: '960px', transformStyle: 'preserve-3d' }}
-          >
-            {/* Kartu 1: Grafik Batang */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[0] = el;
-              }}
-              type="button"
-              onClick={onPrimaryAccess}
-              aria-label="Statistik 7 Unit Sekolah"
-              className="absolute w-[152px] h-[182px] rounded-2xl bg-white border border-zinc-100 shadow-[0_16px_36px_-14px_rgba(45,0,6,0.34)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
-            >
-              <div>
-                <p className="text-[9.5px] font-semibold text-[#CD0B20]">Agenda Keluar</p>
-                <p className="font-display text-[11.5px] font-bold text-zinc-900 leading-snug mt-0.5">
-                  Statistik 7 Unit
-                </p>
-              </div>
-              <div className="flex items-end justify-between gap-1 h-20 pt-2">
-                {heroBarData.map((bar) => (
-                  <div key={bar.code} className="flex-1 flex flex-col items-center gap-0.5 h-full justify-end">
-                    <div
-                      className="w-full rounded-t-sm bg-gradient-to-t from-[#CD0B20] to-red-400/85"
-                      style={{ height: `${bar.height}%` }}
-                    />
-                    <span className="font-mono text-[6.5px] text-zinc-400">{bar.code}</span>
-                  </div>
-                ))}
-              </div>
-            </button>
-
-            {/* Kartu 2: 7 Unit Resmi */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[1] = el;
-              }}
-              type="button"
-              onClick={onPrimaryAccess}
-              aria-label="Standar Penomoran 7 Unit Resmi"
-              className="absolute w-[152px] h-[182px] rounded-2xl bg-white border border-zinc-100 shadow-[0_16px_36px_-14px_rgba(45,0,6,0.34)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
-            >
-              <div>
-                <p className="text-[9.5px] font-medium text-zinc-400">Standar Baku</p>
-                <p className="font-display text-base font-extrabold text-zinc-950 tabular-nums mt-0.5">
-                  7 Unit <span className="text-[11px] font-semibold text-[#CD0B20]">Resmi</span>
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                {[
-                  { name: 'Kesiswaan', code: 'SIS', pct: '82%' },
-                  { name: 'Kurikulum', code: 'KUR', pct: '68%' },
-                  { name: 'Sarpras', code: 'SAR', pct: '56%' },
-                ].map((u) => (
-                  <div key={u.code} className="space-y-0.5">
-                    <div className="flex items-center justify-between text-[9px]">
-                      <span className="font-semibold text-zinc-700">{u.name}</span>
-                      <span className="font-mono text-zinc-400">{u.code}</span>
-                    </div>
-                    <div className="h-1 w-full rounded-full bg-zinc-100 overflow-hidden">
-                      <div className="h-full rounded-full bg-[#CD0B20]" style={{ width: u.pct }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </button>
-
-            {/* Kartu 3: Foto Gerbang */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[2] = el;
-              }}
-              type="button"
-              onClick={onPrimaryAccess}
-              aria-label="Gerbang SMK Telkom Purwokerto"
-              className="absolute w-[152px] h-[182px] rounded-2xl overflow-hidden bg-zinc-900 border-2 border-white shadow-[0_18px_38px_-14px_rgba(45,0,6,0.4)] text-left will-change-transform cursor-pointer"
-            >
-              <ResilientImage
-                src={heroGateImg}
-                alt="Gerbang SMK Telkom Purwokerto"
-                className="w-full h-full object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
-              <div className="absolute inset-x-2 bottom-2 bg-white/95 rounded-xl p-2 grid grid-cols-2 divide-x divide-zinc-200">
-                <div className="pr-1.5">
-                  <p className="text-[8px] text-zinc-500">Agenda</p>
-                  <p className="font-mono text-[10px] font-bold text-zinc-950">Terarsip</p>
-                </div>
-                <div className="pl-1.5">
-                  <p className="text-[8px] text-zinc-500">Format</p>
-                  <p className="font-mono text-[10px] font-bold text-[#CD0B20]">SMKTEL</p>
-                </div>
-              </div>
-            </button>
-
-            {/* Kartu 4: Kurva Tren */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[3] = el;
-              }}
-              type="button"
-              onClick={onPrimaryAccess}
-              aria-label="Ketertiban Nomor Surat Otomatis"
-              className="absolute w-[152px] h-[182px] rounded-2xl bg-white border border-zinc-100 shadow-[0_18px_40px_-14px_rgba(45,0,6,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
-            >
-              <div>
-                <p className="font-display text-[11.5px] font-bold text-zinc-900 leading-snug">
-                  Ketertiban Nomor Surat
-                </p>
-                <p className="font-mono text-[9px] text-[#CD0B20] font-semibold mt-0.5 truncate">
-                  SMKTEL.001/SIS/DOY
-                </p>
-              </div>
-              <div className="relative h-18 w-full">
-                <svg viewBox="0 0 180 80" className="w-full h-full overflow-visible" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="mobileTelkomAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#CD0B20" stopOpacity="0.34" />
-                      <stop offset="100%" stopColor="#CD0B20" stopOpacity="0.02" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M 0 68 C 28 62, 46 44, 72 48 C 98 52, 118 22, 146 26 C 160 28, 170 14, 180 8 L 180 80 L 0 80 Z"
-                    fill="url(#mobileTelkomAreaGrad)"
-                  />
-                  <path
-                    d="M 0 68 C 28 62, 46 44, 72 48 C 98 52, 118 22, 146 26 C 160 28, 170 14, 180 8"
-                    fill="none"
-                    stroke="#CD0B20"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="180" cy="8" r="3.5" fill="#CD0B20" />
-                </svg>
-              </div>
-              <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
-                <span>Anti Ganda</span>
-                <span className="text-zinc-700 font-semibold">Otomatis</span>
-              </div>
-            </button>
-
-            {/* Kartu 5: Obsidian TS */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[4] = el;
-              }}
-              type="button"
-              onClick={onPrimaryAccess}
-              aria-label="Sistem Persuratan Terpadu"
-              className="absolute w-[152px] h-[182px] rounded-2xl bg-[#111113] border border-white/15 shadow-[0_18px_38px_-14px_rgba(0,0,0,0.45)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
-            >
-              <div className="w-6 h-6 rounded-md bg-[#CD0B20] text-white flex items-center justify-center font-display text-[10px] font-extrabold">
-                TS
-              </div>
-              <p className="font-display text-[11.5px] leading-[1.35] font-medium text-zinc-400">
-                <span className="text-white font-bold">Sistem</span> memadukan{' '}
-                <span className="text-white font-semibold">Agenda</span>,{' '}
-                <span className="text-white font-semibold">Disposisi</span> &amp;{' '}
-                <span className="text-red-400 font-semibold">Arsip Cloud</span>.
-              </p>
-              <span className="font-mono text-[9px] text-zinc-500">Tata Usaha · PWT</span>
-            </button>
-
-            {/* Kartu 6: Disposisi & Scan */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[5] = el;
-              }}
-              type="button"
-              onClick={onPrimaryAccess}
-              aria-label="Disposisi dan Scan PDF"
-              className="absolute w-[152px] h-[182px] rounded-2xl bg-[#CD0B20]/90 backdrop-blur-md border border-white/40 shadow-[0_16px_36px_-14px_rgba(45,0,6,0.38)] p-3.5 flex flex-col items-center justify-center text-center gap-2.5 will-change-transform cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-full bg-white text-[#CD0B20] shadow-sm flex items-center justify-center">
-                <FileCheck2 className="w-4.5 h-4.5" aria-hidden="true" />
-              </div>
-              <div className="space-y-0.5">
-                <p className="font-display text-xs font-bold text-white leading-tight">
-                  Disposisi &amp; Scan
-                </p>
-                <p className="text-[10px] text-white/90 leading-snug">
-                  Instruksi pimpinan &amp; PDF
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 text-[9px] font-mono text-white/95">
-                <Paperclip className="w-2.5 h-2.5" aria-hidden="true" />
-                <span>PDF / Foto</span>
-              </span>
-            </button>
-
-            {/* Kartu 7: Booking Jadwal */}
-            <button
-              ref={(el) => {
-                orbitCardRefs.current[6] = el;
-              }}
-              type="button"
-              onClick={onGoToPublic || onPrimaryAccess}
-              aria-label="Booking Jadwal Anti Bentrok"
-              className="absolute w-[152px] h-[182px] rounded-2xl bg-white border border-zinc-100 shadow-[0_16px_36px_-14px_rgba(45,0,6,0.34)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="text-[9.5px] font-semibold text-[#CD0B20]">Booking Jadwal</span>
-                <CalendarDays className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />
-              </div>
-              <div className="space-y-1">
-                <div className="p-1.5 rounded-lg bg-zinc-50 border border-zinc-200/80">
-                  <p className="text-[9.5px] font-bold text-zinc-900 truncate">Lapangan Utama</p>
-                  <p className="font-mono text-[8px] text-zinc-500">08 Jan · Disetujui</p>
-                </div>
-                <div className="p-1.5 rounded-lg bg-amber-50/70 border border-amber-200/70">
-                  <p className="text-[9.5px] font-semibold text-amber-900 truncate">Antrian #1</p>
-                  <p className="font-mono text-[8px] text-amber-700">Naik Otomatis</p>
-                </div>
-              </div>
-              <p className="font-display text-sm font-extrabold text-zinc-950 leading-none">
-                Anti Bentrok
-              </p>
-            </button>
-          </div>
-        </div>
       </section>
 
-      {/* 3. KONTEN BERANDA GAYA APLIKASI MOBILE — PENATAAN RAPI, BEDA DARI DESKTOP */}
-      <main className="flex-1 bg-white">
-        {/* A. AKSES LAYANAN UTAMA + STRIP PANDUAN RINGKAS (TANPA JUDUL HERO GANDA) */}
-        <section aria-label="Akses Layanan Utama" className="px-4 pt-2 pb-9 space-y-3.5">
+      {/* 3. KONTEN BERANDA GAYA APLIKASI MOBILE — BERSIH, SIMPLE, LANGSUNG KE INTI */}
+      <main className="flex-1 bg-white -mt-5 relative z-20 rounded-t-[24px] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)]">
+        {/* A. AKSES LAYANAN UTAMA */}
+        <section aria-label="Akses Layanan Utama" className="px-4 pt-5 pb-8 space-y-3.5">
           <div className="flex items-center justify-between px-0.5">
             <h2 className="font-display text-[15px] font-bold text-zinc-950 tracking-tight">
               Akses Layanan
@@ -969,12 +661,12 @@ export default function MobileLobbyApp({
         </footer>
       </main>
 
-      {/* 4. BOTTOM NAV BAR TAJAM & SEJAJAR PRESISI (TANPA GLOW MERAH NGEBLUR) */}
+      {/* 4. BOTTOM NAV BAR KACA TAJAM & SELALU TERSEDIA */}
       <nav
         aria-label="Navigasi Utama Aplikasi Mobile"
-        className="fixed inset-x-0 bottom-0 z-40 bg-white border-t border-zinc-200 shadow-[0_-4px_16px_-8px_rgba(15,23,42,0.1)] pb-safe overflow-visible"
+        className="fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
       >
-        <div className="grid grid-cols-5 h-[60px] max-w-md mx-auto px-1 items-end overflow-visible">
+        <div className="grid grid-cols-5 h-[62px] max-w-md mx-auto px-1.5 items-end overflow-visible">
           <button
             type="button"
             onClick={() => {

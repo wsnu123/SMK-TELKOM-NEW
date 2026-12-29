@@ -6,8 +6,11 @@ import {
   BookOpen,
   Eye,
   EyeOff,
+  FileText,
+  Home,
   Loader2,
   Lock,
+  LogIn,
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -412,12 +415,55 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           </main>
 
           {/* Footer Bawah */}
-          <footer className="mt-6 lg:mt-0 flex items-center justify-center sm:justify-between gap-4 text-xs text-zinc-400">
+          <footer className="mt-6 lg:mt-0 pb-20 lg:pb-0 flex items-center justify-center sm:justify-between gap-4 text-xs text-zinc-400">
             <span>© 2026 SMK Telkom Purwokerto</span>
             <span className="hidden sm:inline">Tata Usaha &amp; Persuratan</span>
           </footer>
         </div>
       </div>
+
+      {/* Bottom Navigation Bar Selalu Ada di Mobile */}
+      <nav
+        aria-label="Navigasi Cepat Login Mobile"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
+      >
+        <div className="grid grid-cols-3 h-[62px] max-w-md mx-auto px-3 items-end overflow-visible">
+          <button
+            type="button"
+            onClick={onGoToPublic || onBackToLobby}
+            className="h-full flex flex-col items-center justify-end pb-2 gap-1 text-zinc-500 hover:text-zinc-900 cursor-pointer select-none"
+          >
+            <span className="inline-flex items-center justify-center w-9 h-7 rounded-xl">
+              <FileText className="w-[19px] h-[19px]" aria-hidden="true" />
+            </span>
+            <span className="text-[10.5px] font-medium leading-none">Layanan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToLobby}
+            aria-label="Kembali ke Beranda"
+            className="relative h-full flex flex-col items-center justify-end pb-2 group cursor-pointer select-none"
+          >
+            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-[52px] h-[52px] rounded-[17px] bg-gradient-to-br from-[#18181B] to-[#09090B] group-hover:from-[#CD0B20] group-hover:to-[#A8091A] border-[3.5px] border-white shadow-[0_8px_18px_-4px_rgba(15,23,42,0.3)] flex items-center justify-center transition-all">
+              <Home className="w-5 h-5 text-[#FFE082] group-hover:text-white stroke-[2.2]" aria-hidden="true" />
+            </span>
+            <span className="text-[10.5px] font-bold text-zinc-900 leading-none">Beranda</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-current="page"
+            className="h-full flex flex-col items-center justify-end pb-2 gap-1 text-[#CD0B20] cursor-pointer select-none"
+          >
+            <span className="inline-flex items-center justify-center w-9 h-7 rounded-xl bg-red-50">
+              <LogIn className="w-[19px] h-[19px] stroke-[2.3]" aria-hidden="true" />
+            </span>
+            <span className="text-[10.5px] font-bold leading-none">Masuk</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }
