@@ -93,6 +93,7 @@ export function isKepalaTuAccount(user) {
 
 export function isPustakawanAccount(user) {
   if (!user) return false;
+  if (String(user.role || "").trim() === "Pustakawan") return true;
   const nipKey = String(user.nip || "").trim().toLowerCase();
   return nipKey === PUSTAKAWAN_CONFIG.nip.toLowerCase();
 }

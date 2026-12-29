@@ -1463,6 +1463,10 @@ export function applyPrintLayoutEnhancements(
       /@page\s*\{\s*margin:\s*0;\s*\}/i,
       `@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: 0; }`
     );
+    out = out.replace(
+      /@page\s*\{\s*size:\s*A4\s+portrait;/i,
+      `@page { size: ${paper.widthMm}mm ${paper.heightMm}mm;`
+    );
   }
   // Sync preview sheet canvas dimensions with selected paper
   out = out.replace(

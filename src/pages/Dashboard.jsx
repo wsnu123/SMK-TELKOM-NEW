@@ -81,8 +81,29 @@ const SWR_DYNAMIC_KEYS = [
   'pegawai',
 ];
 
+function listFingerprint(list) {
+  if (!Array.isArray(list)) return '';
+  const len = list.length;
+  if (len === 0) return '0';
+  let acc = `${len}`;
+  for (let i = 0; i < len; i += 1) {
+    const r = list[i];
+    if (!r) continue;
+    acc += `|${r.id ?? r.kode_tiket ?? i}:${r.updated_at ?? r.created_at ?? ''}:${r.status_surat ?? r.status ?? r.nip ?? ''}:${r.aktif ?? ''}`;
+  }
+  return acc;
+}
+
 function updateListIfChanged(setter, nextList) {
-  setter((prev) => (JSON.stringify(prev) === JSON.stringify(nextList) ? prev : nextList));
+  setter((prev) => {
+    if (prev === nextList) return prev;
+    if (Array.isArray(prev) && Array.isArray(nextList) && prev.length === nextList.length) {
+      if (listFingerprint(prev) === listFingerprint(nextList)) {
+        return prev;
+      }
+    }
+    return nextList;
+  });
 }
 
 function DashboardViewFallback() {
@@ -548,15 +569,21 @@ export default function Dashboard({
           );
         }
         if (!data?.collections) return;
-        // Jika ada mutasi (hapus/tambah/edit) saat request bootstrap masih berjalan, abaikan snapshot lama agar item yang baru dihapus tidak muncul lagi
-        if (mutationEpochRef.current !== startEpoch) return;
+        // Jika ada mutasi (hapus/tambah/edit) saat request bootstrap masih berjalan, jadwalkan resync singkat alih-alih membuang seluruh data
+        if (mutationEpochRef.current !== startEpoch) {
+          window.setTimeout(() => {
+            if (!syncInFlightRef.current) {
+              syncLiveServerData({ silent: true, scope, fresh: false });
+            }
+          }, 800);
+          return;
+        }
         Object.entries(data.collections).forEach(([col, rows]) => {
           applyCollectionRows(col, rows);
         });
         const now = Date.now();
         if (scope === 'all' || scope === 'dynamic') lastDynamicSyncRef.current = now;
         if (scope === 'all' || scope === 'directory') lastDirectorySyncRef.current = now;
-        persistSwrCache(data.collections);
       } catch (err) {
         if (!silent) {
           console.error('Gagal memuat data server:', err);
@@ -627,11 +654,39 @@ export default function Dashboard({
 
     (async () => {
       try {
-        await syncLiveServerData({ silent: hydratedFromCache, scope: 'all', fresh: true });
+        if (hydratedFromCache) {
+          // Cache sudah tampil 0ms -> tarik data dinamis kilat dahulu, direktori di latar belakang
+          await syncLiveServerData({ silent: true, scope: 'dynamic', fresh: true });
+          if (active) {
+            syncLiveServerData({ silent: true, scope: 'directory', fresh: false });
+          }
+        } else {
+          await syncLiveServerData({ silent: false, scope: 'all', fresh: false });
+        }
       } finally {
         if (active) setLoading(false);
       }
     })();
+
+    // Prefetch modul sidebar saat browser idle agar klik menu pindah instan < 0.05 detik
+    const prefetchViews = () => {
+      import('../components/AgendaSuratView');
+      import('../components/RekapitulasiView');
+      import('../components/KelolaSyaratKelulusanPanel');
+      import('../components/PerjanjianKerjaView');
+      import('../components/DataGuruView');
+      import('../components/DataSiswaView');
+      import('../components/KelolaAdminView');
+      import('../components/DisposisiView');
+      import('../components/SuratModal');
+      import('../components/PrintPreviewModal');
+    };
+    let idleTimerId = null;
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      idleTimerId = window.requestIdleCallback(prefetchViews, { timeout: 1500 });
+    } else if (typeof window !== 'undefined') {
+      idleTimerId = window.setTimeout(prefetchViews, 400);
+    }
 
     const unsubscribeSse = subscribeServerSyncEvents(async ({ collection: col }) => {
       if (!active || !col) return;
@@ -662,6 +717,13 @@ export default function Dashboard({
 
     return () => {
       active = false;
+      if (idleTimerId !== null && typeof window !== 'undefined') {
+        if ('cancelIdleCallback' in window) {
+          window.cancelIdleCallback(idleTimerId);
+        } else {
+          window.clearTimeout(idleTimerId);
+        }
+      }
       unsubscribeSse();
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -687,22 +749,28 @@ export default function Dashboard({
     return undefined;
   }, [activeView, user?.nip, syncLiveServerData]);
 
-  // Sinkronisasi otomatis sessionStorage SWR setiap kali daftar lokal berubah (0ms, tidak pernah memunculkan data terhapus saat refresh)
+  // Sinkronisasi otomatis sessionStorage SWR (debounced 250ms agar main-thread tetap 60fps & mencakup direktori)
   useEffect(() => {
-    if (loading || !user?.nip) return;
-    persistSwrCache({
-      surat_masuk: suratMasukList,
-      surat_keluar: suratKeluarList,
-      pengantar_lomba: pengantarLombaList,
-      dispen_siswa: dispenSiswaList,
-      permohonan_tamu: guestTickets,
-      sertifikat_guru: sertifikatList,
-      disposisi: disposisiList,
-      booking_fasilitas: bookingList,
-      rekap_arsip: rekapArsipList,
-      syarat_kelulusan: syaratKelulusanList,
-      perjanjian_kerja: perjanjianKerjaList,
-    });
+    if (loading || !user?.nip) return undefined;
+    const timer = window.setTimeout(() => {
+      persistSwrCache({
+        surat_masuk: suratMasukList,
+        surat_keluar: suratKeluarList,
+        pengantar_lomba: pengantarLombaList,
+        dispen_siswa: dispenSiswaList,
+        permohonan_tamu: guestTickets,
+        sertifikat_guru: sertifikatList,
+        disposisi: disposisiList,
+        booking_fasilitas: bookingList,
+        rekap_arsip: rekapArsipList,
+        syarat_kelulusan: syaratKelulusanList,
+        perjanjian_kerja: perjanjianKerjaList,
+        data_siswa: dataSiswaList,
+        data_guru: dataGuruList,
+        pegawai: adminList,
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [
     loading,
     user?.nip,
@@ -718,6 +786,9 @@ export default function Dashboard({
     rekapArsipList,
     syaratKelulusanList,
     perjanjianKerjaList,
+    dataSiswaList,
+    dataGuruList,
+    adminList,
   ]);
 
   const handleDeleteRekapArsip = useCallback(
@@ -838,8 +909,8 @@ export default function Dashboard({
     const allItems = [
       { id: 'ALL', name: 'Semua Unit', code: 'ALL', count: totalCount, highlighted: true },
       ...UNIT_OPTIONS.map((unit) => {
-        const [name, code] = unit.split('/');
-        return { id: unit, name, code, count: countsMap[unit] || 0, highlighted: false };
+        const [name, code = ''] = String(unit || '').split('/');
+        return { id: unit, name: name || unit, code: code || name || '', count: countsMap[unit] || 0, highlighted: false };
       }),
     ];
 
@@ -847,7 +918,8 @@ export default function Dashboard({
     if (!q) return allItems;
     return allItems.filter(
       (folder) =>
-        folder.name.toLowerCase().includes(q) || folder.code.toLowerCase().includes(q)
+        String(folder.name || '').toLowerCase().includes(q) ||
+        String(folder.code || '').toLowerCase().includes(q)
     );
   }, [
     dashboardBookTab,
@@ -2128,7 +2200,7 @@ export default function Dashboard({
       if (!silent) {
         showToast('error', error?.message || 'Gagal menyimpan data syarat kelulusan.');
       }
-      return null;
+      throw error;
     }
   };
 
@@ -2405,10 +2477,9 @@ export default function Dashboard({
       created_by: user?.nip || '123456',
     };
 
-    const [savedTicket, savedKeluar] = await Promise.all([
-      createCollectionItem('permohonan_tamu', newTicketPayload),
-      createCollectionItem('surat_keluar', autoKeluarPayload),
-    ]);
+    // Simpan berurutan agar tidak terjadi race condition pada penulisan rekap_arsip di Cloud DB
+    const savedTicket = await createCollectionItem('permohonan_tamu', newTicketPayload);
+    const savedKeluar = await createCollectionItem('surat_keluar', autoKeluarPayload);
 
     if (savedKeluar) {
       setSuratKeluarList((prev) => sortSuratList([savedKeluar, ...prev]));
@@ -2417,9 +2488,10 @@ export default function Dashboard({
       setGuestTickets((prev) => [savedTicket, ...prev]);
     }
 
+    const issuedNomor = savedKeluar?.nomor_surat || (canManageCrud ? nomorOtomatisGuru : 'Menunggu Penomoran TU');
     showToast(
       'success',
-      `Pengajuan "${newTicketPayload.jenis_layanan}" tersimpan & otomatis masuk ke Agenda Keluar (${nomorOtomatisGuru}) · Resi: ${kodeTiket}`
+      `Pengajuan "${newTicketPayload.jenis_layanan}" tersimpan & masuk ke Agenda Keluar (${issuedNomor}) · Resi: ${kodeTiket}`
     );
     return savedTicket || newTicketPayload;
   };

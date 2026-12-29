@@ -8,12 +8,54 @@ import {
 import { DEMO_STORAGE_KEYS, isFirebaseConfigured } from '../firebase';
 
 const AuthContext = createContext(null);
+const UI_SESSION_CACHE_KEY = 'smktel_ui_session_v1';
+
+function readCachedUiSession() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(UI_SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.nip && parsed.isAdmin) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedUiSession(userObj) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userObj && userObj.nip) {
+      window.sessionStorage.setItem(
+        UI_SESSION_CACHE_KEY,
+        JSON.stringify({
+          uid: userObj.uid || '',
+          nip: userObj.nip,
+          nama: userObj.nama || '',
+          unit: userObj.unit || '',
+          email: userObj.email || '',
+          role: userObj.role || '',
+          jabatan: userObj.jabatan || '',
+          isAdmin: Boolean(userObj.isAdmin),
+          mode: userObj.mode || 'server',
+        })
+      );
+    } else {
+      window.sessionStorage.removeItem(UI_SESSION_CACHE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState(() => readCachedUiSession());
+  const [authReady, setAuthReady] = useState(() => Boolean(readCachedUiSession()));
 
-  // Verifikasi sesi HttpOnly cookie dari server saat aplikasi dimuat (tetap aktif setelah refresh)
+  // Verifikasi sesi HttpOnly cookie dari server secara paralel di latar belakang (0ms hidrasi saat refresh)
   useEffect(() => {
     let active = true;
 
@@ -30,12 +72,14 @@ export function AuthProvider({ children }) {
         if (!active) return;
         if (res?.authenticated && res?.user) {
           setUser(res.user);
+          writeCachedUiSession(res.user);
         } else {
           setUser(null);
+          writeCachedUiSession(null);
         }
       } catch (err) {
         console.warn('Gagal memeriksa sesi server:', err);
-        if (active) setUser(null);
+        if (active && !readCachedUiSession()) setUser(null);
       } finally {
         if (active) setAuthReady(true);
       }
@@ -61,6 +105,7 @@ export function AuthProvider({ children }) {
       const result = await loginWithServerNip(cleanNip, cleanPassword);
       if (result.success && result.user) {
         setUser(result.user);
+        writeCachedUiSession(result.user);
         return { success: true, user: result.user };
       }
       return {
@@ -117,6 +162,7 @@ export function AuthProvider({ children }) {
       } catch {
         // Abaikan
       }
+      writeCachedUiSession(null);
       setUser(null);
     }
   };

@@ -209,6 +209,8 @@ export default function KelolaAdminView({
     setBusyId(acc.id);
     try {
       await onToggleActive(acc);
+    } catch {
+      // Toast error ditangani oleh Dashboard
     } finally {
       setBusyId(null);
     }
@@ -219,6 +221,8 @@ export default function KelolaAdminView({
     try {
       await onDeleteAdmin(acc);
       setConfirmDeleteId(null);
+    } catch {
+      // Toast error ditangani oleh Dashboard
     } finally {
       setBusyId(null);
     }

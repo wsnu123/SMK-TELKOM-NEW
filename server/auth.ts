@@ -225,6 +225,13 @@ export function toSessionUser(record: StoredRecord): SessionUser {
   };
 }
 
+export function hasValidSessionCookie(req: Request): boolean {
+  const cookies = parseCookies(req.headers.cookie);
+  const rawToken = cookies[SESSION_COOKIE_NAME];
+  if (!rawToken) return false;
+  return Boolean(verifySessionToken(rawToken));
+}
+
 export function resolveSessionUser(req: Request): SessionUser | null {
   const cookies = parseCookies(req.headers.cookie);
   const rawToken = cookies[SESSION_COOKIE_NAME];
@@ -292,7 +299,11 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
 }
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 5000 })
+  if (!hasValidSessionCookie(req)) {
+    res.status(401).json({ error: 'Sesi login telah berakhir. Silakan masuk kembali.' });
+    return;
+  }
+  syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 45000 })
     .catch((err) => console.warn('Sync pegawai pada requireAuth gagal:', err))
     .finally(() => {
       try {

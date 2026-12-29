@@ -8,10 +8,15 @@ import {
   parseLocationPath,
 } from './utils/router';
 
-const Lobby = lazy(() => import('./pages/Lobby'));
-const Login = lazy(() => import('./pages/Login'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const PublicPortal = lazy(() => import('./pages/PublicPortal'));
+const loadLobby = () => import('./pages/Lobby');
+const loadLogin = () => import('./pages/Login');
+const loadDashboard = () => import('./pages/Dashboard');
+const loadPublicPortal = () => import('./pages/PublicPortal');
+
+const Lobby = lazy(loadLobby);
+const Login = lazy(loadLogin);
+const Dashboard = lazy(loadDashboard);
+const PublicPortal = lazy(loadPublicPortal);
 
 function PageFallback() {
   return (
@@ -61,6 +66,25 @@ function AppShell() {
     []
   );
 
+  // Prefetch chunk halaman utama secara senyap saat idle agar perpindahan antar halaman 0.05 detik tanpa jeda
+  useEffect(() => {
+    if (locationState.page === 'dashboard') {
+      loadDashboard();
+    }
+    const prefetchAll = () => {
+      loadLobby();
+      loadLogin();
+      loadPublicPortal();
+      if (isAuthorizedAdmin) loadDashboard();
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetchAll, { timeout: 1200 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(prefetchAll, 300);
+    return () => window.clearTimeout(timer);
+  }, [locationState.page, isAuthorizedAdmin]);
+
   // Jaga akses route berdasarkan status autentikasi server
   useEffect(() => {
     if (!authReady) return;
@@ -71,7 +95,8 @@ function AppShell() {
     }
   }, [isAuthorizedAdmin, authReady, locationState.page, navigate]);
 
-  if (!authReady) {
+  // Jangan pernah memblokir Beranda / Portal Layanan Tamu / Login dengan spinner auth!
+  if (!authReady && locationState.page === 'dashboard' && !isAuthorizedAdmin) {
     return (
       <div className="min-h-screen bg-[#F3F4F6] flex flex-col items-center justify-center gap-3 text-gray-600">
         <Loader2 className="w-7 h-7 animate-spin text-[#CD0B20]" aria-hidden="true" />

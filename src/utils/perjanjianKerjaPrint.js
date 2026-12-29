@@ -191,7 +191,7 @@ function renderKopHeaderSection({
     const kopSrc = kopDataUrl || '/kop-surat-smktelkom.png';
     return `
       <div class="kop-digital-wrap">
-        <img src="${escapeHtml(kopSrc)}" alt="Kop Surat Resmi SMK Telkom Purwokerto" class="kop-digital-img" />
+        <img src="${escapeHtml(kopSrc)}" width="660" alt="Kop Surat Resmi SMK Telkom Purwokerto" class="kop-digital-img" />
       </div>
     `;
   }
@@ -295,8 +295,8 @@ const SHARED_PRINT_CSS = `
       color: #71717a;
     }
     .kop-digital-wrap {
-      margin: -15mm -18mm 8px -18mm;
-      width: calc(100% + 36mm);
+      margin: 0 0 8px 0;
+      width: 100%;
       line-height: 0;
     }
     .kop-digital-img {
@@ -410,10 +410,15 @@ const SHARED_PRINT_CSS = `
         padding: 15mm 18mm;
         box-shadow: 0 4px 20px rgba(0,0,0,0.08);
       }
+      .kop-digital-wrap {
+        margin: -15mm -18mm 8px -18mm;
+        width: calc(100% + 36mm);
+      }
       .doc-print-shell > tfoot > tr > td.doc-foot-spacer { height: 0; }
     }
     @media print {
       .kop-guide-box { display: none !important; }
+      .kop-digital-wrap { margin: 0 0 8px 0 !important; width: 100% !important; }
       .paraf-screen-preview { display: none !important; }
       .paraf-fixed-footer {
         display: block !important;

@@ -6,6 +6,7 @@ import {
   checkLoginRateLimit,
   clearSessionCookie,
   csrfProtection,
+  hasValidSessionCookie,
   hashPasswordScrypt,
   isServerCrudAdmin,
   isServerKepsek,
@@ -575,9 +576,13 @@ export function createApiRouter() {
   router.get(
     '/auth/me',
     asyncRoute(async (req: Request, res: Response) => {
-      await syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 15000 });
-      const user = resolveSessionUser(req);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      if (!hasValidSessionCookie(req)) {
+        res.json({ authenticated: false, user: null });
+        return;
+      }
+      await syncCollectionsFromCloud(['pegawai'], { maxAgeMs: 30000 });
+      const user = resolveSessionUser(req);
       res.json({ authenticated: Boolean(user), user });
     })
   );
@@ -1595,6 +1600,9 @@ ATURAN KETAT:
         }
 
         await flushCollectionsToCloud(colsToFlush);
+        if (nipChanged && prevNip.toLowerCase() === String(user.nip || '').trim().toLowerCase()) {
+          setSessionCookie(req, res, nextNip);
+        }
         res.json({ item: stripSecretFields(saved), passwordAutoSynced });
         return;
       }
@@ -1778,6 +1786,15 @@ ATURAN KETAT:
 
       const saved = upsertRecord(col, updated);
       await flushCollectionsToCloud(colsToFlush);
+      if (
+        col === 'data_guru' &&
+        pegawaiLoginSynced &&
+        String(existing.nip || '').trim().toLowerCase() === String(user.nip || '').trim().toLowerCase() &&
+        String(updated.nip || '').trim() &&
+        String(updated.nip || '').trim().toLowerCase() !== String(existing.nip || '').trim().toLowerCase()
+      ) {
+        setSessionCookie(req, res, String(updated.nip || '').trim());
+      }
       res.json({ item: saved, pegawaiLoginSynced });
     })
   );

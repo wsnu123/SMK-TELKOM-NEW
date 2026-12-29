@@ -262,8 +262,10 @@ export default function PublicPortal({
   }, []);
 
   useEffect(() => {
-    loadPublicSchedule();
-  }, [loadPublicSchedule]);
+    if (activeTab === 'tamu') {
+      loadPublicSchedule();
+    }
+  }, [activeTab, loadPublicSchedule]);
 
   const filteredSchedule = useMemo(() => {
     if (scheduleFacilityFilter === 'ALL') return publicSchedule;

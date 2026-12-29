@@ -120,6 +120,7 @@ export default function DataGuruView({
   const [editingItem, setEditingItem] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_GURU_FORM);
   const [showLoginPwd, setShowLoginPwd] = useState(false);
 
@@ -241,6 +242,8 @@ export default function DataGuruView({
       ...(cleanLoginPassword ? { login_password: cleanLoginPassword } : {}),
     };
 
+    if (saving) return;
+    setSaving(true);
     try {
       if (editingItem) {
         await onUpdateGuru(editingItem, payload);
@@ -248,8 +251,10 @@ export default function DataGuruView({
         await onCreateGuru(payload);
       }
       setModalOpen(false);
-    } catch {
-      // Keep modal open so user does not lose edits on error
+    } catch (err) {
+      setFormError(err?.message || 'Gagal menyimpan data guru. Silakan coba lagi.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -559,7 +564,7 @@ export default function DataGuruView({
                         <button
                           type="button"
                           onClick={() => {
-                            onDeleteGuru(guru);
+                            Promise.resolve(onDeleteGuru(guru)).catch(() => {});
                             setConfirmDeleteId(null);
                           }}
                           className="h-8 px-3 text-xs font-bold text-white bg-[#CD0B20] rounded-lg active:scale-95"
@@ -707,7 +712,7 @@ export default function DataGuruView({
                           <button
                             type="button"
                             onClick={() => {
-                              onDeleteGuru(guru);
+                              Promise.resolve(onDeleteGuru(guru)).catch(() => {});
                               setConfirmDeleteId(null);
                             }}
                             className="px-2 py-1 text-[10px] font-semibold text-white bg-[#CD0B20] rounded-md"
@@ -1357,9 +1362,10 @@ export default function DataGuruView({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg"
+                  disabled={saving}
+                  className="h-9 px-4 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg disabled:opacity-60"
                 >
-                  {editingItem ? 'Simpan Perubahan' : 'Tambah Data Guru'}
+                  {saving ? 'Menyimpan...' : editingItem ? 'Simpan Perubahan' : 'Tambah Data Guru'}
                 </button>
               </div>
             </form>

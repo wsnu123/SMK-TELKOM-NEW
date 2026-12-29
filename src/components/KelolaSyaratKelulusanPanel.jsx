@@ -141,6 +141,7 @@ export default function KelolaSyaratKelulusanPanel({
   // Modal edit / tambah siswa-alumni
   const [editingRow, setEditingRow] = useState(null);
   const [savingRow, setSavingRow] = useState(false);
+  const [editRowError, setEditRowError] = useState('');
 
   // Modal upload data tagihan (Tab 1: Semua Format PNG/JPG/PDF/Excel/Word/CSV, Tab 2: Import Tabel Massal)
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -417,7 +418,7 @@ export default function KelolaSyaratKelulusanPanel({
     setSavingConfig(true);
     setConfigSavedNotice(false);
     try {
-      await onSaveSyaratRecord({
+      const saved = await onSaveSyaratRecord({
         ...tracerConfig,
         id: 'settings-tracer-study',
         record_type: 'config',
@@ -425,14 +426,19 @@ export default function KelolaSyaratKelulusanPanel({
         tracer_study_catatan: tracerCatatan.trim(),
         updated_at: new Date().toISOString(),
       });
-      setConfigSavedNotice(true);
-      window.setTimeout(() => setConfigSavedNotice(false), 3000);
+      if (saved) {
+        setConfigSavedNotice(true);
+        window.setTimeout(() => setConfigSavedNotice(false), 3000);
+      }
+    } catch {
+      // Toast error sudah ditampilkan oleh Dashboard
     } finally {
       setSavingConfig(false);
     }
   };
 
   const openEditModal = (row) => {
+    setEditRowError('');
     setEditingRow({
       ...row,
       petugas_perpustakaan:
@@ -442,6 +448,7 @@ export default function KelolaSyaratKelulusanPanel({
   };
 
   const openAddManualModal = () => {
+    setEditRowError('');
     setEditingRow({
       id: `kelulusan-manual-${Date.now()}`,
       isNew: true,
@@ -552,14 +559,42 @@ export default function KelolaSyaratKelulusanPanel({
     setExtractingAi(true);
     setUploadErrorMsg('');
     try {
-      const dataBase64 = await fileToBase64Pure(pickedFile);
-      const mimeType =
+      let dataBase64 = '';
+      let mimeType =
         pickedFile.type ||
         (isPdfFileMeta(pickedFile.name)
           ? 'application/pdf'
           : pickedFile.name.toLowerCase().endsWith('.png')
           ? 'image/png'
           : 'image/jpeg');
+
+      // Kompres gambar besar (> 2.2 MB) via canvas agar tidak terkena batas body 4.5 MB Vercel
+      if (isImageFileMeta(pickedFile.name, pickedFile.type) && pickedFile.size > 2.2 * 1024 * 1024) {
+        const imgUrl = URL.createObjectURL(pickedFile);
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = imgUrl;
+          });
+          const maxDim = 2000;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.84);
+          dataBase64 = compressedDataUrl.split(',')[1] || '';
+          mimeType = 'image/jpeg';
+        } finally {
+          URL.revokeObjectURL(imgUrl);
+        }
+      } else {
+        dataBase64 = await fileToBase64Pure(pickedFile);
+      }
+
       const result = await extractTagihanFromMedia({
         dataBase64,
         mimeType,
@@ -686,15 +721,22 @@ export default function KelolaSyaratKelulusanPanel({
   const handleSaveEditingRow = async (e) => {
     e.preventDefault();
     if (!editingRow || !canCrud || !onSaveSyaratRecord) return;
-    if (!String(editingRow.nama || '').trim()) return;
-    if (!normalizeIdKey(editingRow.nisn) && !normalizeIdKey(editingRow.nis)) return;
+    setEditRowError('');
+    if (!String(editingRow.nama || '').trim()) {
+      setEditRowError('Nama lengkap siswa wajib diisi.');
+      return;
+    }
+    if (!normalizeIdKey(editingRow.nisn) && !normalizeIdKey(editingRow.nis)) {
+      setEditRowError('Minimal isi NIS atau NISN siswa.');
+      return;
+    }
 
     setSavingRow(true);
     try {
       const cleanKey = normalizeIdKey(editingRow.nis || editingRow.nisn);
       const recordId =
         editingRow.isNew && cleanKey ? `kelulusan-${cleanKey}` : editingRow.id;
-      await onSaveSyaratRecord({
+      const saved = await onSaveSyaratRecord({
         id: recordId,
         record_type: 'student',
         nama: String(editingRow.nama || '').trim(),
@@ -723,7 +765,11 @@ export default function KelolaSyaratKelulusanPanel({
         petugas_tracer_study: String(editingRow.petugas_tracer_study || '').trim(),
         updated_at: new Date().toISOString(),
       });
-      setEditingRow(null);
+      if (saved) {
+        setEditingRow(null);
+      }
+    } catch (err) {
+      setEditRowError(err?.message || 'Gagal menyimpan perubahan data tagihan. Coba lagi.');
     } finally {
       setSavingRow(false);
     }
@@ -1430,6 +1476,14 @@ export default function KelolaSyaratKelulusanPanel({
               onSubmit={handleSaveEditingRow}
               className="overflow-y-auto p-6 space-y-5"
             >
+              {editRowError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#CD0B20] font-medium"
+                >
+                  {editRowError}
+                </div>
+              )}
               <datalist id="kelola-petugas-datalist">
                 {(pegawaiList || [])
                   .filter((p) => p?.nama)

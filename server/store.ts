@@ -383,14 +383,23 @@ export async function saveUploadToPostgres(
 export async function readUploadFromPostgres(
   filename: string
 ): Promise<{ mime: string; body: Buffer } | null> {
-  await ensurePostgresSchema();
   const sql = getNeonSql();
-  const rows = (await sql`
-    SELECT mime, data_base64
-    FROM smktel_uploads
-    WHERE filename = ${filename}
-    LIMIT 1
-  `) as Array<{ mime: string; data_base64: string }>;
+  let rows: Array<{ mime: string; data_base64: string }>;
+  try {
+    rows = (await sql`
+      SELECT mime, data_base64
+      FROM smktel_uploads
+      WHERE filename = ${filename}
+      LIMIT 1
+    `) as Array<{ mime: string; data_base64: string }>;
+  } catch (err) {
+    const code = String((err as { code?: string })?.code || '');
+    if (code === '42P01') {
+      await ensurePostgresSchema();
+      return null;
+    }
+    throw err;
+  }
   const row = rows?.[0];
   if (!row || !row.data_base64) return null;
   return {
@@ -399,33 +408,56 @@ export async function readUploadFromPostgres(
   };
 }
 
+const inFlightBatchReads = new Map<string, Promise<Map<CollectionName, StoredRecord[] | null>>>();
+
 async function readCollectionsFromPostgres(
   names: CollectionName[]
 ): Promise<Map<CollectionName, StoredRecord[] | null>> {
-  const out = new Map<CollectionName, StoredRecord[] | null>();
-  await ensurePostgresSchema();
-  const sql = getNeonSql();
-  const rows = (await sql`
-    SELECT name, payload
-    FROM smktel_collections
-    WHERE name = ANY(${names})
-  `) as Array<{ name: string; payload: unknown }>;
-  const found = new Map<string, StoredRecord[] | null>();
-  for (const row of rows) {
-    let parsed = row.payload;
-    if (typeof parsed === 'string') {
-      try {
-        parsed = JSON.parse(parsed);
-      } catch {
-        parsed = null;
+  const key = `pg:${[...names].sort().join(',')}`;
+  const existingReq = inFlightBatchReads.get(key);
+  if (existingReq) return existingReq;
+
+  const task = (async () => {
+    const out = new Map<CollectionName, StoredRecord[] | null>();
+    const sql = getNeonSql();
+    let rows: Array<{ name: string; payload: unknown }>;
+    try {
+      rows = (await sql`
+        SELECT name, payload
+        FROM smktel_collections
+        WHERE name = ANY(${names})
+      `) as Array<{ name: string; payload: unknown }>;
+    } catch (err) {
+      const code = String((err as { code?: string })?.code || '');
+      if (code === '42P01') {
+        await ensurePostgresSchema();
+        rows = [];
+      } else {
+        throw err;
       }
     }
-    found.set(String(row.name), Array.isArray(parsed) ? (parsed as StoredRecord[]) : null);
-  }
-  for (const name of names) {
-    out.set(name, found.has(name) ? found.get(name)! : null);
-  }
-  return out;
+    const found = new Map<string, StoredRecord[] | null>();
+    for (const row of rows) {
+      let parsed = row.payload;
+      if (typeof parsed === 'string') {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch {
+          parsed = null;
+        }
+      }
+      found.set(String(row.name), Array.isArray(parsed) ? (parsed as StoredRecord[]) : null);
+    }
+    for (const name of names) {
+      out.set(name, found.has(name) ? found.get(name)! : null);
+    }
+    return out;
+  })().finally(() => {
+    inFlightBatchReads.delete(key);
+  });
+
+  inFlightBatchReads.set(key, task);
+  return task;
 }
 
 async function writeCollectionsToPostgres(
@@ -726,17 +758,9 @@ export async function syncCollectionsFromCloud(
   const requestedSet = new Set<CollectionName>(
     collections && collections.length > 0 ? collections : ALL_COLLECTION_LIST
   );
-  // Keep rekap_arsip consistent: whenever any rekap source or rekap_arsip is synced,
-  // sync all 5 source collections + rekap_arsip together so cold serverless instances never mark unsynced sources as deleted.
-  let needsFullRekapGroup = requestedSet.has('rekap_arsip');
-  if (!needsFullRekapGroup) {
-    for (const col of requestedSet) {
-      if (REKAP_SOURCE_COLLECTIONS.has(col)) {
-        needsFullRekapGroup = true;
-        break;
-      }
-    }
-  }
+  // Only expand all 5 rekap source collections when rekap_arsip itself is requested
+  // (avoids pulling 6 collections on lightweight single-collection reads & public status tracking).
+  const needsFullRekapGroup = requestedSet.has('rekap_arsip');
   if (needsFullRekapGroup) {
     for (const srcCol of REKAP_SOURCE_COLLECTIONS) {
       requestedSet.add(srcCol);
@@ -791,8 +815,12 @@ export async function syncCollectionsFromCloud(
         pegawaiUpgradedFromSeed = true;
       } else {
         const pustakawanNip = PUSTAKAWAN_CONFIG.nip.toLowerCase();
+        const pustakawanId = String(PUSTAKAWAN_CONFIG.id || '').trim();
         const hasPustakawan = rows.some(
-          (r) => String(r?.nip || '').trim().toLowerCase() === pustakawanNip
+          (r) =>
+            (pustakawanId && String(r?.id || '').trim() === pustakawanId) ||
+            String(r?.nip || '').trim().toLowerCase() === pustakawanNip ||
+            String(r?.role || '').trim() === 'Pustakawan'
         );
         if (!hasPustakawan) {
           state.collections.pegawai = [...rows, { ...PUSTAKAWAN_CONFIG } as StoredRecord];
@@ -830,7 +858,7 @@ export async function syncCollectionsFromCloud(
     }
   }
 
-  if (touchedRekapSource) {
+  if (touchedRekapSource && needsFullRekapGroup) {
     syncRekapArsipState(state);
   }
 }
