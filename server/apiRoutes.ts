@@ -32,6 +32,7 @@ import {
   getCollection,
   getDbState,
   getStorageStatus,
+  getStorageUsageStats,
   REKAP_SOURCE_COLLECTIONS,
   registerSseClient,
   setCollection,
@@ -745,6 +746,20 @@ export function createApiRouter() {
   });
 
   // ==================== SHARED INTERNAL DATA API ====================
+
+  router.get(
+    '/data/storage-stats',
+    requireAuth,
+    asyncRoute(async (req: AuthedRequest, res: Response) => {
+      const user = req.user!;
+      if (!isServerCrudAdmin(user)) {
+        res.status(403).json({ error: 'Hanya Petugas Administrasi yang dapat melihat kapasitas database.' });
+        return;
+      }
+      const stats = await getStorageUsageStats();
+      res.json(stats);
+    })
+  );
 
   router.get(
     '/data/bootstrap',

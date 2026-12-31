@@ -1048,3 +1048,100 @@ export function broadcastCollectionUpdate(collection: CollectionName, version: n
     }
   }
 }
+
+export interface StorageUsageStats {
+  backend: 'postgres' | 'redis' | 'blob' | 'local';
+  persistent: boolean;
+  degradedReason: string | null;
+  quotaBytes: number;
+  totalBytes: number;
+  databaseSizeBytes: number | null;
+  collectionsBytes: number;
+  uploadsBytes: number;
+  uploadCount: number;
+  totalRecords: number;
+  largestCollections: Array<{ name: string; records: number; bytes: number }>;
+  measuredAt: string;
+}
+
+export async function getStorageUsageStats(): Promise<StorageUsageStats> {
+  const status = getStorageStatus();
+  const state = getDbState();
+  const collectionBreakdown = ALL_COLLECTION_LIST.map((name) => {
+    const rows = state.collections[name] || [];
+    const bytes = Buffer.byteLength(JSON.stringify(rows), 'utf8');
+    return { name, records: rows.length, bytes };
+  });
+
+  let collectionsBytes = collectionBreakdown.reduce((acc, c) => acc + c.bytes, 0);
+  const totalRecords = collectionBreakdown.reduce((acc, c) => acc + c.records, 0);
+  let uploadsBytes = 0;
+  let uploadCount = 0;
+  let databaseSizeBytes: number | null = null;
+
+  if (isPostgresEnabled()) {
+    try {
+      await ensurePostgresSchema();
+      const sql = getNeonSql();
+      const [colRows, uploadRows, dbSizeRows] = await Promise.all([
+        sql`SELECT COALESCE(SUM(octet_length(payload::text)), 0)::bigint AS total_bytes FROM smktel_collections`,
+        sql`SELECT COUNT(*)::int AS total_files, COALESCE(SUM(octet_length(data_base64)), 0)::bigint AS total_bytes FROM smktel_uploads`,
+        sql`SELECT pg_database_size(current_database())::bigint AS db_bytes`.catch(() => []),
+      ]);
+      const pgColBytes = Number((colRows as Array<{ total_bytes?: unknown }>)?.[0]?.total_bytes || 0);
+      if (Number.isFinite(pgColBytes) && pgColBytes > 0) {
+        collectionsBytes = pgColBytes;
+      }
+      uploadCount = Number((uploadRows as Array<{ total_files?: unknown }>)?.[0]?.total_files || 0);
+      uploadsBytes = Number((uploadRows as Array<{ total_bytes?: unknown }>)?.[0]?.total_bytes || 0);
+      const rawDbBytes = Number((dbSizeRows as Array<{ db_bytes?: unknown }>)?.[0]?.db_bytes || 0);
+      if (Number.isFinite(rawDbBytes) && rawDbBytes > 0) {
+        databaseSizeBytes = rawDbBytes;
+      }
+    } catch (err) {
+      console.warn('Gagal membaca statistik kapasitas Neon Postgres:', err);
+    }
+  } else {
+    try {
+      const uploadsDir = path.resolve(DATA_DIR, 'uploads');
+      if (fs.existsSync(uploadsDir)) {
+        const files = fs.readdirSync(uploadsDir);
+        uploadCount = files.length;
+        for (const f of files) {
+          try {
+            const st = fs.statSync(path.join(uploadsDir, f));
+            if (st.isFile()) uploadsBytes += st.size;
+          } catch {
+            // abaikan
+          }
+        }
+      }
+    } catch {
+      // abaikan
+    }
+  }
+
+  const logicalTotal = collectionsBytes + uploadsBytes;
+  const totalBytes = databaseSizeBytes && databaseSizeBytes > logicalTotal ? databaseSizeBytes : logicalTotal;
+  const quotaBytes =
+    status.backend === 'postgres'
+      ? 1024 * 1024 * 1024 // Neon Free Plan: 1 GB per project
+      : 256 * 1024 * 1024; // Redis / Blob / fallback reference 256 MB
+
+  return {
+    backend: status.backend,
+    persistent: status.persistent,
+    degradedReason: status.degradedReason,
+    quotaBytes,
+    totalBytes,
+    databaseSizeBytes,
+    collectionsBytes,
+    uploadsBytes,
+    uploadCount,
+    totalRecords,
+    largestCollections: collectionBreakdown
+      .sort((a, b) => b.bytes - a.bytes)
+      .slice(0, 4),
+    measuredAt: new Date().toISOString(),
+  };
+}

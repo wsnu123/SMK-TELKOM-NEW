@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   Award,
   CheckCircle2,
   Clock,
+  Database,
   FileText,
   GraduationCap,
   Inbox,
@@ -13,6 +14,7 @@ import {
   MessageCircle,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Trash2,
@@ -21,6 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { fetchStorageUsageStats } from '../services/apiClient';
 
 import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
 
@@ -124,6 +127,37 @@ export default function DashboardOverview({
     perihal: '',
   });
   const [guestFormError, setGuestFormError] = useState('');
+  const [storageStats, setStorageStats] = useState(null);
+  const [loadingStorageStats, setLoadingStorageStats] = useState(false);
+
+  const loadStorageStats = useCallback(async () => {
+    if (!canManageCrud) return;
+    setLoadingStorageStats(true);
+    try {
+      const data = await fetchStorageUsageStats();
+      if (data && typeof data === 'object') setStorageStats(data);
+    } catch {
+      // Abaikan jika offline / bukan admin
+    } finally {
+      setLoadingStorageStats(false);
+    }
+  }, [canManageCrud]);
+
+  useEffect(() => {
+    if (!canManageCrud) return;
+    const timer = window.setTimeout(() => {
+      loadStorageStats();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [canManageCrud, loadStorageStats]);
+
+  const formatBytesCompact = (bytes) => {
+    const n = Number(bytes || 0);
+    if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${n} B`;
+  };
   // Gabungkan semua jenis Surat Keluar agar angka & daftar terbaru selalu akurat
   const combinedSuratKeluar = useMemo(() => {
     const tugas = (suratKeluarList || []).map((item) => ({
@@ -1176,6 +1210,102 @@ export default function DashboardOverview({
                 <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:text-[#CD0B20] shrink-0 transition-colors" aria-hidden="true" />
               )}
             </button>
+
+            {/* Monitor Kapasitas Database & Lampiran (Khusus Admin) */}
+            {canManageCrud && (
+              <div className="rounded-xl bg-white border border-zinc-200/90 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0">
+                      <Database className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 leading-tight">
+                      <p className="text-xs font-bold text-zinc-900 truncate">Kapasitas Database</p>
+                      <p className="text-[10px] text-zinc-500 truncate">
+                        {storageStats?.backend === 'postgres'
+                          ? 'Neon Postgres Cloud'
+                          : storageStats?.backend === 'redis'
+                          ? 'Upstash Redis Cloud'
+                          : storageStats?.backend === 'blob'
+                          ? 'Vercel Blob'
+                          : 'Penyimpanan Lokal'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadStorageStats}
+                    disabled={loadingStorageStats}
+                    title="Segarkan kapasitas database"
+                    aria-label="Segarkan kapasitas database"
+                    className="w-7 h-7 rounded-lg border border-zinc-200 text-zinc-500 hover:text-[#CD0B20] hover:border-red-200 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${loadingStorageStats ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+
+                {storageStats ? (
+                  (() => {
+                    const pct = Math.min(
+                      100,
+                      Math.max(
+                        0.2,
+                        (Number(storageStats.totalBytes || 0) /
+                          Math.max(1, Number(storageStats.quotaBytes || 1))) *
+                          100
+                      )
+                    );
+                    const barColor =
+                      pct >= 85
+                        ? 'bg-[#CD0B20]'
+                        : pct >= 65
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500';
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-baseline justify-between text-[11px]">
+                          <span className="font-mono font-bold text-zinc-900 tabular-nums">
+                            {formatBytesCompact(storageStats.totalBytes)}
+                          </span>
+                          <span className="font-mono text-zinc-500 tabular-nums">
+                            dari {formatBytesCompact(storageStats.quotaBytes)} ({pct.toFixed(1)}%)
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                            style={{ width: `${Math.max(2, pct)}%` }}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                          <div className="px-2 py-1.5 rounded-lg bg-zinc-50 border border-zinc-100">
+                            <p className="text-zinc-500">Data Surat &amp; Induk</p>
+                            <p className="font-mono font-bold text-zinc-900 mt-0.5">
+                              {formatBytesCompact(storageStats.collectionsBytes)}
+                            </p>
+                          </div>
+                          <div className="px-2 py-1.5 rounded-lg bg-zinc-50 border border-zinc-100">
+                            <p className="text-zinc-500">Lampiran ({storageStats.uploadCount})</p>
+                            <p className="font-mono font-bold text-zinc-900 mt-0.5">
+                              {formatBytesCompact(storageStats.uploadsBytes)}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-emerald-700 font-medium flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>Auto-kompres foto upload aktif (hemat hingga 90%)</span>
+                        </p>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <p className="text-[11px] text-zinc-400">Memuat pemakaian penyimpanan...</p>
+                )}
+              </div>
+            )}
           </div>
         </aside>
       </div>

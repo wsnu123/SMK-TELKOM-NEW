@@ -282,9 +282,106 @@ export async function submitKelulusanKonfirmasi(payload) {
   return parseJsonResponse(res);
 }
 
+// ==================== MONITOR KAPASITAS STORAGE DATABASE ====================
+
+export async function fetchStorageUsageStats() {
+  const res = await fetch('/api/data/storage-stats', {
+    method: 'GET',
+    cache: 'no-store',
+    credentials: 'include',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+  });
+  return parseJsonResponse(res);
+}
+
 // ==================== UPLOAD BERKAS ASLI KE SERVER (/api/uploads) ====================
 
-export const MAX_SERVER_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_SERVER_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB (lokal)
+const MAX_VERCEL_BODY_BYTES = 4.2 * 1024 * 1024; // Batas aman body Vercel Serverless (4.5 MB)
+const COMPRESSIBLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function renderImageToJpegBlob(imgSource, maxDim, quality) {
+  return new Promise((resolve, reject) => {
+    try {
+      const srcW = imgSource.naturalWidth || imgSource.width || 0;
+      const srcH = imgSource.naturalHeight || imgSource.height || 0;
+      if (!srcW || !srcH) {
+        reject(new Error('Dimensi gambar tidak valid'));
+        return;
+      }
+      const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+      const dstW = Math.max(1, Math.round(srcW * scale));
+      const dstH = Math.max(1, Math.round(srcH * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = dstW;
+      canvas.height = dstH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas 2D tidak tersedia'));
+        return;
+      }
+      // Latar putih bersih agar PNG transparan tidak berubah jadi hitam saat dikonversi ke JPEG
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, dstW, dstH);
+      ctx.drawImage(imgSource, 0, 0, dstW, dstH);
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Gagal mengompres gambar'));
+        },
+        'image/jpeg',
+        quality
+      );
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function compressImageFileForUpload(file) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return file;
+  const mime = String(file?.type || '').toLowerCase();
+  if (!COMPRESSIBLE_IMAGE_TYPES.has(mime)) return file;
+  // Gambar kecil (< 220 KB) sudah sangat hemat, tidak perlu diubah
+  if (file.size <= 220 * 1024) return file;
+
+  let objectUrl = '';
+  try {
+    let imgSource = null;
+    if (typeof createImageBitmap === 'function') {
+      imgSource = await createImageBitmap(file);
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      imgSource = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Gagal memuat gambar'));
+        img.src = objectUrl;
+      });
+    }
+
+    let compressed = await renderImageToJpegBlob(imgSource, 1600, 0.8);
+    if (compressed.size > 1.2 * 1024 * 1024) {
+      compressed = await renderImageToJpegBlob(imgSource, 1280, 0.68);
+    }
+    if (typeof imgSource?.close === 'function') {
+      imgSource.close();
+    }
+
+    if (compressed && compressed.size > 0 && compressed.size < file.size * 0.92) {
+      const baseName = String(file.name || 'lampiran').replace(/\.(png|webp|jpe?g)$/i, '');
+      return new File([compressed], `${baseName}.jpg`, {
+        type: 'image/jpeg',
+        lastModified: Date.now(),
+      });
+    }
+    return file;
+  } catch {
+    return file;
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export async function uploadAttachmentFile(file) {
   if (!file) {
@@ -294,15 +391,26 @@ export async function uploadAttachmentFile(file) {
     throw new Error('Ukuran berkas maksimal 10 MB.');
   }
 
+  // Otomatis kompres foto/gambar besar (4-8 MB -> ~150-350 KB tajam) agar hemat kuota database & anti error 413
+  const preparedFile = await compressImageFileForUpload(file);
+
+  const host = typeof window !== 'undefined' ? String(window.location?.hostname || '').toLowerCase() : '';
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (!isLocalHost && preparedFile.size > MAX_VERCEL_BODY_BYTES) {
+    throw new Error(
+      'Ukuran berkas melebihi batas 4 MB di server cloud. Mohon perkecil/kompres PDF atau file terlebih dahulu.'
+    );
+  }
+
   const res = await fetch('/api/uploads', {
     method: 'POST',
     credentials: 'include',
     headers: {
-      'Content-Type': file.type || 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(file.name || 'lampiran'),
+      'Content-Type': preparedFile.type || 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(preparedFile.name || 'lampiran'),
       'X-Requested-With': 'XMLHttpRequest',
     },
-    body: file,
+    body: preparedFile,
   });
 
   return parseJsonResponse(res);
