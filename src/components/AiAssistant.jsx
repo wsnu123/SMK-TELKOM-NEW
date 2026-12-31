@@ -109,7 +109,7 @@ export default function AiAssistant() {
   };
 
   return (
-    <div className="fixed bottom-20 right-3.5 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2.5 sm:gap-3">
+    <div className="fixed bottom-24 right-3.5 lg:bottom-5 lg:right-5 z-30 flex flex-col items-end gap-2.5 sm:gap-3">
       {/* Panel Chat AI */}
       {isOpen && (
         <section

@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { getSchemasByKategori } from '../seeds/layananSuratSchemas';
 import { generateAutoNomorSuratTamu } from '../firebase';
-import { downloadTemplateSuratDoc } from '../utils/exportAndPrint';
 import { buildPegawaiDirectory, buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import { autoFormatFieldByName } from '../utils/letterAutoFormat';
 import { MAX_SERVER_UPLOAD_BYTES, uploadAttachmentFile } from '../services/apiClient';
@@ -250,9 +249,10 @@ export default function DynamicLayananForm({
     });
   };
 
-  const handleDownloadTemplate = (schema, e) => {
+  const handleDownloadTemplate = async (schema, e) => {
     if (e) e.stopPropagation();
     const custom = customTemplates[schema.id] || null;
+    const { downloadTemplateSuratDoc } = await import('../utils/exportAndPrint');
     downloadTemplateSuratDoc(schema, custom);
     setTemplateNotice(
       custom?.fileName

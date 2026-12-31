@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -34,22 +34,27 @@ import {
   JENIS_LAYANAN_TAMU_OPTIONS,
   UNIT_OPTIONS,
 } from '../firebase';
-import { timesOverlap } from '../components/BookingFasilitasView';
 import DynamicLayananForm from '../components/DynamicLayananForm';
-import PrintPreviewModal from '../components/PrintPreviewModal';
-import TutorialVideoModal from '../components/TutorialVideoModal';
+import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
 import {
   getResiCategoryFromCode,
   isValidResiCode,
   normalizeResiCode,
 } from '../utils/notificationBadges';
-import { buildBuktiResiPrintHtml, buildSuratResmiPrintHtml, generateQrSvg } from '../utils/exportAndPrint';
 import { getSchemasByKategori } from '../seeds/layananSuratSchemas';
 import {
   fetchPublicSchedule,
   submitPublicTicket,
   trackPublicTicketStatus,
 } from '../services/apiClient';
+
+const PrintPreviewModal = lazy(() => import('../components/PrintPreviewModal'));
+const TutorialVideoModal = lazy(() => import('../components/TutorialVideoModal'));
+
+function timesOverlap(startA, endA, startB, endB) {
+  if (!startA || !endA || !startB || !endB) return false;
+  return startA < endB && startB < endA;
+}
 
 function formatTanggalIndo(isoDate) {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '-';
@@ -159,6 +164,10 @@ export default function PublicPortal({
 
   const [activeTab, setActiveTab] = useState(resolvedInitialTab); // 'siswa-alumni' | 'mahasiswa' | 'lacak-tiket'
   const [tamuSubTab, setTamuSubTab] = useState('surat');
+
+  useEffect(() => {
+    setActiveTab(resolvedInitialTab);
+  }, [resolvedInitialTab]);
 
   // Form Kirim Surat / Permohonan Tamu (Nomor Surat Pengantar otomatis & berurutan anti-bentrok)
   const [isManualSuratNomor, setIsManualSuratNomor] = useState(false);
@@ -525,6 +534,7 @@ export default function PublicPortal({
 
   const handlePrintResi = async (ticketObj) => {
     if (!ticketObj) return;
+    const { buildBuktiResiPrintHtml, generateQrSvg } = await import('../utils/exportAndPrint');
     const qrPayload = `SMK-TELKOM-PWT|RESI:${ticketObj.kode_tiket}|STATUS:${ticketObj.status_tiket || 'Diajukan'}|NO:${ticketObj.nomor_registrasi || '-'}`;
     const qrSvg = await generateQrSvg(qrPayload, 92);
     const html = buildBuktiResiPrintHtml({ ticket: ticketObj, qrSvg });
@@ -543,8 +553,9 @@ export default function PublicPortal({
     return Boolean(v.administrasi?.done && v.perpustakaan?.done && v.tracer_study?.done);
   };
 
-  const handlePrintKartuIjazah = (ticketOrDraft) => {
+  const handlePrintKartuIjazah = async (ticketOrDraft) => {
     if (!ticketOrDraft || !isKartuSyaratLengkap(ticketOrDraft)) return;
+    const { buildSuratResmiPrintHtml } = await import('../utils/exportAndPrint');
     const contextSurat = {
       ...ticketOrDraft,
       jenis_template: 'kartu_syarat_ijazah',
@@ -859,9 +870,19 @@ export default function PublicPortal({
         </div>
       </header>
 
-      {/* Hero Banner Layanan Publik Terpadu — Ringkas & Proporsional Agar Konten Tidak Terpotong */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#CD0B20] via-[#B8091C] to-[#8A0514] text-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-4 pb-9 sm:py-5">
+      {/* Hero Banner Layanan Publik Terpadu — Senada dengan Arsitektur Kaca Merah Beranda */}
+      <section className="relative overflow-hidden bg-[#CD0B20] text-white">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          <img
+            src={heroExecutiveBgImg}
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            className="w-full h-full object-cover object-[60%_50%] opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#9E0718]/80 via-[#CD0B20]/58 to-[#8A0514]/82" />
+        </div>
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 pt-4 pb-9 sm:py-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
             <div className="space-y-1 max-w-2xl">
               <div className="flex items-center gap-2">
@@ -1961,7 +1982,7 @@ export default function PublicPortal({
         )}
       </main>
 
-      <footer className="bg-white border-t border-zinc-200 pt-4 pb-24 lg:pb-4 px-4 sm:px-6">
+      <footer className="bg-white border-t border-zinc-200 pt-4 pb-28 lg:pb-4 px-4 sm:px-6">
         <div className="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
           <p>© 2026 Portal Layanan Publik &amp; Pelacakan Resi — SMK Telkom Purwokerto</p>
           <button
@@ -1978,7 +1999,7 @@ export default function PublicPortal({
       {/* Bottom Navigation Bar Selalu Ada di Mobile — Konsisten dengan Beranda & Dashboard */}
       <nav
         aria-label="Navigasi Cepat Layanan Mobile"
-        className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/98 border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
       >
         <div className="grid grid-cols-5 h-[62px] max-w-lg mx-auto px-1.5 items-end overflow-visible">
           <button
@@ -2072,23 +2093,31 @@ export default function PublicPortal({
         </div>
       </nav>
 
-      <PrintPreviewModal
-        open={printPreview.open}
-        title={printPreview.title}
-        subtitle={printPreview.subtitle}
-        html={printPreview.html}
-        suratContext={printPreview.suratContext || null}
-        onClose={() => setPrintPreview((prev) => ({ ...prev, open: false }))}
-      />
+      {printPreview.open && (
+        <Suspense fallback={null}>
+          <PrintPreviewModal
+            open={printPreview.open}
+            title={printPreview.title}
+            subtitle={printPreview.subtitle}
+            html={printPreview.html}
+            suratContext={printPreview.suratContext || null}
+            onClose={() => setPrintPreview((prev) => ({ ...prev, open: false }))}
+          />
+        </Suspense>
+      )}
 
-      <TutorialVideoModal
-        open={tutorialOpen}
-        onClose={() => setTutorialOpen(false)}
-        onStartNow={() => {
-          setTutorialOpen(false);
-          setActiveTab('lacak-tiket');
-        }}
-      />
+      {tutorialOpen && (
+        <Suspense fallback={null}>
+          <TutorialVideoModal
+            open={tutorialOpen}
+            onClose={() => setTutorialOpen(false)}
+            onStartNow={() => {
+              setTutorialOpen(false);
+              setActiveTab('lacak-tiket');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -4252,7 +4252,7 @@ export default function Dashboard({
       {tutorialOpen && (
         <Suspense fallback={null}>
           <TutorialVideoModal
-            isOpen={tutorialOpen}
+            open={tutorialOpen}
             onClose={() => setTutorialOpen(false)}
           />
         </Suspense>
@@ -4279,7 +4279,7 @@ export default function Dashboard({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 left-3 right-3 sm:left-5 sm:right-auto lg:bottom-5 z-50 sm:max-w-sm bg-white/98 backdrop-blur-md text-zinc-900 rounded-2xl border border-zinc-200 shadow-[0_16px_40px_-10px_rgba(15,23,42,0.28)] px-4 py-3.5 flex items-center justify-between gap-3"
+          className="fixed bottom-24 left-3 right-3 sm:left-5 sm:right-auto lg:bottom-5 z-[70] sm:max-w-sm bg-white/98 backdrop-blur-md text-zinc-900 rounded-2xl border border-zinc-200 shadow-[0_16px_40px_-10px_rgba(15,23,42,0.28)] px-4 py-3.5 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span

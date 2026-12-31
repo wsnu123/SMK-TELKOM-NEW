@@ -20,9 +20,11 @@ const PublicPortal = lazy(loadPublicPortal);
 
 function PageFallback() {
   return (
-    <div className="min-h-screen bg-[#F4F5F7] flex flex-col items-center justify-center gap-3 text-zinc-600">
-      <Loader2 className="w-7 h-7 animate-spin text-[#CD0B20]" aria-hidden="true" />
-      <p className="text-sm font-medium">Memuat halaman...</p>
+    <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3.5 text-zinc-600">
+      <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center shadow-xs">
+        <Loader2 className="w-6 h-6 animate-spin text-[#CD0B20]" aria-hidden="true" />
+      </div>
+      <p className="text-xs font-semibold tracking-wide text-zinc-500">Memuat halaman...</p>
     </div>
   );
 }
@@ -32,23 +34,34 @@ function AppShell() {
   const isAuthorizedAdmin = Boolean((user as { isAdmin?: boolean } | null)?.isAdmin);
 
   const [locationState, setLocationState] = useState(() =>
-    parseLocationPath(typeof window !== 'undefined' ? window.location.pathname : '/')
+    parseLocationPath(
+      typeof window !== 'undefined' ? window.location.pathname : '/',
+      typeof window !== 'undefined' ? window.location.search : ''
+    )
   );
 
   // Sinkronkan tombol Back / Forward browser dengan state aplikasi
   useEffect(() => {
     const handlePopState = () => {
-      setLocationState(parseLocationPath(window.location.pathname));
+      setLocationState(parseLocationPath(window.location.pathname, window.location.search));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   const navigate = useCallback(
-    (page: string, dashboardView: string | null = null, options?: { replace?: boolean }) => {
-      const targetUrl = buildPageUrl(page, dashboardView);
+    (
+      page: string,
+      dashboardView: string | null = null,
+      options?: { replace?: boolean; publicTab?: string | null }
+    ) => {
+      const publicTab = options?.publicTab ?? null;
+      const targetUrl = buildPageUrl(page, dashboardView, publicTab);
       navigateToUrl(targetUrl, options);
-      setLocationState({ page, dashboardView });
+      setLocationState({ page, dashboardView, publicTab });
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
     },
     []
   );
@@ -60,7 +73,7 @@ function AppShell() {
       setLocationState((prev) =>
         prev.page === 'dashboard' && prev.dashboardView === nextView
           ? prev
-          : { page: 'dashboard', dashboardView: nextView }
+          : { page: 'dashboard', dashboardView: nextView, publicTab: null }
       );
     },
     []
@@ -112,12 +125,15 @@ function AppShell() {
         urlView={locationState.dashboardView}
         onUrlViewChange={handleDashboardViewChange}
         onGoToLobby={() => navigate('lobby')}
-        onGoToPublic={() => navigate('public')}
+        onGoToPublic={(tab?: string) =>
+          navigate('public', null, { publicTab: typeof tab === 'string' ? tab : null })
+        }
       />
     );
   } else if (locationState.page === 'public') {
     content = (
       <PublicPortal
+        initialTab={locationState.publicTab || 'siswa-alumni'}
         onBackToLobby={() => navigate('lobby')}
         onGoToLogin={() => navigate('login')}
         onGoToDashboard={() => navigate('dashboard')}
@@ -128,7 +144,9 @@ function AppShell() {
       <Login
         onBackToLobby={() => navigate('lobby')}
         onLoginSuccess={() => navigate('dashboard')}
-        onGoToPublic={() => navigate('public')}
+        onGoToPublic={(tab?: string) =>
+          navigate('public', null, { publicTab: typeof tab === 'string' ? tab : null })
+        }
       />
     );
   } else {
@@ -136,7 +154,9 @@ function AppShell() {
       <Lobby
         onGoToLogin={() => navigate('login')}
         onGoToDashboard={() => navigate('dashboard')}
-        onGoToPublic={() => navigate('public')}
+        onGoToPublic={(tab?: string) =>
+          navigate('public', null, { publicTab: typeof tab === 'string' ? tab : null })
+        }
       />
     );
   }

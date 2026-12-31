@@ -167,12 +167,13 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
               src={HERO_EXECUTIVE_BG_IMG}
               alt=""
               aria-hidden="true"
+              fetchPriority="high"
               onError={() => setBgError(true)}
-              className="absolute inset-0 w-full h-full object-cover object-center opacity-75"
+              className="absolute inset-0 w-full h-full object-cover object-[60%_48%]"
             />
           )}
           <div
-            className="absolute inset-0 bg-gradient-to-b from-[#8A0514]/82 via-[#CD0B20]/70 to-[#990617]/95"
+            className="absolute inset-0 bg-gradient-to-b from-[#CD0B20]/75 via-[#CD0B20]/35 to-[#9E0718]/80"
             aria-hidden="true"
           />
           <div className="relative z-10 flex items-center justify-between gap-3">
@@ -415,7 +416,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
           </main>
 
           {/* Footer Bawah */}
-          <footer className="mt-6 lg:mt-0 pb-20 lg:pb-0 flex items-center justify-center sm:justify-between gap-4 text-xs text-zinc-400">
+          <footer className="mt-6 lg:mt-0 pb-24 lg:pb-0 flex items-center justify-center sm:justify-between gap-4 text-xs text-zinc-400">
             <span>© 2026 SMK Telkom Purwokerto</span>
             <span className="hidden sm:inline">Tata Usaha &amp; Persuratan</span>
           </footer>
@@ -425,7 +426,7 @@ export default function Login({ onBackToLobby, onLoginSuccess, onGoToPublic }) {
       {/* Bottom Navigation Bar Selalu Ada di Mobile */}
       <nav
         aria-label="Navigasi Cepat Login Mobile"
-        className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/98 border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
       >
         <div className="grid grid-cols-3 h-[62px] max-w-md mx-auto px-3 items-end overflow-visible">
           <button

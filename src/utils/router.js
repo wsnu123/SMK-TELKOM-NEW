@@ -31,40 +31,59 @@ const SLUG_TO_DASHBOARD_VIEW = Object.fromEntries(
 
 /**
  * @param {string} [pathname='/']
- * @returns {{ page: string, dashboardView: string | null }}
+ * @param {string} [search='']
+ * @returns {{ page: string, dashboardView: string | null, publicTab: string | null }}
  */
-export function parseLocationPath(pathname = '/') {
+export function parseLocationPath(pathname = '/', search = '') {
   const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
 
   if (clean === '/login') {
-    return { page: 'login', dashboardView: null };
+    return { page: 'login', dashboardView: null, publicTab: null };
   }
 
   if (clean === '/layanan-tamu' || clean === '/public') {
-    return { page: 'public', dashboardView: null };
+    let publicTab = null;
+    try {
+      const params = new URLSearchParams(
+        search || (typeof window !== 'undefined' ? window.location.search : '')
+      );
+      const t = params.get('tab');
+      if (t === 'lacak-tiket' || t === 'mahasiswa' || t === 'siswa-alumni') {
+        publicTab = t;
+      }
+    } catch {
+      publicTab = null;
+    }
+    return { page: 'public', dashboardView: null, publicTab };
   }
 
   if (clean === '/dashboard') {
-    return { page: 'dashboard', dashboardView: null };
+    return { page: 'dashboard', dashboardView: null, publicTab: null };
   }
 
   if (clean.startsWith('/dashboard/')) {
     const slug = clean.slice('/dashboard/'.length).split('/')[0].toLowerCase();
     const mappedView = SLUG_TO_DASHBOARD_VIEW[slug] || null;
-    return { page: 'dashboard', dashboardView: mappedView };
+    return { page: 'dashboard', dashboardView: mappedView, publicTab: null };
   }
 
-  return { page: 'lobby', dashboardView: null };
+  return { page: 'lobby', dashboardView: null, publicTab: null };
 }
 
 /**
  * @param {string} page
  * @param {string | null} [dashboardView=null]
+ * @param {string | null} [publicTab=null]
  * @returns {string}
  */
-export function buildPageUrl(page, dashboardView = null) {
+export function buildPageUrl(page, dashboardView = null, publicTab = null) {
   if (page === 'login') return '/login';
-  if (page === 'public') return '/layanan-tamu';
+  if (page === 'public') {
+    if (publicTab && publicTab !== 'siswa-alumni') {
+      return `/layanan-tamu?tab=${encodeURIComponent(publicTab)}`;
+    }
+    return '/layanan-tamu';
+  }
   if (page === 'dashboard') {
     if (dashboardView && DASHBOARD_VIEW_TO_SLUG[dashboardView]) {
       return `/dashboard/${DASHBOARD_VIEW_TO_SLUG[dashboardView]}`;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,8 +26,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { UNIT_OPTIONS } from '../firebase';
 import { ResilientImage } from '../components/ResilientImage';
-import TutorialVideoModal from '../components/TutorialVideoModal';
 import MobileLobbyApp from '../components/MobileLobbyApp';
+
+const TutorialVideoModal = lazy(() => import('../components/TutorialVideoModal'));
 
 import heroExecutiveBgImg from '../assets/images/telkom_hero_executive_red_1796653532446.jpg';
 
@@ -523,7 +524,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
       <div className="hidden md:flex flex-col flex-1">
       {/* TOP HEADER ADAPTIF: TRANSPARAN ELEGAN DI ATAS HERO MERAH TELKOM, PUTIH BERSIH SAAT SCROLL */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 h-16 px-4 sm:px-6 flex items-center transition-all duration-300 ${
+        className={`fixed top-0 inset-x-0 z-40 h-16 px-4 sm:px-6 flex items-center transition-all duration-300 ${
           isScrolled
             ? 'bg-white/95 backdrop-blur-xl border-b border-zinc-200/90 shadow-xs'
             : 'bg-gradient-to-b from-[#9E0718]/75 via-[#B8091C]/35 to-transparent border-b border-transparent'
@@ -648,6 +649,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
             <ResilientImage
               src={HERO_EXECUTIVE_BG_IMG}
               alt=""
+              eager
               className="w-full h-full object-cover object-center opacity-90"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#9B0617]/90 via-[#CD0B20]/70 to-[#8E0515]/85" />
@@ -765,6 +767,7 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
             <ResilientImage
               src={HERO_EXECUTIVE_BG_IMG}
               alt=""
+              eager
               className="w-full h-full object-cover object-center"
             />
             {/* Veil lembut bagian atas agar logo & navigasi putih tetap kontras tajam tanpa mengubah kecerahan merah */}
@@ -2331,12 +2334,16 @@ export default function Lobby({ onGoToLogin, onGoToDashboard, onGoToPublic }) {
       </div>
 
       {/* Modal Video Panduan Interaktif Cara Kerja Sistem Persuratan */}
-      <TutorialVideoModal
-        open={videoModalOpen}
-        onClose={() => setVideoModalOpen(false)}
-        onStartNow={onGoToPublic || handlePrimaryAccess}
-        isLoggedIn={Boolean(user)}
-      />
+      {videoModalOpen && (
+        <Suspense fallback={null}>
+          <TutorialVideoModal
+            open={videoModalOpen}
+            onClose={() => setVideoModalOpen(false)}
+            onStartNow={onGoToPublic || handlePrimaryAccess}
+            isLoggedIn={Boolean(user)}
+          />
+        </Suspense>
+      )}
       {/* Modal Pratinjau Poster SMK Telkom Purwokerto */}
       {previewPoster && (
         <div

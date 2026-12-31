@@ -107,7 +107,7 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="Navigasi Cepat Aplikasi Mobile"
-      className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/98 border-t border-zinc-200/90 shadow-[0_-6px_24px_-10px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
     >
       <div
         className={`grid grid-cols-5 ${

@@ -705,7 +705,7 @@ export default function MobileLobbyApp({
       </section>
 
       {/* 3. KONTEN UTAMA — URUTAN & TATA LETAK MENYATU DENGAN WEB DESKTOP */}
-      <main className="flex-1 relative z-20 pb-24 bg-white">
+      <main className="flex-1 relative z-20 pb-28 bg-white">
         {/* A. AKSES CEPAT PERAN & PINTASAN (GURU/STAF vs SISWA/TAMU) */}
         <section
           aria-label="Pilih Peran Layanan"
@@ -774,7 +774,7 @@ export default function MobileLobbyApp({
           <div className="grid grid-cols-2 gap-2.5 pt-0.5">
             <button
               type="button"
-              onClick={onGoToPublic || onPrimaryAccess}
+              onClick={() => (onGoToPublic ? onGoToPublic('lacak-tiket') : onPrimaryAccess?.())}
               className="flex items-center gap-2.5 p-3 rounded-xl bg-zinc-50/90 border border-zinc-200/80 text-left active:scale-[0.98] transition-transform cursor-pointer"
             >
               <span className="w-8.5 h-8.5 rounded-xl bg-red-50 text-[#CD0B20] flex items-center justify-center shrink-0">
@@ -1379,12 +1379,12 @@ export default function MobileLobbyApp({
       {/* 4. BOTTOM NAV BAR PERMANEN & RINGAN (SELALU ADA DI MOBILE) */}
       <nav
         aria-label="Navigasi Utama Aplikasi Mobile"
-        className="fixed inset-x-0 bottom-0 z-50 bg-white border-t border-zinc-200 shadow-[0_-4px_18px_-8px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
+        className="fixed inset-x-0 bottom-0 z-40 bg-white/98 border-t border-zinc-200 shadow-[0_-4px_18px_-8px_rgba(15,23,42,0.14)] pb-safe overflow-visible"
       >
         <div className="grid grid-cols-5 h-[62px] max-w-md mx-auto px-1.5 items-end overflow-visible">
           <button
             type="button"
-            onClick={onGoToPublic || onPrimaryAccess}
+            onClick={() => (onGoToPublic ? onGoToPublic('siswa-alumni') : onPrimaryAccess?.())}
             className="h-full flex flex-col items-center justify-end pb-2 gap-1 text-zinc-600 hover:text-zinc-950 active:scale-95 transition-transform cursor-pointer"
           >
             <FileCheck2 className="w-[19px] h-[19px] stroke-[1.9]" aria-hidden="true" />
@@ -1393,7 +1393,7 @@ export default function MobileLobbyApp({
 
           <button
             type="button"
-            onClick={onGoToPublic || onPrimaryAccess}
+            onClick={() => (onGoToPublic ? onGoToPublic('lacak-tiket') : onPrimaryAccess?.())}
             className="h-full flex flex-col items-center justify-end pb-2 gap-1 text-zinc-600 hover:text-zinc-950 active:scale-95 transition-transform cursor-pointer"
           >
             <Search className="w-[19px] h-[19px] stroke-[1.9]" aria-hidden="true" />
