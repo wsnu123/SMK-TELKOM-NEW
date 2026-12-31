@@ -38,8 +38,9 @@ import {
   UNIT_OPTIONS,
   WAKA_PEJABAT_CONFIG,
 } from '../firebase';
-import { KATEGORI_PEMOHON_META, parseDetailIsian } from '../seeds/layananSuratSchemas';
+import { KATEGORI_PEMOHON_META, LAYANAN_SURAT_SCHEMAS, parseDetailIsian } from '../seeds/layananSuratSchemas';
 import { buildDynamicPohOptions } from '../seeds/pegawaiDirectory';
+import { buildStudentDirectory, formatStudentNisNisn } from '../utils/directoryAutoFill';
 import { extractKartuSyaratIjazahData } from '../utils/exportAndPrint';
 import PenandatanganFieldset, { createDefaultPenandatangan } from './PenandatanganFieldset';
 import KelolaSyaratKelulusanPanel from './KelolaSyaratKelulusanPanel';
@@ -295,6 +296,14 @@ export default function PermohonanTamuAdminView({
   const [replyNote, setReplyNote] = useState('');
   const [replySig, setReplySig] = useState(() => createDefaultPenandatangan());
   const [replyKartuVerif, setReplyKartuVerif] = useState(null);
+  const [editDataMode, setEditDataMode] = useState(false);
+  const [editNamaPengirim, setEditNamaPengirim] = useState('');
+  const [editInstansi, setEditInstansi] = useState('');
+  const [editKontak, setEditKontak] = useState('');
+  const [editUnitTujuan, setEditUnitTujuan] = useState(UNIT_OPTIONS[0]);
+  const [editPerihal, setEditPerihal] = useState('');
+  const [editDetailItems, setEditDetailItems] = useState([]);
+  const [editStudentSearch, setEditStudentSearch] = useState('');
   const [forwardToKepsekChecked, setForwardToKepsekChecked] = useState(false);
   const [forwardTargetRole, setForwardTargetRole] = useState('kepsek');
   const [forwardWakaUnit, setForwardWakaUnit] = useState('ALL');
@@ -302,6 +311,25 @@ export default function PermohonanTamuAdminView({
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  const { allStudents: studentDirectory } = useMemo(
+    () => buildStudentDirectory(siswaIndividuList, []),
+    [siswaIndividuList]
+  );
+
+  const matchedEditStudents = useMemo(() => {
+    const q = editStudentSearch.trim().toLowerCase();
+    if (!q || q.length < 2) return [];
+    return (studentDirectory || [])
+      .filter(
+        (s) =>
+          String(s.nama || '').toLowerCase().includes(q) ||
+          String(s.nis || '').toLowerCase().includes(q) ||
+          String(s.nisn || '').toLowerCase().includes(q) ||
+          String(s.kelas || '').toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  }, [editStudentSearch, studentDirectory]);
 
   // Pisahkan data sesuai menu:
   // - 'surat-masuk': khusus Surat Masuk dinas/instansi (ke Kepala Sekolah)
@@ -543,9 +571,150 @@ export default function PermohonanTamuAdminView({
     );
   };
 
-  const openReplyModal = (ticket) => {
+  const KARTU_MANAGED_DETAIL_KEYS = useMemo(
+    () =>
+      new Set([
+        'status_administrasi',
+        'tanggal_administrasi',
+        'petugas_administrasi',
+        'status_perpustakaan',
+        'tanggal_perpustakaan',
+        'petugas_perpustakaan',
+        'status_tracer_study',
+        'link_tracer_study',
+        'tanggal_tracer_study',
+        'petugas_tracer_study',
+      ]),
+    []
+  );
+
+  const KARTU_MANAGED_DETAIL_LABELS = useMemo(
+    () =>
+      new Set([
+        'status administrasi',
+        'tanggal verifikasi administrasi (opsional)',
+        'tanggal verifikasi administrasi',
+        'petugas administrasi (opsional)',
+        'petugas administrasi',
+        'status bebas perpustakaan',
+        'tanggal bebas perpustakaan (opsional)',
+        'tanggal bebas perpustakaan',
+        'petugas perpustakaan (opsional)',
+        'petugas perpustakaan',
+        'status pengisian link tracer study',
+        'link / bukti pengisian tracer study (opsional)',
+        'link / bukti pengisian tracer study',
+        'tanggal verifikasi tracer study (opsional)',
+        'tanggal verifikasi tracer study',
+        'petugas tracer study (opsional)',
+        'petugas tracer study',
+      ]),
+    []
+  );
+
+  const buildEditableDetailItemsForTicket = (ticket) => {
+    const existing = parseDetailIsian(ticket?.detail_isian).map((it, idx) => ({
+      key: String(it?.key || `field_${idx}`).trim(),
+      label: String(it?.label || it?.key || `Kolom ${idx + 1}`).trim(),
+      value: String(it?.value ?? ''),
+      type: 'text',
+      fromExisting: true,
+    }));
+
+    const isKartu = isKartuIjazahTicket(ticket);
+    const layananId = resolvePermintaanLayananId({
+      raw: ticket,
+      title: ticket?.jenis_layanan,
+      subtitle: ticket?.perihal,
+      category: ticket?.kategori_pemohon,
+    });
+    const schema = LAYANAN_SURAT_SCHEMAS.find(
+      (s) =>
+        s.id === String(ticket?.kode_formulir || '').trim().toLowerCase() ||
+        s.id === layananId
+    );
+
+    const filteredExisting = isKartu
+      ? existing.filter(
+          (it) =>
+            !KARTU_MANAGED_DETAIL_KEYS.has(String(it.key || '').toLowerCase()) &&
+            !KARTU_MANAGED_DETAIL_LABELS.has(String(it.label || '').toLowerCase())
+        )
+      : existing;
+
+    if (!schema) {
+      return filteredExisting;
+    }
+
+    const usedIndexes = new Set();
+    const merged = [];
+
+    for (const f of schema.fields || []) {
+      if (f.type === 'file') continue;
+      if (isKartu && KARTU_MANAGED_DETAIL_KEYS.has(String(f.name || '').toLowerCase())) continue;
+
+      const matchIdx = filteredExisting.findIndex((it, idx) => {
+        if (usedIndexes.has(idx)) return false;
+        const k = String(it.key || '').toLowerCase();
+        const l = String(it.label || '').toLowerCase();
+        return (
+          k === String(f.name || '').toLowerCase() ||
+          l === String(f.label || '').toLowerCase()
+        );
+      });
+
+      if (matchIdx !== -1) {
+        usedIndexes.add(matchIdx);
+        merged.push({
+          key: f.name,
+          label: f.label || filteredExisting[matchIdx].label,
+          value: filteredExisting[matchIdx].value,
+          type: f.type || 'text',
+          placeholder: f.placeholder || '',
+          fullWidth: Boolean(f.fullWidth),
+          fromExisting: true,
+        });
+      } else {
+        const directFallback =
+          f.name === 'nama'
+            ? ticket?.nama_pengirim || ''
+            : f.name === 'no_hp'
+            ? ticket?.kontak || ''
+            : ticket?.[f.name] || '';
+        merged.push({
+          key: f.name,
+          label: f.label,
+          value: String(directFallback || ''),
+          type: f.type || 'text',
+          placeholder: f.placeholder || '',
+          fullWidth: Boolean(f.fullWidth),
+          fromExisting: false,
+        });
+      }
+    }
+
+    filteredExisting.forEach((it, idx) => {
+      if (!usedIndexes.has(idx)) {
+        merged.push(it);
+      }
+    });
+
+    return merged;
+  };
+
+  const openReplyModal = (ticket, options = {}) => {
     setCopiedDetail(false);
     setReplyTarget(ticket);
+    setEditDataMode(Boolean(options.startEditing));
+    setEditStudentSearch('');
+    setEditNamaPengirim(ticket.nama_pengirim || '');
+    setEditInstansi(ticket.instansi || '');
+    setEditKontak(ticket.kontak || '');
+    setEditUnitTujuan(
+      UNIT_OPTIONS.includes(ticket.unit_tujuan) ? ticket.unit_tujuan : UNIT_OPTIONS[0]
+    );
+    setEditPerihal(ticket.perihal || '');
+    setEditDetailItems(buildEditableDetailItemsForTicket(ticket));
     setReplyStatus(
       ticket.status_tiket === 'Diajukan' ? 'Disetujui' : ticket.status_tiket || 'Diproses'
     );
@@ -591,9 +760,184 @@ export default function PermohonanTamuAdminView({
     setForwardWakaUnit('ALL');
   };
 
+  const handleEditDetailChange = (index, nextValue) => {
+    setEditDetailItems((prev) => {
+      const target = prev[index];
+      if (!target) return prev;
+      const oldVal = String(target.value || '').trim();
+      const newVal = String(nextValue ?? '');
+      const keyLower = String(target.key || '').toLowerCase();
+
+      if (keyLower === 'nama') {
+        setEditNamaPengirim(newVal);
+      } else if (keyLower === 'no_hp') {
+        setEditKontak(newVal);
+      }
+
+      if (
+        oldVal &&
+        oldVal.length >= 3 &&
+        newVal.trim() &&
+        ['nama', 'nis', 'nisn', 'nis_nisn', 'kelas', 'kelas_program', 'nim_semester'].includes(keyLower)
+      ) {
+        setEditPerihal((prevPerihal) =>
+          prevPerihal && prevPerihal.includes(oldVal)
+            ? prevPerihal.replace(oldVal, newVal.trim())
+            : prevPerihal
+        );
+      }
+
+      return prev.map((it, idx) => (idx === index ? { ...it, value: newVal } : it));
+    });
+  };
+
+  const handleApplyStudentFromInduk = (student) => {
+    if (!student) return;
+    const idCode = formatStudentNisNisn(student);
+    const kelasProgram = student.kelas
+      ? student.program_keahlian
+        ? `${student.kelas} / ${student.program_keahlian}`
+        : student.kelas
+      : '';
+    const prevNama = String(editNamaPengirim || '').trim();
+    const nextNama = String(student.nama || '').trim();
+
+    if (nextNama) {
+      setEditNamaPengirim(nextNama);
+      if (prevNama && prevNama.length >= 3) {
+        setEditPerihal((prevP) =>
+          prevP && prevP.includes(prevNama) ? prevP.replace(prevNama, nextNama) : prevP
+        );
+      }
+    }
+    if (student.kelas) {
+      setEditInstansi((prevInst) =>
+        /^siswa\b/i.test(String(prevInst || '').trim())
+          ? `Siswa ${student.kelas} · SMK Telkom Purwokerto`
+          : prevInst
+      );
+    }
+
+    setEditDetailItems((prev) =>
+      prev.map((it) => {
+        const k = String(it.key || '').toLowerCase();
+        const oldVal = String(it.value || '').trim();
+        let nextVal = it.value;
+        if (k === 'nama' && nextNama) nextVal = nextNama;
+        else if (k === 'nis_nisn' && idCode) nextVal = idCode;
+        else if (k === 'nis' && (student.nis || idCode)) nextVal = student.nis || idCode;
+        else if (k === 'nisn' && student.nisn) nextVal = student.nisn;
+        else if (k === 'kelas' && student.kelas) nextVal = student.kelas;
+        else if (k === 'kelas_program' && kelasProgram) nextVal = kelasProgram;
+        else if (k === 'tingkat_kelas' && student.kelas) nextVal = student.kelas;
+        else if (k === 'program_keahlian' && student.program_keahlian) nextVal = student.program_keahlian;
+        else if (k === 'kompetensi_keahlian' && student.kompetensi_keahlian) nextVal = student.kompetensi_keahlian;
+        else if (k === 'jurusan' && (student.jurusan || student.kompetensi_keahlian)) {
+          nextVal = student.jurusan || student.kompetensi_keahlian;
+        } else if (k === 'tempat_tanggal_lahir' && student.tempat_tanggal_lahir) {
+          nextVal = student.tempat_tanggal_lahir;
+        } else if (k === 'nama_orang_tua' && student.nama_orang_tua) {
+          nextVal = student.nama_orang_tua;
+        } else if (k === 'alamat' && student.alamat) {
+          nextVal = student.alamat;
+        }
+
+        if (
+          oldVal &&
+          oldVal.length >= 3 &&
+          nextVal &&
+          nextVal !== oldVal &&
+          ['nis', 'nisn', 'nis_nisn', 'kelas', 'kelas_program'].includes(k)
+        ) {
+          setEditPerihal((prevP) =>
+            prevP && prevP.includes(oldVal) ? prevP.replace(oldVal, String(nextVal).trim()) : prevP
+          );
+        }
+        return { ...it, value: nextVal };
+      })
+    );
+    setEditStudentSearch('');
+  };
+
+  const serializeDetailItemsSafely = (items) => {
+    const clean = (items || [])
+      .map((it) => ({
+        key: String(it?.key || '').trim(),
+        label: String(it?.label || '').trim(),
+        value: String(it?.value ?? '').trim(),
+      }))
+      .filter((it) => it.label && it.value);
+    let serialized = JSON.stringify(clean);
+    if (serialized.length <= 5950) return serialized;
+    const trimmed = clean.map((it) => ({
+      ...it,
+      value: it.value.length > 350 ? `${it.value.slice(0, 347)}...` : it.value,
+    }));
+    while (trimmed.length > 1 && JSON.stringify(trimmed).length > 5950) {
+      trimmed.shift();
+    }
+    serialized = JSON.stringify(trimmed);
+    return serialized.length <= 5950 ? serialized : '[]';
+  };
+
+  const buildEditedTicketPayloadFields = () => {
+    if (!replyTarget) return {};
+    const cleanDetails = editDetailItems
+      .map((it) => ({
+        key: String(it.key || '').trim(),
+        label: String(it.label || '').trim(),
+        value: String(it.value ?? '').trim(),
+      }))
+      .filter((it) => it.label && it.value);
+
+    const byKey = {};
+    cleanDetails.forEach((it) => {
+      if (it.key) byKey[it.key.toLowerCase()] = it.value;
+    });
+
+    const extraTopFields = {};
+    Object.entries(byKey).forEach(([k, val]) => {
+      if (k in replyTarget && !['id', 'kode_tiket', 'created_at', 'status_tiket'].includes(k)) {
+        extraTopFields[k] = val;
+      }
+    });
+
+    const nisNisnRaw = byKey.nis_nisn || '';
+    const nisParts = nisNisnRaw
+      ? nisNisnRaw.split('/').map((s) => s.trim()).filter(Boolean)
+      : [];
+    const resolvedNis = byKey.nis || nisParts[0] || undefined;
+    const resolvedNisn = byKey.nisn || nisParts[1] || undefined;
+    const resolvedKelas = byKey.kelas || (byKey.kelas_program ? byKey.kelas_program.split('/')[0].trim() : undefined);
+
+    return {
+      nama_pengirim: editNamaPengirim.trim() || replyTarget.nama_pengirim || '',
+      instansi: editInstansi.trim(),
+      kontak: editKontak.trim(),
+      unit_tujuan: editUnitTujuan || replyTarget.unit_tujuan || UNIT_OPTIONS[0],
+      perihal: editPerihal.trim(),
+      ...(resolvedNis !== undefined && ('nis' in replyTarget || isKartuIjazahTicket(replyTarget))
+        ? { nis: resolvedNis }
+        : {}),
+      ...(resolvedNisn !== undefined && ('nisn' in replyTarget || isKartuIjazahTicket(replyTarget))
+        ? { nisn: resolvedNisn }
+        : {}),
+      ...(resolvedKelas !== undefined && ('kelas' in replyTarget || isKartuIjazahTicket(replyTarget))
+        ? { kelas: resolvedKelas }
+        : {}),
+      detail_isian: serializeDetailItemsSafely(cleanDetails),
+      ...(Object.keys(extraTopFields).length > 0 ? { extra_top_fields: extraTopFields } : {}),
+    };
+  };
+
   const handleAutoNomorTiket = () => {
     if (!replyTarget) return;
-    setReplyNomor(buildAutoNomorForTicket(replyTarget));
+    setReplyNomor(
+      buildAutoNomorForTicket({
+        ...replyTarget,
+        unit_tujuan: editUnitTujuan || replyTarget.unit_tujuan,
+      })
+    );
   };
 
   const buildReplyKartuPayloadFields = () => {
@@ -628,42 +972,19 @@ export default function PermohonanTamuAdminView({
       },
     };
 
-    const existingItems = parseDetailIsian(replyTarget.detail_isian);
-    const managedKeys = new Set([
-      'status_administrasi',
-      'tanggal_administrasi',
-      'petugas_administrasi',
-      'status_perpustakaan',
-      'tanggal_perpustakaan',
-      'petugas_perpustakaan',
-      'status_tracer_study',
-      'link_tracer_study',
-      'tanggal_tracer_study',
-      'petugas_tracer_study',
-    ]);
-    const managedLabels = new Set([
-      'status administrasi',
-      'tanggal verifikasi administrasi (opsional)',
-      'tanggal verifikasi administrasi',
-      'petugas administrasi (opsional)',
-      'petugas administrasi',
-      'status bebas perpustakaan',
-      'tanggal bebas perpustakaan (opsional)',
-      'tanggal bebas perpustakaan',
-      'petugas perpustakaan (opsional)',
-      'petugas perpustakaan',
-      'status pengisian link tracer study',
-      'link / bukti pengisian tracer study (opsional)',
-      'link / bukti pengisian tracer study',
-      'tanggal verifikasi tracer study (opsional)',
-      'tanggal verifikasi tracer study',
-      'petugas tracer study (opsional)',
-      'petugas tracer study',
-    ]);
+    const existingItems = editDetailItems.length > 0
+      ? editDetailItems
+          .map((it) => ({
+            key: String(it.key || '').trim(),
+            label: String(it.label || '').trim(),
+            value: String(it.value ?? '').trim(),
+          }))
+          .filter((it) => it.label && it.value)
+      : parseDetailIsian(replyTarget.detail_isian);
     const baseItems = existingItems.filter(
       (it) =>
-        !managedKeys.has(String(it?.key || '').trim().toLowerCase()) &&
-        !managedLabels.has(String(it?.label || '').trim().toLowerCase())
+        !KARTU_MANAGED_DETAIL_KEYS.has(String(it?.key || '').trim().toLowerCase()) &&
+        !KARTU_MANAGED_DETAIL_LABELS.has(String(it?.label || '').trim().toLowerCase())
     );
     const updatedSyaratItems = [
       { key: 'status_administrasi', label: 'Status Administrasi', value: verifikasiKelulusan.administrasi.status },
@@ -716,8 +1037,10 @@ export default function PermohonanTamuAdminView({
     if (!replyTarget || !canCrud) return;
     setSavingReply(true);
     try {
+      const editedTicketFields = buildEditedTicketPayloadFields();
       const kartuPayloadFields = buildReplyKartuPayloadFields();
       const payload = {
+        ...editedTicketFields,
         status_tiket: replyStatus,
         nomor_registrasi: isKartuIjazahTicket(replyTarget) ? null : replyNomor.trim() || null,
         catatan_admin: replyNote.trim() || null,
@@ -759,11 +1082,6 @@ export default function PermohonanTamuAdminView({
       setDeleting(false);
     }
   };
-
-  const replyDetailItems = useMemo(
-    () => (replyTarget ? parseDetailIsian(replyTarget.detail_isian) : []),
-    [replyTarget]
-  );
 
   const activeLayananMeta =
     PERMINTAAN_LAYANAN_FILTERS.find((opt) => opt.id === layananFilter) || null;
@@ -1355,6 +1673,15 @@ export default function PermohonanTamuAdminView({
                                     ? 'Proses / ACC'
                                     : 'Kelola'}
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openReplyModal(item.raw, { startEditing: true })}
+                                  title="Edit Data Pemohon (NIS, Nama, Kelas, dll.)"
+                                  aria-label={`Edit data permohonan ${item.code}`}
+                                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-[#CD0B20] hover:bg-red-50 transition-colors shrink-0"
+                                >
+                                  <Pencil className="w-4 h-4" aria-hidden="true" />
+                                </button>
                                 {!isSuratMasukMode && onPrintTicket && (
                                   <button
                                     type="button"
@@ -1459,13 +1786,36 @@ export default function PermohonanTamuAdminView({
                               )
                             )
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => openReplyModal(item.raw)}
-                              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
-                            >
-                              Ubah Status
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openReplyModal(item.raw, { startEditing: true })}
+                                title="Edit Data Pemohon (NIS, Nama, Kelas, dll.)"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openReplyModal(item.raw)}
+                                className="px-3 py-1.5 text-xs font-semibold text-white bg-[#CD0B20] hover:bg-[#A8091A] rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                {item.status === 'Diajukan' || item.status === 'Diproses'
+                                  ? 'Proses / ACC'
+                                  : 'Kelola'}
+                              </button>
+                              {!isSuratMasukMode && onPrintTicket && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPrintTicket(item.raw)}
+                                  aria-label={`Cetak surat ${item.code}`}
+                                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
+                                >
+                                  <Printer className="w-4 h-4" aria-hidden="true" />
+                                </button>
+                              )}
+                            </>
                           )}
 
                           <button
@@ -1524,8 +1874,9 @@ export default function PermohonanTamuAdminView({
                   {replyTarget.jenis_layanan}
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  {replyTarget.nama_pengirim} · {replyTarget.instansi}
-                  {replyTarget.kontak ? ` · ${replyTarget.kontak}` : ''}
+                  {editNamaPengirim || replyTarget.nama_pengirim}
+                  {editInstansi ? ` · ${editInstansi}` : ''}
+                  {editKontak ? ` · ${editKontak}` : ''}
                 </p>
               </div>
               <button
@@ -1540,23 +1891,39 @@ export default function PermohonanTamuAdminView({
 
             {/* Konten Scrollable Modal */}
             <div className="overflow-y-auto p-6 space-y-5">
-              {/* Ringkasan Isi Surat & Rincian Data Isian */}
+              {/* Ringkasan Isi Surat & Rincian Data Isian (Bisa Diedit Langsung oleh Admin) */}
               <div className="space-y-3 pb-5 border-b border-zinc-200/80">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
                   <span>
                     Unit Tujuan:{' '}
-                    <strong className="text-zinc-800">{replyTarget.unit_tujuan || 'Umum/UM'}</strong>
+                    <strong className="text-zinc-800">{editUnitTujuan || replyTarget.unit_tujuan || 'Umum/UM'}</strong>
                   </span>
-                  {replyTarget.nomor_surat_tamu && (
-                    <span className="font-mono text-[11px] text-zinc-500">
-                      No. Pengantar: {replyTarget.nomor_surat_tamu}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {replyTarget.nomor_surat_tamu && (
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        No. Pengantar: {replyTarget.nomor_surat_tamu}
+                      </span>
+                    )}
+                    {canCrud && (
+                      <button
+                        type="button"
+                        onClick={() => setEditDataMode((prev) => !prev)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          editDataMode
+                            ? 'bg-[#CD0B20] text-white border-[#CD0B20]'
+                            : 'bg-red-50/70 text-[#CD0B20] border-red-200 hover:bg-red-100/70'
+                        }`}
+                      >
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
+                        <span>{editDataMode ? 'Selesai Edit Data' : 'Edit Data Pemohon'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {replyTarget.perihal && (
+                {!editDataMode && editPerihal && (
                   <p className="text-sm text-zinc-800 leading-relaxed bg-zinc-50 rounded-lg px-3.5 py-2.5 border border-zinc-100">
-                    {replyTarget.perihal}
+                    {editPerihal}
                   </p>
                 )}
 
@@ -1598,41 +1965,253 @@ export default function PermohonanTamuAdminView({
                   </div>
                 )}
 
-                {replyDetailItems.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-zinc-700">
-                        Rincian Data Pemohon ({replyDetailItems.length} kolom)
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyFormData(replyTarget, replyDetailItems)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-600 hover:text-[#CD0B20] transition-colors"
-                      >
-                        {copiedDetail ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            <span className="text-emerald-700">Tersalin</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>Salin Data</span>
-                          </>
-                        )}
-                      </button>
+                {canCrud && editDataMode ? (
+                  <div className="space-y-3.5 rounded-xl bg-red-50/35 border border-red-200/80 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-zinc-950">
+                          Edit Data Pemohon &amp; Isian Surat
+                        </p>
+                        <p className="text-[11px] text-zinc-500">
+                          Koreksi NIS/NISN, Nama, Kelas, TTL, atau kolom lain jika pemohon salah mengisi. Otomatis masuk ke hasil cetak &amp; Word.
+                        </p>
+                      </div>
                     </div>
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs bg-zinc-50/70 border border-zinc-100 rounded-lg p-3.5">
-                      {replyDetailItems.map((field, idx) => (
-                        <div key={`detail-${idx}`} className="min-w-0">
-                          <dt className="text-[11px] text-zinc-400">{field.label}</dt>
-                          <dd className="text-zinc-900 font-medium break-words mt-0.5">
-                            {field.value}
-                          </dd>
+
+                    {/* Cari & Sinkron Cepat dari Data Induk Siswa (untuk Siswa & Alumni) */}
+                    {replyTarget.kategori_pemohon !== 'mahasiswa' && studentDirectory.length > 0 && (
+                      <div className="space-y-1.5 bg-white border border-zinc-200 rounded-lg p-2.5">
+                        <label
+                          htmlFor="admin-sync-student-search"
+                          className="block text-[11px] font-semibold text-zinc-700"
+                        >
+                          Sinkron Cepat dari Data Induk Siswa (Opsional — Cari Nama / NIS / NISN)
+                        </label>
+                        <div className="relative">
+                          <Search
+                            className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="admin-sync-student-search"
+                            type="text"
+                            value={editStudentSearch}
+                            onChange={(e) => setEditStudentSearch(e.target.value)}
+                            placeholder="Ketik minimal 2 huruf nama atau angka NIS/NISN siswa..."
+                            className="w-full h-8.5 pl-8 pr-3 text-xs bg-zinc-50 border border-zinc-200 rounded-md focus:bg-white focus:border-[#CD0B20] outline-none"
+                          />
                         </div>
-                      ))}
-                    </dl>
+                        {matchedEditStudents.length > 0 && (
+                          <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-md bg-white max-h-40 overflow-y-auto">
+                            {matchedEditStudents.map((s) => (
+                              <button
+                                key={`sync-st-${s.id || s.nis || s.nama}`}
+                                type="button"
+                                onClick={() => handleApplyStudentFromInduk(s)}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-red-50/70 transition-colors flex items-center justify-between gap-2 text-xs cursor-pointer"
+                              >
+                                <span className="font-semibold text-zinc-900 truncate">
+                                  {s.nama}
+                                </span>
+                                <span className="font-mono text-[10.5px] text-zinc-500 shrink-0">
+                                  {s.kelas || '-'} · {formatStudentNisNisn(s) || '-'}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Identitas Ringkas Pemohon */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                          Nama Pemohon
+                        </label>
+                        <input
+                          type="text"
+                          value={editNamaPengirim}
+                          onChange={(e) => {
+                            const nextNama = e.target.value;
+                            const prevNama = String(editNamaPengirim || '').trim();
+                            setEditNamaPengirim(nextNama);
+                            setEditDetailItems((prev) =>
+                              prev.map((it) =>
+                                String(it.key || '').toLowerCase() === 'nama'
+                                  ? { ...it, value: nextNama }
+                                  : it
+                              )
+                            );
+                            if (prevNama && prevNama.length >= 3 && nextNama.trim()) {
+                              setEditPerihal((prevP) =>
+                                prevP && prevP.includes(prevNama)
+                                  ? prevP.replace(prevNama, nextNama.trim())
+                                  : prevP
+                              );
+                            }
+                          }}
+                          className="w-full h-9 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                          Kontak / No. WhatsApp
+                        </label>
+                        <input
+                          type="text"
+                          value={editKontak}
+                          onChange={(e) => {
+                            const nextKontak = e.target.value;
+                            setEditKontak(nextKontak);
+                            setEditDetailItems((prev) =>
+                              prev.map((it) =>
+                                String(it.key || '').toLowerCase() === 'no_hp'
+                                  ? { ...it, value: nextKontak }
+                                  : it
+                              )
+                            );
+                          }}
+                          className="w-full h-9 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                          Instansi / Kelas / Keterangan
+                        </label>
+                        <input
+                          type="text"
+                          value={editInstansi}
+                          onChange={(e) => setEditInstansi(e.target.value)}
+                          className="w-full h-9 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                          Unit Tujuan
+                        </label>
+                        <select
+                          value={editUnitTujuan}
+                          onChange={(e) => setEditUnitTujuan(e.target.value)}
+                          className="w-full h-9 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                        >
+                          {UNIT_OPTIONS.map((u) => (
+                            <option key={`edit-u-${u}`} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Semua Kolom Isian Formulir Surat */}
+                    {editDetailItems.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-red-200/60">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#CD0B20]">
+                          Rincian Kolom Surat ({editDetailItems.length} kolom)
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {editDetailItems.map((field, idx) => {
+                            const isLong =
+                              field.type === 'textarea' ||
+                              field.fullWidth ||
+                              String(field.key || '').toLowerCase() === 'alamat' ||
+                              String(field.value || '').length > 70;
+                            return (
+                              <div
+                                key={`edit-detail-${field.key || idx}-${idx}`}
+                                className={isLong ? 'sm:col-span-2' : ''}
+                              >
+                                <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                                  {field.label}
+                                </label>
+                                {field.type === 'textarea' ? (
+                                  <textarea
+                                    rows={2}
+                                    value={field.value}
+                                    onChange={(e) => handleEditDetailChange(idx, e.target.value)}
+                                    placeholder={field.placeholder || `Isi ${field.label}`}
+                                    className="w-full px-2.5 py-2 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none resize-y"
+                                  />
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={field.value}
+                                    onChange={(e) => handleEditDetailChange(idx, e.target.value)}
+                                    placeholder={field.placeholder || `Isi ${field.label}`}
+                                    className="w-full h-9 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Perihal / Ringkasan Surat */}
+                    <div className="pt-2 border-t border-red-200/60">
+                      <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                        Perihal / Ringkasan Permohonan
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={editPerihal}
+                        onChange={(e) => setEditPerihal(e.target.value)}
+                        className="w-full px-2.5 py-2 text-xs bg-white border border-zinc-300 rounded-lg focus:border-[#CD0B20] outline-none resize-y"
+                      />
+                    </div>
                   </div>
+                ) : (
+                  editDetailItems.filter((f) => String(f.value || '').trim()).length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-zinc-700">
+                          Rincian Data Pemohon (
+                          {editDetailItems.filter((f) => String(f.value || '').trim()).length} kolom)
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyFormData(
+                              {
+                                ...replyTarget,
+                                nama_pengirim: editNamaPengirim || replyTarget.nama_pengirim,
+                                instansi: editInstansi,
+                                kontak: editKontak,
+                              },
+                              editDetailItems.filter((f) => String(f.value || '').trim())
+                            )
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-600 hover:text-[#CD0B20] transition-colors"
+                        >
+                          {copiedDetail ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-700">Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Salin Data</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs bg-zinc-50/70 border border-zinc-100 rounded-lg p-3.5">
+                        {editDetailItems
+                          .filter((f) => String(f.value || '').trim())
+                          .map((field, idx) => (
+                            <div key={`detail-${idx}`} className="min-w-0">
+                              <dt className="text-[11px] text-zinc-400">{field.label}</dt>
+                              <dd className="text-zinc-900 font-medium break-words mt-0.5">
+                                {field.value}
+                              </dd>
+                            </div>
+                          ))}
+                      </dl>
+                    </div>
+                  )
                 )}
               </div>
 
@@ -1931,9 +2510,13 @@ export default function PermohonanTamuAdminView({
               {!isSuratMasukMode && onPrintTicket ? (
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const editedFields = buildEditedTicketPayloadFields();
+                    const { extra_top_fields: extraTop = {}, ...restEdited } = editedFields;
                     onPrintTicket({
                       ...replyTarget,
+                      ...extraTop,
+                      ...restEdited,
                       ...buildReplyKartuPayloadFields(),
                       nomor_registrasi: replyNomor.trim() || replyTarget.nomor_registrasi,
                       tgl_penandatanganan: replySig.tanggal_surat || replyTarget.tgl_penandatanganan,
@@ -1941,8 +2524,8 @@ export default function PermohonanTamuAdminView({
                       jabatan_penandatangan: replySig.jabatan_penandatangan,
                       nama_penandatangan: replySig.nama_penandatangan,
                       nip_penandatangan: replySig.nip_penandatangan,
-                    })
-                  }
+                    });
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-lg transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1972,6 +2555,8 @@ export default function PermohonanTamuAdminView({
                       ? 'Simpan & Kirim Pimpinan'
                       : isSuratMasukMode
                       ? 'Simpan & Kirim ke Resi'
+                      : editDataMode
+                      ? 'Simpan Perubahan & ACC'
                       : 'Simpan Keputusan ACC'}
                   </span>
                 </button>

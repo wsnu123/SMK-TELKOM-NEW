@@ -1745,6 +1745,27 @@ export default function Dashboard({
     const cleanUpdates = {
       status_tiket: updates.status_tiket,
       catatan_admin: updates.catatan_admin ?? null,
+      ...(updates.nama_pengirim !== undefined
+        ? { nama_pengirim: updates.nama_pengirim }
+        : {}),
+      ...(updates.instansi !== undefined
+        ? { instansi: updates.instansi }
+        : {}),
+      ...(updates.kontak !== undefined
+        ? { kontak: updates.kontak }
+        : {}),
+      ...(updates.perihal !== undefined
+        ? { perihal: updates.perihal }
+        : {}),
+      ...(updates.unit_tujuan !== undefined
+        ? { unit_tujuan: updates.unit_tujuan }
+        : {}),
+      ...(updates.nomor_surat_tamu !== undefined
+        ? { nomor_surat_tamu: updates.nomor_surat_tamu }
+        : {}),
+      ...(updates.nis !== undefined ? { nis: updates.nis } : {}),
+      ...(updates.nisn !== undefined ? { nisn: updates.nisn } : {}),
+      ...(updates.kelas !== undefined ? { kelas: updates.kelas } : {}),
       ...(updates.nomor_registrasi !== undefined
         ? { nomor_registrasi: updates.nomor_registrasi }
         : {}),
@@ -1768,6 +1789,9 @@ export default function Dashboard({
         : {}),
       ...(updates.verifikasi_kelulusan !== undefined
         ? { verifikasi_kelulusan: updates.verifikasi_kelulusan }
+        : {}),
+      ...(updates.extra_top_fields && typeof updates.extra_top_fields === 'object'
+        ? updates.extra_top_fields
         : {}),
     };
 
@@ -1819,10 +1843,10 @@ export default function Dashboard({
             ...(existingRec || {}),
             id: existingRec?.id || `kelulusan-${cleanIdKey}`,
             record_type: 'student',
-            nama: existingRec?.nama || ticket.nama_pengirim || '',
-            kelas: existingRec?.kelas || kelasVal,
-            nis: existingRec?.nis || nisVal,
-            nisn: existingRec?.nisn || nisnVal,
+            nama: updates.nama_pengirim || existingRec?.nama || ticket.nama_pengirim || '',
+            kelas: kelasVal || existingRec?.kelas || '',
+            nis: nisVal || existingRec?.nis || '',
+            nisn: nisnVal || existingRec?.nisn || '',
             administrasi_status: v.administrasi?.done
               ? 'lunas'
               : existingRec?.administrasi_status === 'ada_tagihan'
