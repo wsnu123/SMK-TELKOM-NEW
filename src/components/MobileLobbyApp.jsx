@@ -115,7 +115,8 @@ export default function MobileLobbyApp({
 
     const layoutCards = () => {
       const stageWidth = orbitStageRef.current?.clientWidth || 390;
-      const spacing = Math.min(148, Math.max(114, stageWidth * 0.315));
+      const cardW = stageWidth < 390 ? 152 : 162;
+      const spacing = cardW + 14;
       const phase = orbitPhaseRef.current;
 
       for (let i = 0; i < total; i += 1) {
@@ -128,11 +129,11 @@ export default function MobileLobbyApp({
 
         const absD = Math.abs(d);
         const tx = d * spacing;
-        const rotY = -d * 10.5;
-        const tz = -absD * absD * 18;
-        const ty = absD * absD * 3.2;
-        const scale = Math.max(0.8, 1.03 - absD * 0.068);
-        const opacity = absD > 2.35 ? Math.max(0, 1 - (absD - 2.35) / 0.65) : 1;
+        const rotY = -d * 10;
+        const tz = -absD * absD * 14;
+        const ty = absD * absD * 3;
+        const scale = Math.max(0.86, 1.02 - absD * 0.06);
+        const opacity = absD > 2.2 ? Math.max(0, 1 - (absD - 2.2) / 0.6) : 1;
         const zIndex = Math.round(50 - absD * 10);
 
         el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(
@@ -246,7 +247,7 @@ export default function MobileLobbyApp({
     const dyTotal = Math.abs(touch.clientY - orbitTouchRef.current.startY);
     if (dxTotal > 6 && dxTotal > dyTotal) {
       const stageWidth = orbitStageRef.current?.clientWidth || 390;
-      const spacing = Math.min(148, Math.max(114, stageWidth * 0.315));
+      const spacing = (stageWidth < 390 ? 152 : 162) + 14;
       const deltaX = touch.clientX - orbitTouchRef.current.lastX;
       orbitPhaseRef.current = (((orbitPhaseRef.current - deltaX / spacing) % 7) + 7) % 7;
       orbitTouchRef.current.dragged = true;
@@ -379,10 +380,10 @@ export default function MobileLobbyApp({
         </div>
       </header>
 
-      {/* 2. HERO MERAH ARSITEKTUR KACA TELKOM — 1 LAYAR PENUH + 7-CARD 3D ORBIT OTOMATIS IDENTIK DESKTOP */}
+      {/* 2. HERO MERAH ARSITEKTUR KACA TELKOM — PROPORSIONAL RAPAT TANPA RUANG KOSONG + 7-CARD 3D ORBIT OTOMATIS */}
       <section
         aria-label="Beranda Utama Mobile"
-        className="relative min-h-[calc(100svh-58px)] flex flex-col justify-between overflow-hidden bg-[#CD0B20] pt-[66px] pb-4"
+        className="relative flex flex-col overflow-hidden bg-[#CD0B20] pt-[68px] pb-5"
       >
         {/* Latar Arsitektur Kaca Modern Merah Telkom (#CD0B20) Jelas & Cerah Sama Persis Desktop */}
         <div className="absolute inset-0 bg-[#CD0B20]" aria-hidden="true" />
@@ -394,22 +395,22 @@ export default function MobileLobbyApp({
             src={heroBgImg}
             alt=""
             eager
-            className="w-full h-full object-cover object-[60%_48%]"
+            className="w-full h-full object-cover object-[60%_50%]"
           />
           {/* Veil lembut bagian atas agar logo & judul putih tetap kontras tajam tanpa menggelapkan kaca merah */}
-          <div className="absolute inset-x-0 top-0 h-52 bg-gradient-to-b from-[#CD0B20]/75 via-[#CD0B20]/25 to-transparent" />
+          <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[#CD0B20]/75 via-[#CD0B20]/25 to-transparent" />
           <div className="absolute inset-0 bg-[#CD0B20]/8" />
         </div>
 
         {/* Transisi Putih Bersih Halus di Dasar agar Menyatu Mulus ke Section Berikutnya seperti Desktop */}
         <div
-          className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none z-10"
+          className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none z-10"
           aria-hidden="true"
         />
 
         {/* Bagian Atas Hero: Headline Dua Warna + Deskripsi + 3-Pill CTA (Sama Persis Web Desktop) */}
         <div className="relative z-20 max-w-md mx-auto px-4 text-center space-y-2.5 pt-2">
-          <h1 className="font-display text-[30px] min-[390px]:text-[34px] font-extrabold tracking-[-0.03em] leading-[1.07] drop-shadow-[0_6px_24px_rgba(105,0,14,0.34)]">
+          <h1 className="font-display text-[30px] min-[390px]:text-[33px] font-extrabold tracking-[-0.03em] leading-[1.07] drop-shadow-[0_6px_24px_rgba(105,0,14,0.34)]">
             <span className="text-white block">Kelola Persuratan</span>
             <span className="block mt-0.5">
               <span className="bg-gradient-to-r from-[#FFF3C4] via-[#FFE082] to-[#FFD25A] bg-clip-text text-transparent">
@@ -419,7 +420,7 @@ export default function MobileLobbyApp({
             </span>
           </h1>
 
-          <p className="text-[12.5px] leading-[1.52] text-white/95 max-w-[330px] mx-auto drop-shadow-[0_2px_10px_rgba(95,0,12,0.3)]">
+          <p className="text-[12.5px] leading-[1.5] text-white/95 max-w-[330px] mx-auto drop-shadow-[0_2px_10px_rgba(95,0,12,0.3)]">
             Portal Administrasi Tata Usaha SMK Telkom Purwokerto untuk Agenda Masuk, Agenda Keluar, Disposisi Pimpinan, dan Layanan Surat Sekolah.
           </p>
 
@@ -458,8 +459,8 @@ export default function MobileLobbyApp({
           </div>
         </div>
 
-        {/* Bagian Tengah-Bawah Hero: 7-Card 3D Curved Orbital Carousel Otomatis Bergerak (Identik Web Desktop!) */}
-        <div className="relative z-20 w-full pt-3 pb-1">
+        {/* Bagian Tengah-Bawah Hero: 7-Card 3D Curved Orbital Carousel Otomatis Bergerak (Rapi Tanpa Tumpuk Teks!) */}
+        <div className="relative z-20 w-full mt-6 pb-1">
           <div
             ref={orbitStageRef}
             onTouchStart={handleOrbitTouchStart}
@@ -467,8 +468,8 @@ export default function MobileLobbyApp({
             onTouchEnd={handleOrbitTouchEnd}
             onTouchCancel={handleOrbitTouchEnd}
             aria-label="Sorotan 7 Fitur Utama Persuratan"
-            className="relative h-[214px] min-[390px]:h-[228px] w-full flex items-center justify-center overflow-x-clip overflow-y-visible touch-pan-y select-none"
-            style={{ perspective: '1050px', transformStyle: 'preserve-3d' }}
+            className="relative h-[206px] min-[390px]:h-[218px] w-full flex items-center justify-center overflow-x-clip overflow-y-visible touch-pan-y select-none"
+            style={{ perspective: '1100px', transformStyle: 'preserve-3d' }}
           >
             {/* Kartu 1: Grafik Batang Agenda Keluar */}
             <button
@@ -478,7 +479,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Buka Agenda Keluar SMK Telkom Purwokerto"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl bg-white/95 border border-white shadow-[0_20px_42px_-14px_rgba(90,0,10,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl bg-white/95 border border-white shadow-[0_20px_42px_-14px_rgba(90,0,10,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
             >
               <div>
                 <p className="text-[9.5px] font-semibold text-[#CD0B20]">Agenda Keluar</p>
@@ -507,7 +508,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Standar Penomoran 7 Unit Resmi"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl bg-white border border-white shadow-[0_20px_42px_-14px_rgba(90,0,10,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl bg-white border border-white shadow-[0_20px_42px_-14px_rgba(90,0,10,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
             >
               <div>
                 <p className="text-[9.5px] font-medium text-zinc-400">Standar Penomoran</p>
@@ -542,7 +543,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Gerbang Kawasan Pendidikan Telkom Terpadu"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl overflow-hidden bg-zinc-900 border-2 border-white/85 shadow-[0_22px_48px_-14px_rgba(70,0,10,0.4)] text-left will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl overflow-hidden bg-zinc-900 border-2 border-white/85 shadow-[0_22px_48px_-14px_rgba(70,0,10,0.4)] text-left will-change-transform cursor-pointer"
             >
               {heroGateImg && (
                 <ResilientImage
@@ -572,7 +573,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Penomoran otomatis dan arsip real-time"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl bg-white border border-white shadow-[0_24px_52px_-12px_rgba(70,0,10,0.42)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl bg-white border border-white shadow-[0_24px_52px_-12px_rgba(70,0,10,0.42)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
             >
               <div>
                 <p className="font-display text-[12px] font-bold text-zinc-900 leading-snug">
@@ -618,7 +619,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Sistem persuratan terpadu SMK Telkom Purwokerto"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl bg-[#111113] border border-white/15 shadow-[0_22px_48px_-14px_rgba(0,0,0,0.52)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl bg-[#111113] border border-white/15 shadow-[0_22px_48px_-14px_rgba(0,0,0,0.52)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
             >
               <div className="w-6.5 h-6.5 rounded-lg bg-[#CD0B20] text-white flex items-center justify-center font-display text-[11px] font-extrabold">
                 TS
@@ -642,7 +643,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Fitur Disposisi dan Lampiran Scan Surat"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl bg-[#CD0B20]/75 backdrop-blur-md border border-white/45 shadow-[0_20px_42px_-14px_rgba(90,0,10,0.4)] p-3.5 flex flex-col items-center justify-center text-center gap-2.5 will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl bg-[#CD0B20]/75 backdrop-blur-md border border-white/45 shadow-[0_20px_42px_-14px_rgba(90,0,10,0.4)] p-3.5 flex flex-col items-center justify-center text-center gap-2.5 will-change-transform cursor-pointer"
             >
               <div className="w-10 h-10 rounded-full bg-white text-[#CD0B20] shadow-md flex items-center justify-center">
                 <FileCheck2 className="w-5 h-5" aria-hidden="true" />
@@ -669,7 +670,7 @@ export default function MobileLobbyApp({
               type="button"
               onClick={() => handleOrbitCardClick(onPrimaryAccess)}
               aria-label="Fitur Booking Fasilitas dan Antrian Jadwal"
-              className="absolute w-[158px] min-[390px]:w-[170px] h-[186px] min-[390px]:h-[200px] rounded-2xl bg-white/95 border border-white shadow-[0_20px_42px_-14px_rgba(90,0,10,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
+              className="absolute w-[152px] min-[390px]:w-[162px] h-[182px] min-[390px]:h-[194px] rounded-2xl bg-white/95 border border-white shadow-[0_20px_42px_-14px_rgba(90,0,10,0.36)] p-3.5 flex flex-col justify-between text-left will-change-transform cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[9.5px] font-semibold text-[#CD0B20]">Booking Jadwal</span>
